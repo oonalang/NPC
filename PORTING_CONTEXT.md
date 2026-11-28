@@ -46,4 +46,4 @@ Original KESTREL archive: `@imguisource_bot.zip` in the repository root, separat
 
 ## Current state
 
-YHANA source import into Git is verified and complete. The original KESTREL source remains in its ZIP; **native KESTREL menu integration and Android device tests are not complete**.
+YHANA source import into Git is verified and complete. `preview/` now contains the standalone native KESTREL menu adaptation, with the original ImGui framework and matching GLES3 backend. See `preview/README.md` for build commands, resource budgets, local controls and validation. Android device interaction and low-end FPS measurements remain pending.

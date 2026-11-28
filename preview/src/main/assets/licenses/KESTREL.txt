@@ -1,0 +1,16 @@
+KESTREL Dear ImGui source supplied by the user in @imguisource_bot.zip.
+
+Source distribution credits retained from the supplied source.
+https://t.me/imguisource_bot
+https://t.me/ImGui_Source_FIXNEY
+https://t.me/il2cpp_src
+
+The Android adaptation reuses the original GUI, widgets, rail, pages, layouts,
+fonts, icons and animations. Dear ImGui is distributed under the accompanying
+MIT license. Inter and Space Grotesk use their accompanying SIL Open Font
+Licenses.
+
+The original archive's asset credits identify Valve game imagery, models,
+textures and weapon silhouettes with redistribution restrictions. The Android
+preview uses its own plain background, generic item artwork and model
+placeholder.

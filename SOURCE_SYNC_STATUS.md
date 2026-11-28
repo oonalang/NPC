@@ -19,10 +19,12 @@ Source of truth: user-uploaded `YHANA_Phase1-3_No_AI_Comments_Full.zip`, SHA-256
 | `third_party/` | `98ec52ebe9dcdec0927b80fd65d0064560044ead` |
 | `tools/` | `41d7a01d254f6340d106588e9fd1b11fd98bd812` |
 
-The following five additional repository files are intentionally preserved beyond the 638 uploaded YHANA source files:
+The initial source import preserved the following five additional repository files beyond the 638 uploaded YHANA source files:
 
 - `@imguisource_bot.zip` — the user's original KESTREL source reference
 - `README.md`, `PORTING_CONTEXT.md`, `SOURCE_IMPORT.md`, `SOURCE_SYNC_STATUS.md` — development handoff
+
+The subsequent Android UI adaptation adds a separate `preview/` project. Its source and validation are described in `preview/README.md`.
 
 `src/main/jni/Security/LicenseRuntime.h` is confirmed as `isLogin = true` (blob `a7c8f4f6197e1aea33cb1d03f920dc52e65e49de`).
 

@@ -23,10 +23,10 @@ The branch also retains `@imguisource_bot.zip` as the **original KESTREL referen
 
 `src/main/jni/Security/LicenseRuntime.h` has `inline constexpr bool isLogin = true;` as in the uploaded ZIP.
 
-## Next task
+## Android UI preview
 
-Reuse the **actual KESTREL Dear ImGui menu implementation** for the standalone Android UI preview. Preserve its widget/layout/animation code and replace only Windows-specific rendering/platform integrations with Android + OpenGL ES equivalents. Keep YHANA's charcoal/violet palette and silent, lightweight effects.
+`preview/` contains the native Android KESTREL UI adaptation. It reuses the original ImGui GUI/widgets/layout/animation source with a small Java surface/input host, GLES3 rendering, YHANA's charcoal/violet palette and silent effects. Controls use local demonstration state.
 
-Do not add source comments. Do not rebrand or modify SHAI's licensing panel or production authentication.
+Build with `gradle -p preview assembleDebug`. See [preview build and validation notes](preview/README.md) for the required SDK/NDK versions, rendering limits, controls, source notices and host tests.
 
-This commit synchronizes the **source code**, not a finished Android KESTREL port. No Android-device FPS benchmarks have been run.
+Do not add source comments. Do not rebrand or modify SHAI's licensing panel or production authentication. Device FPS and Android interaction validation remain pending.
