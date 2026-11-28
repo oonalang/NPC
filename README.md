@@ -1,23 +1,22 @@
-# YHANA — KESTREL Native Android UI
+# YHANA
 
-This branch is the clean workspace for reusing the original KESTREL Dear ImGui menu in a standalone Android UI preview.
+Android C++ / JNI + Dear ImGui project.
 
-**Current state:** Handoff initialized. Original KESTREL files have not yet been imported into this branch, and no Android binary has been built. Do not treat this as a completed port.
+This branch contains the **extracted source directories and build files**, not just an archive. The committed source tree is restored from the existing `yhana-license-diagnostics` reference branch, with `Security/LicenseRuntime.h` updated to match the uploaded full archive's `isLogin = true`.
 
-Read [PORTING_CONTEXT.md](PORTING_CONTEXT.md) and [SOURCE_IMPORT.md](SOURCE_IMPORT.md) before changing code.
+**Source fidelity:** The restored baseline is not yet an exact file-for-file import of the uploaded `YHANA_Phase1-3_No_AI_Comments_Full.zip`. Some Phase 1–3 UI files and comment cleanup in that ZIP differ from the reference branch. See `SOURCE_SYNC_STATUS.md`. Do not mark the imported files as a verified mirror of the uploaded archive.
 
-## Design contract
+## Layout
 
-- Use the original KESTREL layout, custom widgets, navigation, animations, fonts, and visual structure. Do not replace them with approximate lookalikes.
-- Android native platform backend plus OpenGL ES 3.x rendering backend. No Win32 runtime, DirectX emulation, or unnecessary intermediate renderer.
-- Theme: YHANA branding, dark charcoal base, purple accent, restrained silent anime-style effects. Optimize for landscape touch devices.
-- Retain original UI rendering behavior as far as supported. Adapt only platform-specific interfaces and inputs.
-- No new source comments. Retain required third-party copyright/license notices.
-- Standalone preview and local demonstrator controls only. Do not integrate game hooks or alter SHAI licensing/authentication.
-- Profile on a physical Android device before claiming FPS or performance improvements.
+- `src/`: Android application, native ImGui renderer and C++ sources.
+- `build.gradle`, `settings.gradle`, `gradle.properties`: Android build configuration.
+- `docs/`, `tests/`, `tools/`: project notes, checks and scripts.
+- `server/`: existing reference branch server materials. SHAI licensing service was not modified.
+- `@imguisource_bot.zip`: original KESTREL reference archive, uploaded separately.
+- `PORTING_CONTEXT.md`: compact YHANA x KESTREL porting handoff.
 
-## Source of truth
+## Direction
 
-The uploaded archive is `@imguisource_bot.zip`, SHA-256 `0bd6f0f3320ad2c33bebeabfd80d9e7aabf3b051a79e43491fa8fd57c2ecd960`. It contains 447 files under `kestrel/`. The original Windows project is not an Android application.
+Retain the original KESTREL Dear ImGui layout, widgets and animations for a native Android/OpenGL ES standalone UI preview. No live game-process integration in this port. Theme: dark charcoal / purple with silent lightweight VFX.
 
-The original branch used as the rollback/reference point is `yhana-license-diagnostics` at `1387de5a69b1924397fea9e0fea60fbc3b1bf57c`. Other branches were not modified.
+No newly written source comments. Preserve required third-party notices.

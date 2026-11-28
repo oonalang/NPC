@@ -1,0 +1,23 @@
+#pragma once
+
+#include "System/Hooks/Feats.h"
+#include "MythicAttachmentSystem.h"
+#include "System/Core/FileUtils.h"
+#include "System/Core/ConfigManager.h"
+#include "System/Core/SaveConfig.h"
+
+#include "System/UI/SearchFunction.h"
+
+#include "System/UI/SkinTab.h"
+#include "System/UI/MemoryTab.h"
+#include "System/UI/Keyboard.h"
+#include "System/UI/Logo.h"
+#include "System/UI/MusicPlayer.h"
+
+#include "AstralPrtctn/StrEnc.h"
+#include "AstralPrtctn/json.hpp"
+#include "AstralPrtctn/md5.h"
+#include "AstralPrtctn/AntiHook.h"
+#include "curl/curl.h"
+#include "xhook.h"
+#include "Includes/Jni_Stuff.h"
