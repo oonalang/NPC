@@ -2,7 +2,8 @@
 #include "Lease.h"
 
 namespace license {
-inline constexpr bool isLogin = true;
+// False skips the key screen and license checks for this temporary test build.
+inline constexpr bool isLogin = false;
 enum class Failure { None, Transient, Rejected };
 struct Response {
     Failure failure = Failure::Rejected;
