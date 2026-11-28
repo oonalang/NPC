@@ -20,6 +20,15 @@ struct Frame {
     float finish = 0, reveal = 1;
     bool showMenu = false, interactive = false, reducedMotion = false, active = false;
 };
+inline Frame SkipLogin(Frame frame, bool isLogin) {
+    if (isLogin) {
+        frame.showMenu = true;
+        frame.interactive = true;
+        frame.reveal = 1.f;
+        frame.active = false;
+    }
+    return frame;
+}
 class Motion {
     double start_ = 0, finishAt_ = 0, menuAt_ = 0, previous_ = 0;
     bool started_ = false, finishing_ = false, menu_ = false;

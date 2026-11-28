@@ -95,13 +95,17 @@ void ValidateLayouts() {
             for (int tab = 0; tab < 7; ++tab) {
                 state.tab = static_cast<lite_ui::Tab>(tab);
                 Frame(); Frame();
-                auto* root = Find("SHAINIME##menu");
+                auto* root = Find("YHANA##menu");
                 assert(root && root->Pos.x >= 0 && root->Pos.y >= 0);
                 assert(root->Pos.x + root->Size.x <= size.x && root->Pos.y + root->Size.y <= size.y);
                 assert(root->Flags & ImGuiWindowFlags_NoMove);
                 assert(!Find("ESP PREVIEW"));
+                assert((Find("/status_") != nullptr) == (tab == 0));
+                if (size.x == 1280 && zoom == 1.f) {
+                    assert(root->Size.x <= 852.f && root->Size.y <= 516.f);
+                }
                 for (const auto* child : GImGui->Windows) if (child->Active && child->ParentWindow &&
-                    std::strstr(child->Name,"SHAINIME##menu/"))
+                    std::strstr(child->Name,"YHANA##menu/"))
                     assert(std::fabs(child->CalcFontSize()-17.f*lite_widgets::scale)<.1f);
             }
         }
@@ -177,7 +181,7 @@ void ValidateStartup() {
     for (bool pending : {false,true}) {
         view.pending = pending;
         Frame(); Frame();
-        const auto* login = Find("SHAINIME##login");
+        const auto* login = Find("YHANA##login");
         assert(login);
         const auto center = login->Pos + login->Size*.5f;
         assert(ImLengthSqr(center-io.DisplaySize*.5f) < 1.f);
@@ -187,9 +191,9 @@ void ValidateStartup() {
         }
     }
     view.authorized = true; view.pending = false; view.preparation = 2.f/3.f;
-    Frame(); assert(!Find("SHAINIME##menu"));
+    Frame(); assert(!Find("YHANA##menu"));
     assert(previousMusic == musicCalls && previousSkins == skinCalls);
-    view.ready = true; Frame(); assert(Find("SHAINIME##menu"));
+    view.ready = true; Frame(); assert(Find("YHANA##menu"));
     std::puts("Login stays centered, pending controls stay blocked, and menu callbacks wait for feature preparation");
 }
 ImRect checkRect, sliderRect, buttonRect, inputRect, comboRect, choiceRect;

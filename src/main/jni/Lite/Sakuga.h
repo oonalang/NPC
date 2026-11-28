@@ -5,6 +5,7 @@
 #include "../ImGui/imgui_internal.h"
 #include "Colors.h"
 #include "SakugaArt.h"
+#include "YhanaVfx.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -74,6 +75,7 @@ inline Motion* MotionSlot(ImGuiID id, bool create, bool checkbox = false) {
 }
 struct Pose { float x = 1.f, y = 1.f, rotation = 0.f; bool active = false; };
 inline Pose ControlPose(ImGuiID id, bool held, bool create, float low = .5f, float wide = .24f, bool checkbox = false) {
+    if (reduced || !enabled) return {};
     auto* motion = MotionSlot(id, create || held, checkbox);
     if (!motion) return {};
     motion->held = held;
@@ -93,6 +95,7 @@ inline Pose ControlPose(ImGuiID id, bool held, bool create, float low = .5f, flo
     return pose;
 }
 inline bool Inverting(ImGuiID id) {
+    if (reduced || !enabled) return false;
     auto* motion = MotionSlot(id, false);
     return motion && ImGui::GetTime() < motion->invertUntil;
 }
@@ -103,7 +106,7 @@ struct Effect {
     ImGuiID owner = 0;
     bool behind = false;
     double born = 0.;
-    float delay = 0.f, life = 1.f;
+    float delay = 0.f, life = 0.f;
     float x = 0.f, y = 0.f, a = 0.f, b = 0.f, c = 0.f, d = 0.f, e = 0.f;
     float vx = 0.f, vy = 0.f;
     ImU32 color = 0;
@@ -111,10 +114,11 @@ struct Effect {
     uint32_t seed = 0;
     float springX = .2f, springVelocity = 0.f, lastT = 0.f;
 };
-inline Effect effects[effectSlots];
+inline Effect effects[effectSlots]{};
 
 inline Effect& Add(Kind kind, float x, float y, float life, float delay = 0.f, ImGuiID owner = 0, bool behind = false) {
     static Effect rejected;
+    if (!enabled || reduced) { rejected = Effect{}; return rejected; }
     int active = 0;
     for (const auto& effect : effects) if (effect.life > 0.f) ++active;
     if (active >= (lean ? 16 : 26)) { rejected = Effect{}; rejected.life = 0.f; return rejected; }
@@ -134,7 +138,7 @@ inline Effect& Add(Kind kind, float x, float y, float life, float delay = 0.f, I
 inline void Burst(float x, float y, float radius, int spikes, float life, ImGuiID owner = 0, bool behind = false) {
     if (reduced) return;
     auto& effect = Add(Kind::Burst, x, y, life, 0.f, owner, behind);
-    effect.a = Px(radius); effect.count = ImMax(1, spikes);
+    effect.a = Px(radius); effect.count = ImClamp(spikes, 1, 12);
 }
 inline void Shards(float x, float y, int count, float speed, float size, float life, float dir, float arc, float gravity) {
     if (reduced) return;
@@ -179,67 +183,34 @@ inline void Kira(float x, float y, float radius, float life) {
 }
 inline void Word(int word, float x, float y, float size, float rotation, float life) {
     if (reduced) return;
-    auto& effect = Add(Kind::Word, x, y, life);
-    effect.word = ImClamp(word, 0, 2); effect.a = Px(size); effect.b = rotation;
+    Slash(x,y,size*.5f,rotation,5,life); (void)word;
 }
 
 inline void ButtonDown(ImVec2 center, float halfWidth, float halfHeight) {
-    Ticks(center.x, center.y - halfHeight - Px(6), 3, 4, 14, -IM_PI * .5f, .5f, .5f);
-    Wob(center.x - halfWidth - Px(6), center.y, -1.f, 10, .3f);
-    Wob(center.x + halfWidth + Px(6), center.y, 1.f, 10, .3f);
-    Lines(center.x, center.y + halfHeight + Px(10), 3, 0.f, 16, Px(.1f), .25f);
+    if (reduced) return;
+    Slash(center.x,center.y-halfHeight,ImMin(halfWidth*1.4f,84.f),-.12f,5,.20f);
 }
 
 inline void ButtonImpact(ImGuiID id, ImVec2 low, ImVec2 high) {
     if (reduced) return;
-    const ImVec2 center((low.x + high.x) * .5f, (low.y + high.y) * .5f);
-    const float width = high.x - low.x, height = high.y - low.y;
-    auto* motion = MotionSlot(id, true);
-    if (motion) {
-        motion->squash.x = ImMin(motion->squash.x, .6f);
-        motion->pop.x = 1.24f;
-        motion->tilt.x = -5.f;
-        motion->invertUntil = ImGui::GetTime() + .19;
-    }
-    Burst(center.x, center.y, 98, lean ? 12 : 17, .48f, id, true);
-    Shards(center.x, center.y, lean ? 6 : 11, 260, 9, .95f, 0.f, 6.28f, 300);
-    const float dx[4]{-1.f, 1.f, -1.f, 1.f}, dy[4]{-.5f, -1.f, .9f, 1.f};
-    for (int index = 0; index < 4; ++index)
-        Puff(center.x + dx[index] * (width * .5f + Px(6)), center.y + dy[index] * Px(26),
-            lean ? 3 : 5, 12.f + Random(motion ? motion->id : 1u, index, 1) * 4.f,
-            dx[index] * 46, dy[index] * 30 - 6, .75f + Random(motion ? motion->id : 1u, index, 2) * .3f);
-    Word(0, center.x + Px(10), center.y - Px(84), 176, -.12f, 1.05f);
-    Ticks(center.x - Px(96), center.y - Px(70), 2, 4, 22, -2.4f, .45f);
-    Ticks(center.x + Px(110), center.y - Px(60), 2, 4, 22, -.7f, .45f);
-    Wob(center.x - width * .5f - Px(8), center.y, -1.f, 16, .45f);
-    Wob(center.x + width * .5f + Px(8), center.y, 1.f, 16, .45f);
-    {
-        auto& donut = Add(Kind::Donut, center.x + Px(6), center.y - Px(44), 1.25f, .2f);
-        donut.a = Px(30); donut.vx = Px(22); donut.vy = Px(-52);
-    }
-    {
-        auto& donut = Add(Kind::Donut, center.x + Px(54), center.y - Px(50), 1.1f, .29f);
-        donut.a = Px(18); donut.vx = Px(34); donut.vy = Px(-40);
-    }
-    {
-        auto& donut = Add(Kind::Donut, center.x + Px(86), center.y - Px(46), .95f, .37f);
-        donut.a = Px(10); donut.vx = Px(40); donut.vy = Px(-30);
-    }
-    Shards(center.x - Px(30), center.y + Px(30), 2, 20, 6, .75f, IM_PI * .5f, 1.f, 380);
-    Shards(center.x + Px(34), center.y + Px(30), 2, 20, 6, .75f, IM_PI * .5f, 1.f, 380);
+    const ImVec2 c=(low+high)*.5f;
+    auto* m=MotionSlot(id,true);
+    if(m) { m->squash.x=.84f; m->pop.x=1.07f; m->tilt.x=-2.f; m->invertUntil=ImGui::GetTime()+.065; }
+    Burst(c.x,c.y,46,lean?4:7,.32f,id,true);
+    Slash(c.x,c.y,ImMin((high.x-low.x)*1.1f,108.f),-.35f,9,.34f);
+    Puff(low.x,c.y,2,9,-32,-9,.48f);
+    Puff(high.x,c.y,2,9,32,-9,.48f);
+    Shards(c.x,c.y,lean?3:6,115,4,.38f,0,6.28f,80);
 }
 
 inline void CheckboxImpact(ImGuiID id, ImVec2 center, bool checked) {
     if (reduced) return;
-    auto* motion = MotionSlot(id, true, true);
-    if (motion) motion->squash.x = .68f;
-    if (!checked) { Puff(center.x, center.y, 3, 7, 0, -18, .4f); return; }
-    Slash(center.x + Px(8), center.y + Px(2), 150, -.42f, 13, .5f);
-    Slash(center.x - Px(6), center.y + Px(12), 110, 2.72f, 7, .55f);
-    Lines(center.x - Px(34), center.y + Px(26), 6, 2.75f, 60, Px(14), .3f);
-    Shards(center.x, center.y, 6, 190, 6, .75f, 0.f, 6.28f, 260);
-    Kira(center.x + Px(24), center.y - Px(22), 9, .6f);
-    Word(2, center.x + Px(30), center.y - Px(62), 112, -.12f, .95f);
+    auto* motion=MotionSlot(id,true,true);
+    if(motion) motion->squash.x=.82f;
+    if(!checked) { Puff(center.x,center.y,3,8,0,-24,.42f); return; }
+    Slash(center.x,center.y,54,-.68f,7,.28f);
+    Burst(center.x,center.y,21,lean?3:5,.24f,id,true);
+    Shards(center.x,center.y,4,95,3,.34f,0,6.28f,80);
 }
 
 struct Slider {
@@ -256,6 +227,7 @@ inline Slider* SliderSlot(ImGuiID id) {
 }
 struct SliderPose { float position = 0.f, stretch = 1.f; };
 inline SliderPose SliderMotion(ImGuiID id, float amount, bool held, bool released, ImVec2 center) {
+    if (reduced || !enabled) return {amount, 1.f};
     auto* slider = SliderSlot(id);
     if (!slider) return {amount, 1.f};
     const float dt = Dt();
@@ -266,8 +238,8 @@ inline SliderPose SliderMotion(ImGuiID id, float amount, bool held, bool release
     SliderPose pose;
     pose.position = x;
     pose.stretch = 1.f + ImMin(1.5f, std::fabs(velocity) * .3f);
-    if (std::fabs(velocity) > std::fabs(slider->peak)) slider->peak = velocity; else slider->peak *= .96f;
-    if (!reduced && std::fabs(velocity) > .35f) {
+    if (std::fabs(velocity) > std::fabs(slider->peak)) slider->peak = velocity; else slider->peak *= std::pow(.96f,dt*60.f);
+    if (!reduced && held && std::fabs(velocity) > .35f) {
         slider->accumulated += dt * std::fabs(velocity) * 20.f;
         const float dir = velocity > 0.f ? 1.f : -1.f, big = ImMin(1.f, std::fabs(velocity) / 2.4f);
         int spawned = 0;
@@ -284,7 +256,7 @@ inline SliderPose SliderMotion(ImGuiID id, float amount, bool held, bool release
         }
         if (std::fabs(velocity) > 1.5f && slider->time - slider->said > 1.1f) {
             slider->said = slider->time;
-            Word(1, center.x - dir * Px(6), center.y - Px(78), 104, -.16f, .75f);
+            Slash(center.x,center.y,62,dir>0.f?0.f:IM_PI,5,.22f);
         }
     }
     if (released && !reduced) {
@@ -314,6 +286,7 @@ struct Tabs {
 inline Tabs tabs;
 struct TabPose { float x = 0.f, width = 0.f, lift = 0.f; };
 inline TabPose TabMotion(float x, float width, int current, ImVec2 center, float height) {
+    if (reduced || !enabled) { tabs = Tabs{}; return {x,width,0.f}; }
     const bool changed = std::fabs(tabs.targetX - x) > .25f || std::fabs(tabs.targetWidth - width) > .25f;
     if (!tabs.initialized) {
         tabs.initialized = true;
@@ -337,8 +310,8 @@ inline TabPose TabMotion(float x, float width, int current, ImVec2 center, float
     if (tabs.pending && std::fabs(sx - tabs.x.target) < 3.f) {
         tabs.pending = false;
         tabs.up.x = -7.f;
-        Ticks(center.x, center.y - height * .5f - Px(12), 3, 4, 15, -IM_PI * .5f, .5f, .5f);
-        Puff(center.x - tabs.direction * (Px(60)), center.y - Px(6), 4, 9, -tabs.direction * 20, -12, .7f);
+        Slash(center.x,center.y,64,tabs.direction>0?0.f:IM_PI,6,.24f);
+        Puff(center.x - tabs.direction * (Px(60)), center.y - Px(6), 2, 7, -tabs.direction * 20, -12, .38f);
         Lines(center.x - tabs.direction * Px(60), center.y, 4,
             tabs.direction > 0 ? IM_PI : 0.f, 34, Px(10), .3f);
     }
@@ -376,52 +349,24 @@ inline void Star(ImDrawList* draw, ImVec2 center, float radius, float turn, floa
 }
 
 inline void DrawBurst(ImDrawList* draw, const Effect& fx, float age) {
-    if (age < 0.f || age > fx.life) return;
-    const float k = Clamp(age / fx.life), radius = fx.a * Out(Clamp(k / .3f));
-    const float hollow = 1.f + In(Clamp((k - .35f) / .65f)) * 1.3f;
-    const float inner = radius * .6f * ImMin(1.9f, hollow);
-    for (int index = 0; index < 8; ++index) {
-        const float angle = float(index) / 8.f * IM_PI * 2.f + Random(fx.seed, index, 3) * .5f;
-        const float length = radius * (1.25f + Random(fx.seed, index, 4) * .5f);
-        const float half = .03f + Random(fx.seed, index, 5) * .025f;
-        if (length <= inner) continue;
-        const ImVec2 origin(fx.x, fx.y);
-        draw->AddTriangleFilled(
-            origin + ImVec2(std::cos(angle - half), std::sin(angle - half)) * inner,
-            origin + ImVec2(std::cos(angle), std::sin(angle)) * length,
-            origin + ImVec2(std::cos(angle + half), std::sin(angle + half)) * inner,
-            Alpha(lite_colors::Accent));
+    if(age<0.f||age>=fx.life) return;
+    const float k=Clamp(yhana_vfx::Cel(age)/fx.life), a=opacity*ImGui::GetStyle().Alpha*(1.f-k);
+    const ImVec2 c(fx.x,fx.y);
+    for(int i=0;i<ImClamp(fx.count,1,12);++i) {
+        const float angle=(float(i)+Random(fx.seed,i,3)*.55f)/ImMax(fx.count,1)*2.f*IM_PI;
+        const auto axis=yhana_vfx::Axis(angle);
+        yhana_vfx::Bolt(draw,c+axis*(fx.a*(.20f+.45f*k)),angle,fx.a*(.4f+.65f*Out(k)),Px(2.3f)*(1.f-.7f*k),a,fx.seed+uint32_t(i));
     }
-    Star(draw, {fx.x, fx.y}, radius * 1.16f, .19f, hollow, fx.count, fx.seed, Alpha(lite_colors::Soft), {});
-    ImVec2 outline[36];
-    const int count = fx.count * 2;
-    for (int index = 0; index < count; ++index) {
-        const float jitter = index % 2 ? (.34f + Random(fx.seed, index, 1) * .16f) * hollow : .75f + Random(fx.seed, index, 2) * .4f;
-        const float angle = float(index) / float(count) * IM_PI * 2.f;
-        const float rr = radius * .84f * jitter;
-        outline[index] = {fx.x + std::cos(angle) * rr, fx.y + std::sin(angle) * rr};
-    }
-    Star(draw, {fx.x, fx.y}, radius * .84f, 0.f, hollow, fx.count, fx.seed, Alpha(lite_colors::AccentDark), {});
-    Star(draw, {fx.x, fx.y}, radius * .84f * .88f, 0.f, hollow, fx.count, fx.seed, Alpha(lite_colors::Section), {Px(-2), Px(-3)});
-    draw->AddPolyline(outline, count, Alpha(lite_colors::AccentDark), ImDrawFlags_Closed, Px(1.4f));
 }
 
-inline void DrawPuff(ImDrawList* draw, const Effect& fx, float age) {
-    if (age < 0.f || age > fx.life) return;
-    const float k = Clamp(age / fx.life), t = age;
-    const float grow = Back(Clamp(t / .22f));
-    const float die = 1.f - In(Clamp((k - .55f) / .45f));
-    const ImVec2 move(fx.x + fx.vx * Out(k) * fx.life, fx.y + fx.vy * Out(k) * fx.life);
-    CircleLobe(draw, move, fx.a * grow * die, fx.a);
-    for (int index = 0; index < fx.count; ++index) {
-        const float angle = float(index) / fx.count * IM_PI * 2.f + Random(fx.seed, index, 6) * .6f;
-        const float distance = (.25f + Random(fx.seed, index, 7) * .65f) * fx.a;
-        const float radius = (.55f + Random(fx.seed, index, 8) * .45f) * fx.a;
-        const float phase = Random(fx.seed, index, 9) * IM_PI * 2.f;
-        const float speed = .6f + Random(fx.seed, index, 10) * .7f;
-        const ImVec2 p = move + ImVec2(std::cos(angle + t * .9f * speed), std::sin(angle + t * .9f * speed)) *
-            distance * (.5f + Out(k) * .9f) - ImVec2(0, Out(k) * Px(5) * speed);
-        CircleLobe(draw, p, radius * grow * die * (1.f + std::sin(t * 9.f + phase) * .05f), fx.a);
+inline void DrawPuff(ImDrawList* draw,const Effect& fx,float age) {
+    if(age<0.f||age>=fx.life) return;
+    const float cel=yhana_vfx::Cel(age), k=Clamp(cel/fx.life), a=opacity*ImGui::GetStyle().Alpha*(1.f-k)*(1.f-k);
+    const ImVec2 c(fx.x+fx.vx*cel,fx.y+fx.vy*cel);
+    const float heading=(std::fabs(fx.vx)+std::fabs(fx.vy)>.01f)?std::atan2(fx.vy,fx.vx):-IM_PI*.5f;
+    for(int i=0;i<ImClamp(fx.count,1,5);++i) {
+        const float angle=heading+(Random(fx.seed,i,7)-.5f)*1.6f;
+        yhana_vfx::Wisp(draw,c+yhana_vfx::Axis(angle)*fx.a*k,angle,fx.a*(1.5f+2.5f*Out(k)),fx.a*(.38f+.22f*Random(fx.seed,i,8))*(1.f-.55f*k),a,fx.seed+uint32_t(i));
     }
 }
 
@@ -429,7 +374,7 @@ inline void DrawShards(ImDrawList* draw, const Effect& fx, float age) {
     if (age < 0.f || age > fx.life) return;
     const float k = Clamp(age / fx.life);
     for (int index = 0; index < fx.count; ++index) {
-        const float angle = (fx.c + (Random(fx.seed, index, 11) - .5f) * fx.d) * .5f;
+        const float angle = fx.c + (Random(fx.seed, index, 11) - .5f) * fx.d;
         const float speed = fx.a * (.5f + Random(fx.seed, index, 12) * .65f);
         const float size = fx.b * (.6f + Random(fx.seed, index, 13) * .8f);
         const float spin = (Random(fx.seed, index, 14) - .5f) * 14.f;
@@ -444,42 +389,19 @@ inline void DrawShards(ImDrawList* draw, const Effect& fx, float age) {
             const float x = base[vertex][0] * scale * variation, y = base[vertex][1] * scale * variation;
             points[vertex] = p + ImVec2(x * c - y * s, x * s + y * c);
         }
-        draw->AddConvexPolyFilled(points, 5, Alpha(lite_colors::Soft));
+        draw->AddConvexPolyFilled(points, 5, Alpha(yhana_vfx::Violet, 1.f-k));
         ImVec2 lit[5];
         for (int vertex = 0; vertex < 5; ++vertex) lit[vertex] = points[vertex] + ImVec2(-scale * .3f, -scale * .45f);
-        draw->AddConvexPolyFilled(lit, 5, Alpha(lite_colors::Section));
-        draw->AddPolyline(points, 5, Alpha(lite_colors::AccentDark), ImDrawFlags_Closed, Px(2.2f));
+        draw->AddConvexPolyFilled(lit, 5, Alpha(yhana_vfx::Flash, 1.f-k));
+        draw->AddPolyline(points, 5, Alpha(yhana_vfx::Ink, 1.f-k), ImDrawFlags_Closed, Px(2.2f));
     }
 }
 
-inline void DrawSlash(ImDrawList* draw, const Effect& fx, float age) {
-    if (age < 0.f || age > fx.life) return;
-    const float k = Clamp(age / fx.life), R = fx.a * .9f;
-    const float angle = fx.b;
-    const ImVec2 center(fx.x - std::cos(angle - IM_PI * .5f) * R * .86f,
-        fx.y - std::sin(angle - IM_PI * .5f) * R * .86f);
-    const float start = angle - IM_PI * .5f - .62f, sweep = 1.24f;
-    const float head = Out(Clamp(k / .42f)), tail = In(Clamp((k - .22f) / .78f));
-    if (head - tail < .01f) return;
-    constexpr int segments = 24;
-    ImVec2 outer[segments + 1], inner[segments + 1], thin[segments + 1];
-    for (int index = 0; index <= segments; ++index) {
-        const float u = Lerp(tail, head, float(index) / segments), a = start + sweep * u;
-        const float q = float(index) / segments;
-        const float profile = std::pow(ImMax(0.f, std::sin(q * IM_PI)), .7f);
-        outer[index] = center + ImVec2(std::cos(a) * R, std::sin(a) * R);
-        inner[index] = center + ImVec2(std::cos(a) * (R - fx.c * profile),
-            std::sin(a) * (R - fx.c * profile));
-        thin[index] = center + ImVec2(std::cos(a) * (R - fx.c * .42f * profile),
-            std::sin(a) * (R - fx.c * .42f * profile));
-    }
-    for (int index = 0; index < segments; ++index) {
-        draw->AddQuadFilled(outer[index], outer[index + 1], inner[index + 1], inner[index],
-            Alpha(fx.color ? fx.color : lite_colors::Accent));
-        draw->AddQuadFilled(outer[index], outer[index + 1], thin[index + 1], thin[index], Alpha(lite_colors::Section));
-    }
-    draw->AddPolyline(outer, segments + 1, Alpha(lite_colors::AccentDark), 0, Px(2.6f));
-    draw->AddPolyline(inner, segments + 1, Alpha(lite_colors::AccentDark), 0, Px(1.3f));
+inline void DrawSlash(ImDrawList* draw,const Effect& fx,float age) {
+    if(age<0.f||age>=fx.life) return;
+    const float k=Clamp(yhana_vfx::Cel(age)/fx.life), a=opacity*ImGui::GetStyle().Alpha*(1.f-k);
+    const auto axis=yhana_vfx::Axis(fx.b);
+    yhana_vfx::Ribbon(draw,ImVec2(fx.x,fx.y)+axis*(fx.a*.22f*k),fx.b,fx.a*(.45f+.55f*Out(k)),fx.c*(1.f-.8f*k),a,fx.seed);
 }
 
 inline void DrawLines(ImDrawList* draw, const Effect& fx, float age) {
@@ -639,6 +561,7 @@ inline void ClearEffects() {
 }
 
 inline void Configure(bool reducedMotion, float framesPerSecond) {
+    if (reducedMotion && !reduced) { ClearEffects(); tabs = Tabs{}; }
     reduced = reducedMotion;
     static int slowFrames = 0;
     if (framesPerSecond > 0.f && framesPerSecond < 24.f) { if (slowFrames < 600) ++slowFrames; }

@@ -45,37 +45,17 @@ inline void Brush(ImDrawList* draw, ImVec2 center, float scale, float angle, ImU
         sakuga_art::uv1[0], {sakuga_art::uv0[0].x, sakuga_art::uv1[0].y}, color);
 }
 inline void Card(bool reducedMotion) {
-    auto* window = ImGui::GetCurrentWindow();
-    auto* draw = window->DrawList;
-    const auto pos = window->Pos, size = window->Size;
-    const float time = reducedMotion ? 0.f : static_cast<float>(ImGui::GetTime());
-    const float wave = .5f + .5f * std::sin(time * 4.6f);
-    const float beat = 1.f + .075f * wave * wave * wave * wave;
-    const float angle = -.16f + (reducedMotion ? 0.f : std::sin(time * 1.8f) * .018f);
-    const auto sticker = pos + ImVec2(size.x - 70.f, 57.f);
-    draw->PushClipRect(pos - ImVec2(12, 12), pos + size + ImVec2(12, 12), false);
-    draw->AddRectFilled(pos + ImVec2(7, 8), pos + size + ImVec2(7, 8), IM_COL32(5, 4, 16, 225), 19);
-    draw->AddRectFilled(pos, pos + size, IM_COL32(22, 18, 50, 255), 19);
-    draw->AddRect(pos + ImVec2(.5f, .5f), pos + size - ImVec2(.5f, .5f),
-        lite_widgets::Fade(IM_COL32(184, 179, 255, 220)), 19, 0, 2.2f);
-    draw->AddLine(pos + ImVec2(22, 2), pos + ImVec2(size.x - 22, 2), IM_COL32(255, 255, 255, 45), 1.f);
-    for (int index = 0; index < 11; ++index) {
-        const float ray = -2.95f + index * .215f;
-        const ImVec2 direction(std::cos(ray), std::sin(ray));
-        const float inner = 52.f, outer = inner + 13.f + (index % 3) * 5.f;
-        draw->AddLine(sticker + direction * inner, sticker + direction * outer,
-            lite_widgets::Fade(IM_COL32(184, 179, 255, 70)), 2.f);
-    }
-    Panel(draw, sticker + ImVec2(4, 5), {116, 78}, angle, IM_COL32(7, 5, 20, 230), IM_COL32(7, 5, 20, 230));
-    Panel(draw, sticker, {116, 78}, angle, lite_widgets::Fade(lite_colors::Accent),
-        lite_widgets::Fade(IM_COL32(14, 10, 32, 255)), 2.4f);
-    Brush(draw, sticker, .58f * beat, angle, lite_widgets::Fade(lite_colors::AccentInk));
-    Sparkle(draw, sticker + ImVec2(-66, -38), 10.f + wave * 2.f, lite_widgets::Fade(lite_colors::Section));
-    Sparkle(draw, sticker + ImVec2(64, 43), 7.f + wave * 2.f, lite_widgets::Fade(lite_colors::Soft));
-    for (int row = 0; row < 3; ++row) for (int column = 0; column < 6; ++column)
-        draw->AddCircleFilled(pos + ImVec2(25.f + column * 9.f, size.y - 43.f + row * 9.f), 1.35f,
-            lite_widgets::Fade(IM_COL32(184, 179, 255, 75)), 8);
+    auto* window=ImGui::GetCurrentWindow(); auto* draw=window->DrawList;
+    const auto pos=window->Pos,size=window->Size;
+    const float alpha=ImGui::GetStyle().Alpha;
+    draw->PushClipRect(pos,pos+size,false);
+    draw->AddRectFilled(pos,pos+size,yhana_vfx::Fade(IM_COL32(25,20,36,255),alpha),18);
+    draw->AddRect(pos+ImVec2(.5f,.5f),pos+size-ImVec2(.5f,.5f),yhana_vfx::Fade(yhana_vfx::Shadow,alpha),18,0,1.5f);
+    const auto c=pos+ImVec2(size.x-48.f,52.f);
+    yhana_vfx::Ribbon(draw,c,-.65f,55.f,9.f,alpha*.85f,0x5948u);
+    yhana_vfx::Monogram(draw,c,13.f,alpha);
     draw->PopClipRect();
+    (void)reducedMotion;
 }
 inline void Header(ImFont* titleFont, bool pending) {
     if (!titleFont) titleFont = ImGui::GetFont();
@@ -91,7 +71,7 @@ inline bool Secondary(const char* label, ImVec2 size) {
     const bool held = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
     const auto shift = held ? ImVec2(1, 2) : ImVec2(0, 0);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(lo + ImVec2(3, 4), lo + size + ImVec2(3, 4), IM_COL32(5, 4, 16, 235), 10);
+    draw->AddRectFilled(lo + ImVec2(3, 4), lo + size + ImVec2(3, 4), IM_COL32(9, 7, 15, 235), 10);
     draw->AddRectFilled(lo + shift, lo + size + shift,
         lite_widgets::Fade(hovered ? lite_colors::BindItemBg : lite_colors::Card), 10);
     draw->AddRect(lo + shift, lo + size + shift,
@@ -105,17 +85,20 @@ inline bool Primary(const char* label, bool pending, bool reduced, ImVec2 size) 
     const bool held = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
     const auto shift = held ? ImVec2(2, 2) : ImVec2(0, 0);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(lo + ImVec2(5, 5), lo + size + ImVec2(5, 5), IM_COL32(5, 4, 16, 245), 12);
+    draw->AddRectFilled(lo + ImVec2(5, 5), lo + size + ImVec2(5, 5), IM_COL32(9, 7, 15, 245), 12);
     draw->AddRectFilled(lo + shift, lo + size + shift,
         lite_widgets::Fade(hovered ? lite_colors::AccentHover : lite_colors::Accent), 12);
-    draw->AddRect(lo + shift, lo + size + shift, IM_COL32(14, 10, 32, 255), 12, 0, 2.2f);
+    draw->AddRect(lo + shift, lo + size + shift, IM_COL32(19, 15, 27, 255), 12, 0, 2.2f);
     const auto center = lo + size * .5f + shift;
     if (pending) {
         const float time = reduced ? 0.f : float(ImGui::GetTime());
-        for (int index = 0; index < 3; ++index) {
-            const float pulse = reduced ? 1.f : .5f + .5f * std::sin(time * 2.f * pi / authenticatePulseSeconds - index * .9f);
-            Sparkle(draw, center + ImVec2((index - 1) * 12.f, -2.5f * pulse), 3.5f + pulse, Ink(24));
+        const float a=ImGui::GetStyle().Alpha;
+        const float step=yhana_vfx::Cel(time);
+        for(int i=0;i<3;++i) {
+            const float angle=i*2.f*pi/3.f+step*3.f;
+            yhana_vfx::Bolt(draw,center+yhana_vfx::Axis(angle)*13.f,angle+pi,10.f,1.6f,a,0x332u+i);
         }
+        yhana_vfx::Monogram(draw,center,7.f,a);
     } else {
         Centered(nullptr, 15, {center.x, center.y - 7.5f}, label, lite_colors::AccentInk);
         Sparkle(draw, lo + size - ImVec2(19, size.y * .5f) + shift, 6.5f, lite_colors::AccentInk);
@@ -126,35 +109,31 @@ inline void Arc(ImDrawList* draw, ImVec2 center, float radius, float angle, floa
     draw->PathArcTo(center,radius,angle,angle+length,24);
     draw->PathStroke(color,0,width);
 }
-inline void Mark(ImVec2 center, const Frame& frame) {
-    auto* draw = ImGui::GetWindowDrawList();
-    const float time = frame.reducedMotion ? 0.f : float(std::fmod(frame.elapsed,orbitSeconds)/orbitSeconds);
-    const float finish = Ease(frame.finish);
-    const float theta = time*2.f*pi;
-    const float breath = frame.reducedMotion ? 0.f : std::sin(float(std::fmod(frame.elapsed,breatheSeconds)/breatheSeconds)*2.f*pi);
-    const float radius = 35.f+breath;
-    Arc(draw,center,radius,0,2.f*pi,Ink(44,1.f-finish),1);
-    Arc(draw,center,radius,theta,pi*.65f,Ink(230,1.f-finish),1.5);
-    Arc(draw,center,radius,-theta+pi,pi*.22f,Ink(100,1.f-finish),1);
-    for (int index=0;index<4;++index) {
-        const float angle = theta*.5f+index*pi*.5f;
-        const float distance = (18.f+2.f*std::sin(theta-index*pi*.5f))*(1.f-finish);
-        const ImVec2 pivot = center+ImVec2(std::cos(angle)*distance,std::sin(angle)*distance);
-        const float turn = angle+pi*.25f;
-        const ImVec2 axis(std::cos(turn)*7.f,std::sin(turn)*7.f);
-        const ImVec2 side(-std::sin(turn)*4.f,std::cos(turn)*4.f);
-        const ImVec2 points[]{pivot-axis-side,pivot+axis-side,pivot+axis+side,pivot-axis+side};
-        const float alpha = (.55f+.45f*(.5f+.5f*std::sin(theta-index*pi*.5f)))*(1.f-finish);
-        draw->AddConvexPolyFilled(points,4,Ink(240,alpha));
-    }
-    if (frame.finish > 0) {
-        draw->AddCircleFilled(center,29.f*Ease(ImClamp(frame.finish*3.f,0.f,1.f)),lite_widgets::Fade(lite_colors::Section),48);
-        const float trace = Ease(ImClamp((frame.finish-.12f)/.42f,0.f,1.f));
-        const ImVec2 a=center+ImVec2(-10,0), b=center+ImVec2(-3,7), c=center+ImVec2(12,-8);
-        if (trace > 0) {
-            draw->AddLine(a,a+(b-a)*ImMin(trace/.34f,1.f),Ink(18,finish),2.8f);
-            if (trace > .34f) draw->AddLine(b,b+(c-b)*((trace-.34f)/.66f),Ink(18,finish),2.8f);
+inline void Mark(ImVec2 center,const Frame& frame) {
+    auto* draw=ImGui::GetWindowDrawList();
+    const float alpha=ImGui::GetStyle().Alpha;
+    const float t=frame.reducedMotion?0.f:yhana_vfx::Cel(float(frame.elapsed));
+    const float finish=ImClamp(frame.finish,0.f,1.f);
+    if(finish<=0.f) {
+        for(int i=0;i<5;++i) {
+            const float a=t*1.6f+i*2.f*pi/5.f;
+            const auto axis=yhana_vfx::Axis(a);
+            yhana_vfx::Wisp(draw,center+axis*29.f,a+pi*.70f,35.f,7.f,alpha*.9f,0x5948u+i);
+            if(!frame.reducedMotion) yhana_vfx::Bolt(draw,center+axis*22.f,a,16.f,1.6f,alpha*.8f,0x92u+i+uint32_t(t*12.f));
         }
+        yhana_vfx::Monogram(draw,center,19.f,alpha);
+    } else {
+        const float k=frame.reducedMotion?1.f:yhana_vfx::Cel(finish*float(finishSeconds))/float(finishSeconds);
+        if(!frame.reducedMotion) {
+            const float fade=alpha*(1.f-ImClamp(k,0.f,1.f));
+            for(int i=0;i<7;++i) {
+                const float a=i*2.f*pi/7.f;
+                yhana_vfx::Bolt(draw,center+yhana_vfx::Axis(a)*(12.f+32.f*k),a,26.f*(1.f-.4f*k),2.f,fade,0x7831u+i);
+            }
+            yhana_vfx::Ribbon(draw,center,-.65f,96.f*(.3f+.7f*yhana_vfx::Out(k*3.f)),12.f*(1.f-.8f*k),fade,0x873u);
+        }
+        const ImVec2 pts[]={center+ImVec2(-11,0),center+ImVec2(-3,8),center+ImVec2(14,-11)};
+        draw->AddPolyline(pts,3,yhana_vfx::Fade(yhana_vfx::Flash,alpha*Ease(finish)),0,3.f);
     }
 }
 inline void Loading(ImFont* titleFont, float progress, const Frame& frame) {
@@ -166,11 +145,11 @@ inline void Loading(ImFont* titleFont, float progress, const Frame& frame) {
     auto* draw = ImGui::GetWindowDrawList();
     const float width = ImMin(168.f,size.x-64.f);
     const ImVec2 lo(center.x-width*.5f,center.y+94.f), hi=lo+ImVec2(width,7.f);
-    draw->AddRectFilled(lo+ImVec2(3,4),hi+ImVec2(3,4),IM_COL32(5,4,16,235),5);
+    draw->AddRectFilled(lo+ImVec2(3,4),hi+ImVec2(3,4),IM_COL32(9, 7, 15, 235),5);
     draw->AddRectFilled(lo,hi,Ink(32),5);
     draw->AddRect(lo,hi,Ink(150),5,0,1.4f);
-    if (frame.active && !frame.reducedMotion) progress = ImMin(progress,.9f*Ease(float(frame.elapsed/minimumLoadingSeconds)));
-    const float amount = frame.finish>0 ? progress+(1.f-progress)*Ease(frame.finish) : progress;
+    progress=ImClamp(progress,0.f,1.f);
+    const float amount = progress;
     if (amount>0) draw->AddRectFilled(lo,{lo.x+width*ImClamp(amount,0.f,1.f),hi.y},lite_widgets::Fade(lite_colors::Accent),5);
 }
 }

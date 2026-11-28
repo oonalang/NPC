@@ -81,12 +81,12 @@ inline void Brand(ImDrawList* draw, ImVec2 pos, float width, float scale) {
     const float avatarSize=56.f*scale;
     media::Avatar(draw,{cx-avatarSize*.5f,pos.y+26.f*scale},avatarSize);
     const float titleSize=30.f*scale;
-    const auto titleSizePx=Title()->CalcTextSizeA(titleSize,FLT_MAX,0.f,"SHAI ETHNIR");
+    const auto titleSizePx=Title()->CalcTextSizeA(titleSize,FLT_MAX,0.f,"YHANA");
     const ImVec2 badgeSize(66.f*scale,23.f*scale);
     const float gap=12.f*scale;
     const float left=cx-(titleSizePx.x+gap+badgeSize.x)*.5f;
     const float y=pos.y+99.f*scale;
-    Text(draw,Title(),titleSize,{left,y},IM_COL32(246,241,255,255),"SHAI ETHNIR");
+    Text(draw,Title(),titleSize,{left,y},IM_COL32(246,241,255,255),"YHANA");
     const auto badge=ImVec2(left+titleSizePx.x+gap,y+(titleSizePx.y-badgeSize.y)*.5f);
     draw->AddRectFilled(badge,badge+badgeSize,IM_COL32(183,145,229,26),badgeSize.y*.5f);
     draw->AddRect(badge,badge+badgeSize,IM_COL32(228,208,255,44),badgeSize.y*.5f,0,1.f*scale);

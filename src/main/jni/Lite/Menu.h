@@ -5,10 +5,10 @@
 #include "RestoreGesture.h"
 #include "WindowPlacement.h"
 #include "StartupView.h"
+#include "YhanaTransitions.h"
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "../System/Hooks/FrameRate.h"
-#include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
 #include <cstdint>
 
@@ -28,7 +28,9 @@ struct State {
     int skinCategory = 0;
     lite_restore::Swipe restore;
     lite_placement::Placement placement;
-    char configName[64] = "lite";
+    yhana_transition::Motion menuMotion;
+    yhana_transition::Notice notice;
+    char configName[64] = "yhana";
 };
 struct View {
     bool authorized = false, pending = false, ready = false, interactive = true;
@@ -46,7 +48,7 @@ struct View {
 };
 struct Actions {
     bool submit = false, paste = false, loadKey = false;
-    bool saveConfig = false, loadConfig = false, retryTrigger = false;
+    bool saveConfig = false, loadConfig = false;
 };
 struct Layout {
     ImVec2 size;
@@ -56,18 +58,18 @@ struct Layout {
 };
 struct Page { const char* title; const char* subtitle; };
 inline const Page pages[]{
-    {"Home","Session, licence and music"},
-    {"Players","What you see through walls and on screen"},
-    {"Aimbot","Aim assistance and targeting"},
-    {"Trigger","Automatic fire on target"},
-    {"Memory","Movement, weapon and world control"},
-    {"Skins","Blueprints and skin categories"},
-    {"Settings","Configuration and interface"},
+    {"Home","Session and preferences"},
+    {"Players","Player display options"},
+    {"Aimbot","Targeting settings"},
+    {"Crosshair","Crosshair appearance"},
+    {"Memory","Movement and world settings"},
+    {"Skins","Cosmetic settings"},
+    {"Settings","Interface and configuration"},
 };
 inline const char* const sectionsHome[]{"Music"};
 inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
-inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
+inline const char* const sectionsTrigger[]{"Crosshair"};
 inline const char* const sectionsMemory[]{"Movement","Tuning","Weapon","World"};
 inline const char* const sectionsSkins[]{"Blueprints","Category"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
@@ -76,7 +78,7 @@ inline const char* const* Sections(Tab tab,int& count) {
         case Tab::Home: count=1; return sectionsHome;
         case Tab::Esp: count=3; return sectionsEsp;
         case Tab::Aim: count=2; return sectionsAim;
-        case Tab::Trigger: count=2; return sectionsTrigger;
+        case Tab::Trigger: count=1; return sectionsTrigger;
         case Tab::Memory: count=4; return sectionsMemory;
         case Tab::Skins: count=2; return sectionsSkins;
         default: count=3; return sectionsSettings;
@@ -97,12 +99,12 @@ inline Layout Fit(ImVec2 display,float zoom=1.f) {
         layout.scale = ImClamp(layout.size.x / 420.f, .85f, 1.f);
         layout.rail = 46.f * layout.scale;
     } else {
-        const float fit=ImMin(available.x/880.f,available.y/550.f);
-        layout.scale = ImMin(fit,ImClamp(fit,.5f,1.4f));
-        layout.size = ImVec2(880,550) * layout.scale;
-        layout.rail = 56.f * layout.scale;
+        const float fit=ImMin(available.x/760.f,available.y/460.f);
+        layout.scale = ImMin(fit,ImClamp(fit,.5f,1.12f));
+        layout.size = ImVec2(760,460) * layout.scale;
+        layout.rail = 118.f * layout.scale;
     }
-    layout.footer = 40.f * layout.scale;
+    layout.footer = 34.f * layout.scale;
     layout.maximumZoom=ImMin(1.35f,ImMax(1.f,ImMin(available.x/layout.size.x,available.y/layout.size.y)));
     layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.85f,layout.maximumZoom);
     layout.size=layout.size*layout.zoom;
@@ -172,7 +174,6 @@ inline void Theme() {
     style.Colors[ImGuiCol_SliderGrabActive] = ImGui::ColorConvertU32ToFloat4(lite_colors::AccentHover);
     style.Colors[ImGuiCol_TextSelectedBg] = ImGui::ColorConvertU32ToFloat4(lite_colors::AccentDark);
     style.Colors[ImGuiCol_CheckMark] = ImGui::ColorConvertU32ToFloat4(lite_colors::Section);
-    lite_colors::Accent = IM_COL32(255,95,168,255);
     c::accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
     c::text::text_active = ImGui::ColorConvertU32ToFloat4(lite_colors::TextBright);
     c::text::text = ImGui::ColorConvertU32ToFloat4(lite_colors::Text);
@@ -193,37 +194,38 @@ inline void Rail(State& state, const View& view) {
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
-    const float logo = 26.f * scale;
-    const ImVec2 logoLo(origin.x + (width - logo) * .5f, origin.y + 14.f * scale);
-    const ImVec2 logoHi = logoLo + ImVec2(logo, logo);
-    const float logoRounding = 8.f * scale;
-    if (const auto texture = lite_logo::Ensure()) {
-        ImVec2 uv0, uv1;
-        lite_logo::Uv(lite_logo::Frame(ImGui::GetTime(), view.startup.reducedMotion), uv0, uv1);
-        draw->AddImageRounded(texture, logoLo, logoHi, uv0, uv1, IM_COL32_WHITE, logoRounding);
-    } else draw->AddRectFilled(logoLo, logoHi, Fade(lite_colors::Card), logoRounding);
-    draw->AddRect(logoLo, logoHi, Fade(lite_colors::CardBorder), logoRounding, 0, ImMax(1.f, scale));
-    const float pitch = 42.f * scale;
-    float y = origin.y + 54.f * scale;
+    (void)view;
+    const bool labeled = width >= 90.f * scale;
+    const float logo = 28.f * scale;
+    const ImVec2 logoLo(origin.x + (labeled ? 12.f * scale : (width-logo)*.5f), origin.y + 12.f * scale);
+    const ImVec2 logoHi = logoLo + ImVec2(logo,logo);
+    draw->AddRectFilled(logoLo,logoHi,Fade(lite_colors::Accent),8.f*scale);
+    const auto mark = ImGui::CalcTextSize("Y");
+    draw->AddText(logoLo + (ImVec2(logo,logo)-mark)*.5f,Fade(lite_colors::AccentInk),"Y");
+    if(labeled) draw->AddText({logoHi.x+8.f*scale,logoLo.y+(logo-mark.y)*.5f},Fade(lite_colors::TextBright),"YHANA");
+    const float pitch = 36.f * scale;
+    float y = origin.y + 55.f * scale;
+    static const char* const labels[]{"Home","Players","Aim","Crosshair","Memory","Skins","Settings"};
     for (int index = 0; index < 7; ++index) {
-        const auto tab = static_cast<Tab>(index);
-        const bool active = state.tab == tab;
-        ImGui::SetCursorScreenPos({origin.x, y});
+        const auto tab=static_cast<Tab>(index);
+        const bool active=state.tab==tab;
+        ImGui::SetCursorScreenPos({origin.x,y});
         ImGui::PushID(index);
-        const bool pressed = lite_widgets::Tap(ImGui::InvisibleButton("##rail", {width, pitch}));
+        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##rail",{width,pitch}));
         ImGui::PopID();
-        const bool hovered = ImGui::IsItemHovered();
-        if (active || hovered) draw->AddRectFilled({origin.x + 7.f * scale, y + 2.f * scale},
-            {origin.x + width - 7.f * scale, y + pitch - 2.f * scale},
-            active ? IM_COL32(90, 79, 216, 70) : IM_COL32(255, 255, 255, 8), 10.f * scale);
-        if (active) draw->AddRectFilled({origin.x, y + 9.f * scale}, {origin.x + 3.f * scale, y + pitch - 9.f * scale},
-            Fade(lite_colors::Accent), 2.f * scale);
-        const auto glyph = ImGui::CalcTextSize(icons[index]);
-        draw->AddText({origin.x + (width - glyph.x) * .5f, y + (pitch - glyph.y) * .5f},
-            active ? Fade(lite_colors::Accent) : Fade(hovered ? lite_colors::Text : lite_colors::TextDim),
-            icons[index]);
-        if (pressed) { state.tab = tab; state.section = 0; keyboard = false; }
-        y += pitch;
+        const bool hovered=ImGui::IsItemHovered();
+        if(active||hovered) draw->AddRectFilled({origin.x+6.f*scale,y+2.f*scale},
+            {origin.x+width-6.f*scale,y+pitch-2.f*scale},Fade(active?lite_colors::BindItemBg:lite_colors::Card),8.f*scale);
+        if(active) draw->AddRectFilled({origin.x+6.f*scale,y+9.f*scale},{origin.x+9.f*scale,y+pitch-9.f*scale},Fade(lite_colors::Accent),2.f*scale);
+        const auto glyph=ImGui::CalcTextSize(icons[index]);
+        const float gx=labeled?15.f*scale:(width-glyph.x)*.5f;
+        draw->AddText({origin.x+gx,y+(pitch-glyph.y)*.5f},Fade(active?lite_colors::Accent:lite_colors::TextDim),icons[index]);
+        if(labeled) {
+            const auto* font=ImGui::GetFont();
+            draw->AddText(font,13.f*scale,{origin.x+39.f*scale,y+(pitch-13.f*scale)*.5f},Fade(active?lite_colors::TextBright:lite_colors::Text),labels[index]);
+        }
+        if(pressed){state.tab=tab;state.section=0;keyboard=false;}
+        y+=pitch;
     }
 }
 
@@ -239,22 +241,23 @@ inline float Header(State& state, const Layout& layout) {
     int count = 0;
     const char* const* labels = Sections(state.tab, count);
     state.section = ImClamp(state.section, 0, count - 1);
-    if (count <= 1) return 72.f * scale;
+    if (count <= 1) return 52.f * scale;
     const float pillHeight = 26.f * scale, gap = 4.f * scale;
-    const auto titleSize = font->CalcTextSizeA(21.f * scale, FLT_MAX, 0, page.title);
-    const auto subtitleSize = font->CalcTextSizeA(12.f * scale, FLT_MAX, 0, page.subtitle);
-    const float titleWidth = ImMax(titleSize.x, subtitleSize.x);
-    float widths[8]{}, total = 0.f;
-    for (int index = 0; index < count; ++index) {
-        widths[index] = font->CalcTextSizeA(12.f * scale, FLT_MAX, 0, labels[index]).x + 24.f * scale;
-        total += widths[index] + (index ? gap : 0.f);
+    float widths[8]{}, total=0.f;
+    for(int index=0;index<count;++index){
+        widths[index]=font->CalcTextSizeA(12.f*scale,FLT_MAX,0,labels[index]).x+20.f*scale;
+        total+=widths[index]+(index?gap:0.f);
     }
-    float x = origin.x + width - total;
-    float y = origin.y + 1.f * scale;
-    if (x < origin.x + titleWidth + 18.f * scale) { x = origin.x; y = origin.y + 46.f * scale; }
+    if(total>width-8.f*scale){
+        const float ratio=ImMax(.1f,(width-8.f*scale-gap*(count-1))/(total-gap*(count-1)));
+        total=gap*(count-1);
+        for(int index=0;index<count;++index){widths[index]*=ratio;total+=widths[index];}
+    }
+    float x=origin.x+4.f*scale;
+    const float y=origin.y+42.f*scale;
     const ImVec2 groupLo(x - 4.f * scale, y - 3.f * scale), groupHi(x + total + 4.f * scale, y + pillHeight + 3.f * scale);
     draw->AddRectFilled(groupLo + ImVec2(3.f, 4.f) * scale, groupHi + ImVec2(3.f, 4.f) * scale,
-        IM_COL32(90, 79, 216, 55), 15.f * scale);
+        IM_COL32(102, 79, 139, 55), 15.f * scale);
     draw->AddRectFilled(groupLo, groupHi, Fade(lite_colors::Card), 15.f * scale);
     draw->AddRect(groupLo, groupHi, Fade(lite_colors::CardBorder), 15.f * scale);
     float targetX = x;
@@ -264,7 +267,7 @@ inline float Header(State& state, const Layout& layout) {
     const ImVec2 indicator(tab.x, y - 4.f * scale + tab.lift);
     draw->AddRectFilled(indicator + ImVec2(2.f, 3.f) * scale,
         indicator + ImVec2(tab.width, pillHeight + 6.f * scale) + ImVec2(2.f, 3.f) * scale,
-        IM_COL32(90, 79, 216, 90), 11.f * scale);
+        IM_COL32(102, 79, 139, 90), 11.f * scale);
     draw->AddRectFilled(indicator, indicator + ImVec2(tab.width, pillHeight + 6.f * scale),
         Fade(lite_colors::Card), 11.f * scale);
     draw->AddRect(indicator, indicator + ImVec2(tab.width, pillHeight + 6.f * scale),
@@ -285,7 +288,7 @@ inline float Header(State& state, const Layout& layout) {
         if (pressed) { state.section = index; keyboard = false; }
         x += size.x + gap;
     }
-    return y > origin.y + 40.f * scale ? 118.f * scale : 76.f * scale;
+    return 82.f * scale;
 }
 
 inline void Footer(State& state, const View&) {
@@ -370,7 +373,7 @@ inline void PreparePlacement(State& state,const View& view) {
         state.resizeDisplay.x!=io.DisplaySize.x || state.resizeDisplay.y!=io.DisplaySize.y)) state.sizing=false;
     const auto layout=MenuLayout(state,io.DisplaySize);
     const auto pos=state.placement.Position(io.DisplaySize,layout.size);
-    const ImRect header(pos,pos+ImVec2(layout.size.x,96.f*layout.scale));
+    const ImRect header(pos,pos+ImVec2(layout.size.x,40.f*layout.scale));
     state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized && !state.restore.Captures(),
         io.DisplaySize,layout.size,header,io.MousePos,io.MouseClicked[0],io.MouseDown[0],ImMax(7.f,7.f*layout.scale));
     if(state.placement.Tracking()) custom::CancelTouchScroll();
@@ -392,6 +395,14 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         pointer.MouseClicked[0],pointer.MouseDown[0],pointer.MouseReleased[0])) {
         state.minimized=false;keyboard=false;ImGui::ClearActiveID();
     }
+    const double now=ImGui::GetTime();
+    const bool reduced=view.startup.reducedMotion || sakuga::reduced || !sakuga::enabled;
+    const auto menuPosition=state.placement.Position(pointer.DisplaySize,layout.size);
+    const ImRect menuBounds(menuPosition,menuPosition+layout.size);
+    state.menuMotion.Update(now,view.ready,!state.minimized,reduced,menuBounds);
+    if(!view.ready) state.notice={};
+    else state.notice.Update(now,!state.minimized,view.error);
+    const float menuAlpha=state.menuMotion.Alpha(now)*ImClamp(view.startup.reveal,0.f,1.f);
     if (view.ready && state.minimized) {
         ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
         ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
@@ -406,6 +417,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         }
         ImGui::End();
         ImGui::PopStyleVar();
+        state.menuMotion.Draw(ImGui::GetForegroundDrawList(),now,layout.scale);
         return actions;
     }
 
@@ -420,7 +432,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::SetNextWindowSize(size, ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24,22});
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha,ImGui::GetStyle().Alpha*alpha);
-        ImGui::Begin("SHAINIME##login", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+        ImGui::Begin("YHANA##login", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground);
         ImGui::SetWindowFontScale(1.f);
         lite_widgets::scale = 1.f;
@@ -454,18 +466,18 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
                 ImGui::TextWrapped("%s",view.error);
                 ImGui::EndChild();
-            } else lite_startup::Centered(nullptr,11,{center.x,pos.y+294},"Secure access",lite_startup::Ink(100));
+            } else lite_startup::Centered(nullptr,11,{center.x,pos.y+294},"",lite_startup::Ink(100));
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
     } else {
         ImGui::PushItemFlag(ImGuiItemFlags_Disabled,!view.interactive || state.restore.Captures());
         const auto menuPos=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
-        lite_sidebar::Shadow(menuPos,layout.size,view.startup.reveal);
+        lite_sidebar::Shadow(menuPos,layout.size,menuAlpha);
         ImGui::SetNextWindowPos(menuPos,ImGuiCond_Always);
         ImGui::SetNextWindowSize(layout.size, ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0,0});
-        ImGui::Begin("SHAINIME##menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+        ImGui::Begin("YHANA##menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
         lite_widgets::SetFontScale();
@@ -481,20 +493,21 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::PopStyleVar();
         ImGui::SameLine(0,0);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-            ImVec2((layout.narrow?12.f:22.f)*layout.scale,16.f*layout.scale));
+            ImVec2((layout.narrow?10.f:16.f)*layout.scale,12.f*layout.scale));
         ImGui::BeginChild("##content", {0,bodyHeight}, false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
         const ImVec2 contentTop = ImGui::GetCursorScreenPos();
         const float headerHeight = Header(state,layout);
         ImGui::SetCursorScreenPos({contentTop.x,contentTop.y+headerHeight});
-        const float cardHeight = ImMax(160.f*layout.scale, bodyHeight - 36.f*layout.scale - headerHeight);
+        const float cardHeight = ImMax(160.f*layout.scale, bodyHeight - 28.f*layout.scale - headerHeight);
         const bool skins = state.tab == Tab::Skins;
         const float topHeight = skins ? ImMin(220.f*layout.scale, ImMax(150.f*layout.scale, cardHeight*.46f)) : cardHeight;
-        const auto fit = [&](float) { return topHeight; };
+        const auto fit = [&](float) { return state.tab == Tab::Home ? ImMin(topHeight, 210.f*layout.scale) : topHeight; };
         const float sideHeight = skins ? topHeight : (layout.narrow ? ImMin(200.f*layout.scale, cardHeight) : cardHeight);
         const float cardGap = 10.f*layout.scale;
-        const int columns = layout.narrow ? 1 : 2;
+        const bool home = state.tab == Tab::Home;
+        const int columns = home && !layout.narrow ? 2 : 1;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchSame)) {
             switch (state.tab) {
@@ -562,18 +575,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
                 case Tab::Trigger:
-                    if (state.section == 0) Panel("triggerbot", "Triggerbot", fit(210), [&] {
-                        auto settings=PhantomTrigger::GetSettings();
-                        const bool changed=lite_widgets::Checkbox("Triggerbot",&settings.enabled);
-                        static const char* modes[]{"Both","ADS Only"};
-                        int mode=settings.mode==PhantomTrigger::Mode::ADSOnly?1:0;
-                        Combo("Mode",mode,modes,2); settings.mode=mode?PhantomTrigger::Mode::ADSOnly:PhantomTrigger::Mode::Both;
-                        PhantomTrigger::SetSettings(settings);
-                        actions.retryTrigger=changed&&settings.enabled;
-                    });
-                    else Panel("crosshair", "Crosshair", fit(330), [&] {
-                        auto settings=PhantomTrigger::GetSettings();
-                        lite_widgets::Checkbox("Dot Crosshair",&settings.showDot); PhantomTrigger::SetSettings(settings);
+                    Panel("crosshair", "Crosshair", fit(330), [&] {
+                        lite_widgets::Checkbox("Dot Crosshair",&TriggerDotStyle::showDot);
                         auto& dot=TriggerDotStyle::appearance;
                         lite_widgets::SliderFloat("Dot Size",&dot.radius,1,12,"%.1f");
                         lite_widgets::SliderFloat("Outline Size",&dot.outline,0,5,"%.1f");
@@ -629,12 +632,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (columns > 1) {
+            if (home && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
-                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Status")) StatusPanel(view);
+                if (lite_widgets::BeginPanel("status", {0, ImMin(sideHeight,210.f*layout.scale)}, 0, "Status")) StatusPanel(view);
                 lite_widgets::EndPanel();
-            } else Panel("status", "Status", sideHeight, [&] { StatusPanel(view); });
+            } else if (home) Panel("status", "Status", sideHeight, [&] { StatusPanel(view); });
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
@@ -653,15 +656,20 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::End();
         ImGui::PopStyleVar();
         ImGui::PopItemFlag();
-        if (view.startup.reveal < 1.f) for (auto* window : GImGui->Windows) {
-            if (!window->Active || std::strcmp(window->RootWindow->Name,"SHAINIME##menu")) continue;
+        if (menuAlpha < 1.f) for (auto* window : GImGui->Windows) {
+            if (!window->Active || std::strcmp(window->RootWindow->Name,"YHANA##menu")) continue;
             for (auto& vertex : window->DrawList->VtxBuffer) {
-                const unsigned alpha = static_cast<unsigned>((vertex.col>>24)*view.startup.reveal);
+                const unsigned alpha = static_cast<unsigned>((vertex.col>>24)*menuAlpha);
                 vertex.col = (vertex.col&0x00ffffffu)|(alpha<<24);
             }
         }
     }
     sakuga::Draw(ImGui::GetForegroundDrawList());
+    if(view.ready && !state.minimized) {
+        auto* overlay=ImGui::GetForegroundDrawList();
+        state.menuMotion.Draw(overlay,now,layout.scale);
+        if(!keyboard && menuAlpha>.98f) state.notice.Draw(overlay,now,menuBounds,layout.scale,reduced);
+    }
     if (keyboard && editBuffer) RenderVirtualKeyboard("##lite_keyboard",editBuffer,editCapacity,&keyboard);
     return actions;
 }

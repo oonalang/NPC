@@ -1,21 +1,29 @@
-# Source sync status
+# Verified YHANA source sync
 
-## Current GitHub state
+## Status: source code synchronized
 
-The `yhana` branch now includes the extracted Android project codebase. To avoid losing the existing source while direct binary transfer is unavailable, its starting tree is reused from `yhana-license-diagnostics` commit `1387de5a69b1924397fea9e0fea60fbc3b1bf57c`. The archive's `isLogin = true` setting has been incorporated.
+Source of truth: user-uploaded `YHANA_Phase1-3_No_AI_Comments_Full.zip`, SHA-256 `cc3d8d547b554b8b12120b03fa4446a4c10fe3658f36a8943466d8a89fc6dd76`.
 
-The **user-uploaded** archive is `YHANA_Phase1-3_No_AI_Comments_Full.zip`, SHA-256 `cc3d8d547b554b8b12120b03fa4446a4c10fe3658f36a8943466d8a89fc6dd76`. It has 638 files rooted under `YHANA/`. Of 657 original baseline files, 593 blob contents have a matching Git blob in the archive by abbreviated SHA comparison, but this is **not an exact archive synchronization**.
+- **638 original source files** extracted from the archive's `YHANA/` wrapper into the repository root.
+- **39 changed files, 5 added files and 24 removed files** applied relative to the existing `feat/lite-sakuga-vfx` Git source baseline.
+- Original source blob contents and all seven top-level directory trees verified with Git SHA values.
+- Existing executable shell-script modes retained, and the added VFX test runner made executable.
 
-## What remains
+| Source folder | Verified Git tree SHA |
+|---|---|
+| `artifacts/` | `3bcaf647a6683544f9e11df44751f8e7164c4c02` |
+| `docs/` | `7eebe346533ef672d89a738fd38507c4f3ec0681` |
+| `server/` | `e9df6eb34c28c24b7aeecfe662ebb04e7646762e` |
+| `src/` | `44663d8884e11f8bd7c8d0cea21ba82fcc9b3985` |
+| `tests/` | `686599c4f89471dc628e4598c5633679f5624794` |
+| `third_party/` | `98ec52ebe9dcdec0927b80fd65d0064560044ead` |
+| `tools/` | `41d7a01d254f6340d106588e9fd1b11fd98bd812` |
 
-Import every directory and file from the user's uploaded ZIP into this branch (without retaining the `YHANA/` wrapper) and remove files absent from the ZIP, except intentionally preserved project-handoff documents and KESTREL source reference. Audit differences in original Phase 1–3 code before building.
+The following five additional repository files are intentionally preserved beyond the 638 uploaded YHANA source files:
 
-The original uploaded archive and original KESTREL ZIP were not overwritten. The repository still carries the KESTREL archive alongside the extracted YHANA source.
+- `@imguisource_bot.zip` — the user's original KESTREL source reference
+- `README.md`, `PORTING_CONTEXT.md`, `SOURCE_IMPORT.md`, `SOURCE_SYNC_STATUS.md` — development handoff
 
-## Required constraints
+`src/main/jni/Security/LicenseRuntime.h` is confirmed as `isLogin = true` (blob `a7c8f4f6197e1aea33cb1d03f920dc52e65e49de`).
 
-- Do not write any new source code comments.
-- Do not rebrand SHAI or change its production panel.
-- Retain `isLogin = true` as in the uploaded project archive.
-- Android GLES UI with original KESTREL custom widget fidelity, no false measured-FPS claims.
-- Check asset redistribution rights before public distribution.
+This verification is about uploaded source fidelity, **not** Android runtime compilation or device FPS. No new source comments were added. SHAI branding and production authentication were not edited as part of the source import.

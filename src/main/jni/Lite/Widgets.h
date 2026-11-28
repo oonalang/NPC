@@ -184,7 +184,7 @@ inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0
     const float radius = 12.f * scale;
     draw->PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
     draw->AddRectFilled(lo + ImVec2(3.f, 4.f) * scale, hi + ImVec2(3.f, 4.f) * scale,
-        Fade(IM_COL32(90, 79, 216, 55)), radius);
+        Fade(IM_COL32(102, 79, 139, 55)), radius);
     draw->AddRectFilled(lo, hi, Fade(lite_colors::Card), radius);
     draw->AddRect(lo + ImVec2(.5f, .5f), hi - ImVec2(.5f, .5f), Fade(lite_colors::CardBorder), radius, 0,
         ImMax(1.f, 1.2f * scale));

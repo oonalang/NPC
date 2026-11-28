@@ -145,7 +145,7 @@ void ValidateSidebarReference() {
     glReadPixels(int(pos.x+layout.rail*.5f),720-int(pos.y+layout.size.y-layout.footer-20.f),1,1,GL_RGBA,GL_UNSIGNED_BYTE,actual);
     for(int channel=0;channel<3;++channel) {
         double expected=pixels[center+channel];
-        expected=std::round(expected*(1.-155./255.)+(channel==2?32.:channel==1?12.:14.)*(155./255.));
+        expected=std::round(expected*(1.-155./255.)+(channel==2?27.:channel==1?15.:19.)*(155./255.));
         assert(std::fabs(actual[channel]-expected)<=3.);
     }
     lite_blur::Release();

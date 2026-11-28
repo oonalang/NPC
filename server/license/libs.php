@@ -131,7 +131,7 @@ $postLimit = (string)ini_get('post_max_size');
 <!doctype html>
 <html lang="en">
 <head>
-<?= ui_head('Libraries · Ethnir panel') ?>
+<?= ui_head('Libraries · YHANA panel') ?>
 </head>
 <body>
 <main class="wrap">

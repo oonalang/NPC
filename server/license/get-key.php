@@ -124,7 +124,7 @@ $issued = (!empty($flow['issued']) && is_array($flow['issued'])) ? $flow['issued
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ece5ff">
-<title>Free 10-Hour Key | SHAI ETHNIR</title>
+<title>Free 10-Hour Key | YHANA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -150,7 +150,7 @@ footer{text-align:center;font-size:11px;color:var(--muted);margin-top:24px}@medi
 <body>
 <main>
   <header class="head">
-    <div class="brand"><div class="logo" aria-hidden="true">SE</div><div class="brandtext"><strong>SHAI ETHNIR</strong><small>FREE LICENSE PORTAL</small></div></div>
+    <div class="brand"><div class="logo" aria-hidden="true">Y</div><div class="brandtext"><strong>YHANA</strong><small>FREE LICENSE PORTAL</small></div></div>
     <div class="pill">FREE ACCESS · THREE CHECKPOINTS</div>
     <h1>Your key, your access.</h1>
     <p class="sub">Complete three Linkvertise checkpoints to receive a 10-hour Free key.</p>
@@ -187,7 +187,7 @@ footer{text-align:center;font-size:11px;color:var(--muted);margin-top:24px}@medi
       <p class="fine">After every ad, return to this page using the Linkvertise destination. Keep the same browser tab.</p>
     </section>
   <?php endif; ?>
-  <footer>SHAI ETHNIR · Free keys expire automatically · Premium licenses are managed separately</footer>
+  <footer>YHANA · Free keys expire automatically · Premium licenses are managed separately</footer>
 </main>
 <script>
 const copy = document.getElementById('copy-key');

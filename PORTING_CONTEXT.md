@@ -1,41 +1,49 @@
-# YHANA x KESTREL — Porting Context
+# Compact context — YHANA x KESTREL Android UI
 
-## User requirements
+## Intent
 
-Original KESTREL Dear ImGui widget/layout/navigation system in a native Android standalone preview. Keep the KESTREL visual organization, replace only Win32/DirectX 11 dependencies needed for Android + EGL/OpenGL ES 3, recolor to YHANA purple/charcoal, touch input, responsive landscape sizing, and retain silent lightweight effects. Do not rewrite widgets into approximations. No new source comments. Do not change SHAI licensing panel or production authentication.
+The user wants the original **KESTREL Dear ImGui** visual/menu source reused directly in YHANA's standalone Android preview, not a screen-by-screen recreation. Target native Android + EGL/OpenGL ES 3.x; don't emulate DirectX or rewrite working ImGui widgets unnecessarily.
 
-## Source and branches
+## Repository / branch
 
-Repository: `oonalang/NPC`
-Working branch: `yhana`
-Reference baseline: `yhana-license-diagnostics` at `1387de5a69b1924397fea9e0fea60fbc3b1bf57c`
-Original KESTREL archive: `@imguisource_bot.zip` in repository root.
-User's complete YHANA source ZIP: `YHANA_Phase1-3_No_AI_Comments_Full.zip`, SHA256 `cc3d8d547b554b8b12120b03fa4446a4c10fe3658f36a8943466d8a89fc6dd76` (not committed as ZIP).
+GitHub: `oonalang/NPC`, branch `yhana`.
 
-## Source import status
+Exact YHANA source imported from uploaded `YHANA_Phase1-3_No_AI_Comments_Full.zip`. Its SHA-256 is `cc3d8d547b554b8b12120b03fa4446a4c10fe3658f36a8943466d8a89fc6dd76`. The 638 source files are extracted at repository root. All seven source-directory Git trees match a separate local extraction; see `SOURCE_SYNC_STATUS.md`.
 
-The branch includes the Android codebase restored from the existing reference Git tree and a verified `isLogin = true` setting. This is **not yet a file-exact import** of the newly uploaded YHANA ZIP; see `SOURCE_SYNC_STATUS.md`.
+Original KESTREL archive: `@imguisource_bot.zip` in the repository root, separate from the live code tree. Preserve source architecture and licenses. `yhana-license-diagnostics` stays available as rollback context.
 
-## KESTREL map
+## Nonnegotiable user preferences
 
-- `kestrel/framework/app/gui.{h,cpp}`: original menu.
-- `kestrel/framework/helpers/widgets.{h,cpp}`, `rail`, `dropdown`, `color_picker`: original widgets.
-- `kestrel/framework/theme/{anim,layout,colors,config}.h`: theme, transitions and layout.
-- `kestrel/framework/core/{device,window,texture,model_renderer}.cpp`: desktop-dependent integration.
-- `kestrel/thirdparty/imgui/`: ImGui source/backends.
-- `kestrel/framework/data/fonts/`: fonts with license notices.
-- `kestrel/assets/CREDITS.txt`: rights/distribution restrictions.
+- **Zero newly written code comments.** Preserve required third-party license headers/notices only.
+- Original KESTREL UI structure, custom widgets, rail/sidebar, tabs, cards, animations, fonts and sizes wherever platform-compatible; no screenshot approximation.
+- Dark charcoal surfaces with violet/purple YHANA accents, silent VFX and touch-friendly responsive landscape scaling.
+- Optimize for device FPS; avoid unnecessary effects, excessive FBOs, per-frame texture/font rebuilding, draw calls and allocations. Report only measured benchmarks.
+- `isLogin = true` in `src/main/jni/Security/LicenseRuntime.h`; retain user's uploaded source setting.
+- SHAI branding and production licensing service remain untouched. Do not bypass authentication.
+- Current scope: **standalone local UI demonstration only**, not gameplay-process hook integration.
+- Do not redistribute game/backdrop/model assets without reviewing `kestrel/assets/CREDITS.txt` and relevant licenses.
 
-## Plan
+## KESTREL source map (inside archive)
 
-1. Fully synchronize source tree with the user-uploaded YHANA ZIP.
-2. Extract and review the original KESTREL archive; do not include nonredistributable game assets in a public release.
-3. Establish Android NDK/EGL/GLES renderer and ImGui Android backend with context-loss handling.
-4. Bridge the original KESTREL GUI flow to the Android lifecycle and touch input.
-5. Preserve original custom widgets and animations, recolor and adapt DPI/landscape.
-6. Avoid unnecessary offscreen effects, per-frame allocation and texture loading.
-7. Build arm64 Android preview and profile on real hardware; never claim tested FPS without measurements.
+- `kestrel/framework/app/gui.{h,cpp}` — original GUI flow
+- `kestrel/framework/helpers/widgets.{h,cpp}` — original custom controls
+- `kestrel/framework/helpers/rail.{h,cpp}` — sidebar navigation
+- `kestrel/framework/helpers/dropdown.{h,cpp}` — dropdowns
+- `kestrel/framework/helpers/color_picker.{h,cpp}` — picker
+- `kestrel/framework/theme/{anim,layout,colors,config}.h` — theme, geometry and transitions
+- `kestrel/framework/core/{device,window,texture,model_renderer}.cpp` — replace/adapt Win32/DirectX dependencies
+- `kestrel/thirdparty/imgui/` — bundled Dear ImGui and backends
+- `kestrel/framework/data/fonts/` — font assets and license notices
 
-## Scope
+## Android conversion plan
 
-Only UI preview and local demonstrator controls. No live game-process hooks or bypasses. SHAI remains untouched.
+1. Review KESTREL's licenses/assets; import redistributable original UI source preserving structure.
+2. Isolate desktop renderer and platform functions, map graphics to EGL/OpenGL ES 3 via Android-compatible ImGui backends.
+3. Implement Android lifecycle, touch, rotation, DPI/insets and GL context-loss handling.
+4. Keep original KESTREL widget/layout logic, skin it violet, preserve silent lightweight transitions.
+5. Connect only local demonstration state, not live game or licensing integrations.
+6. Build arm64-v8a standalone Android UI and verify widget behavior on a device; profile real frame time and report grounded results.
+
+## Current state
+
+YHANA source import into Git is verified and complete. The original KESTREL source remains in its ZIP; **native KESTREL menu integration and Android device tests are not complete**.

@@ -4,9 +4,9 @@
 #include <cctype>
 
 namespace lite_keyboard {
-inline constexpr ImU32 panel=IM_COL32(25,25,28,242),edge=IM_COL32(50,50,60,230);
-inline constexpr ImU32 keyFill=IM_COL32(33,33,40,255),active=IM_COL32(39,39,49,255);
-inline constexpr ImU32 accent=IM_COL32(192,195,255,255),ink=IM_COL32_WHITE,muted=IM_COL32(110,110,129,255);
+inline constexpr ImU32 panel=IM_COL32(25,20,36,242),edge=IM_COL32(67,50,90,230);
+inline constexpr ImU32 keyFill=IM_COL32(34,27,47,255),active=IM_COL32(52,39,72,255);
+inline constexpr ImU32 accent=IM_COL32(190,155,255,255),ink=IM_COL32_WHITE,muted=IM_COL32(165,151,183,255);
 inline constexpr int closeKey=0,firstDigit=1,firstLetter=11,deleteKey=39;
 inline constexpr int symbolsKey=40,clearKey=41,spaceKey=42,caseKey=43,doneKey=44,keyCount=45;
 struct Geometry {
@@ -77,8 +77,8 @@ inline bool DrawKey(int index,const char* label,ImVec2 position,ImVec2 size,cons
     if(clicked) key.pressedAt=now;
     key.press=key.pressedAt>=0?ImClamp(1.f-static_cast<float>(now-key.pressedAt)/.22f,0.f,1.f):0.f;
     ImU32 fill=keyFill,border=edge,text=ink;
-    if(tone==Tone::Action) {fill=IM_COL32(30,30,36,255);text=accent;}
-    if(tone==Tone::Accent) {fill=IM_COL32(35,36,54,255);border=accent;}
+    if(tone==Tone::Action) {fill=IM_COL32(34,27,47,255);text=accent;}
+    if(tone==Tone::Accent) {fill=IM_COL32(45,35,61,255);border=accent;}
     if(key.hover>.18f || key.press>.05f) fill=active;
     const float rounding=6.f*geometry.y;
     const ImVec2 inset(2.4f*geometry.x*key.press,2.4f*geometry.y*key.press);
