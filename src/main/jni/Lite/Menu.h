@@ -296,7 +296,7 @@ inline void Footer(State& state, const View&) {
     draw->AddLine(origin, {origin.x + size.x, origin.y}, Fade(lite_colors::CardBorder));
     const auto* font = ImGui::GetFont();
     const float middle = origin.y + size.y * .5f;
-    const char* name = "SHAINIME";
+    const char* name = "YHANA";
     const auto nameSize = font->CalcTextSizeA(12.f * scale, FLT_MAX, 0, name);
     draw->AddText(font, 12.f * scale, {origin.x + 18.f * scale, middle - nameSize.y * .5f},
         Fade(lite_colors::TextBright), name);

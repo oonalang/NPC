@@ -81,7 +81,7 @@ inline void Header(ImFont* titleFont, bool pending) {
     if (!titleFont) titleFont = ImGui::GetFont();
     const auto pos = ImGui::GetWindowPos();
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddText(titleFont, 27, pos + ImVec2(25, 21), Ink(242), "SHAINIME");
+    draw->AddText(titleFont, 27, pos + ImVec2(25, 21), Ink(242), "YHANA");
     draw->AddText(ImGui::GetFont(), 12, pos + ImVec2(27, 62), Ink(150),
         pending ? "Checking your access" : "Sign in to continue");
 }
@@ -161,7 +161,7 @@ inline void Loading(ImFont* titleFont, float progress, const Frame& frame) {
     const auto pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     const auto center = pos+size*.5f;
     Mark({center.x,center.y-57.f},frame);
-    Centered(titleFont,24,{center.x,center.y+1.f},"SHAINIME",Ink(242));
+    Centered(titleFont,24,{center.x,center.y+1.f},"YHANA",Ink(242));
     Centered(nullptr,13,{center.x,center.y+38.f},frame.finish>0?"You're all set":"Preparing your interface",Ink(145));
     auto* draw = ImGui::GetWindowDrawList();
     const float width = ImMin(168.f,size.x-64.f);
