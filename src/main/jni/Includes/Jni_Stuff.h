@@ -415,9 +415,15 @@ static license::Response FetchLicense(const license::Request& request) {
     const auto result=curl_easy_perform(curl);
     long status=0;curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&status);
     if(result!=CURLE_OK||status>=500) {
-        response.failure=license::Failure::Transient;response.error="License connection unavailable";
+        response.failure=license::Failure::Transient;
+        if(result!=CURLE_OK) {
+            response.error=std::string("License connection failed (curl ")+
+                std::to_string(static_cast<int>(result))+"): "+curl_easy_strerror(result);
+        } else {
+            response.error=std::string("License server unavailable (HTTP ")+std::to_string(status)+")";
+        }
     } else if(status!=200) {
-        response.error="License server rejected the request";
+        response.error=std::string("License server rejected the request (HTTP ")+std::to_string(status)+")";
     } else {
         const auto value=json::parse(chunk.memory,chunk.memory+chunk.size,nullptr,false);
         if(!value.is_object()||!value.contains("status")||!value["status"].is_boolean()) {

@@ -424,11 +424,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::SetWindowFontScale(1.f);
         lite_widgets::scale = 1.f;
         lite_widgets::ConfigureComic();
-        lite_startup::Card(view.startup.reducedMotion);
+        lite_startup::Card(view.startup.reducedMotion,!view.authorized);
         if (view.authorized) lite_startup::Loading(view.titleFont,view.preparation,view.startup);
         else {
-            const auto pos = ImGui::GetWindowPos();
-            const ImVec2 center(pos.x+size.x*.5f,pos.y);
             lite_startup::Header(view.titleFont,view.pending);
             ImGui::SetCursorPos({24,118});
             ImGui::BeginDisabled(view.pending);
@@ -454,7 +452,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
                 ImGui::TextWrapped("%s",view.error);
                 ImGui::EndChild();
-            } else lite_startup::Centered(nullptr,11,{center.x,pos.y+294},"Secure access",lite_startup::Ink(100));
+            }
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
