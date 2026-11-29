@@ -139,7 +139,6 @@ inline void OutlinedTitle(ImDrawList* draw,ImRect rect,const char* text,float si
     HeaderTitle(draw,rect,text,size,color);
 }
 inline void BrushBrand(ImDrawList* draw,ImRect bounds,float scale) {
-    // Original hand-shaped SHAI lettering: angular brush strokes with overlapping ink joins.
     struct Stroke { float x0,y0,x1,y1,w0,w1; };
     static constexpr Stroke strokes[]={
         {37,5,15,9,8,10},{15,9,8,20,10,8},{8,20,29,24,8,10},
@@ -166,7 +165,6 @@ inline void BrushBrand(ImDrawList* draw,ImRect bounds,float scale) {
     layer(6,ImVec2(2,3)*unit,lite_colors::Ink);
     layer(4,ImVec2(0,0),lite_colors::Ink);
     layer(0,ImVec2(0,0),lite_colors::Section);
-    // Tapered bristle flecks remain attached to the letterform, not scattered.
     Slash(draw,origin+ImVec2(1,44)*unit,origin+ImVec2(-4,46)*unit,3*unit,lite_colors::Section);
     Slash(draw,origin+ImVec2(139,40)*unit,origin+ImVec2(148,37)*unit,3*unit,lite_colors::Section);
 }

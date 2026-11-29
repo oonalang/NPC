@@ -431,7 +431,6 @@ void ValidateDiagnostics() {
         for(int settle=0;settle<90;++settle) panel=DiagnosticFrame(width,scale,1016);
         if(std::fabs(panel->Scroll.y-panel->ScrollMax.y)>1.01f)
             std::fprintf(stderr,"Diagnostic scroll width %.1f scale %.2f: %.3f / %.3f\n",width,scale,panel->Scroll.y,panel->ScrollMax.y);
-        // ImGui rounds scroll positions to pixels while content height may remain fractional.
         assert(std::fabs(panel->Scroll.y-panel->ScrollMax.y)<=1.01f);
         assert(diagnosticTextRect.Max.y<=panel->InnerRect.Max.y+1.f);
         DiagnosticFrame(width,scale,3000);DiagnosticFrame(width,scale,999);

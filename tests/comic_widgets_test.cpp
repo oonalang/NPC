@@ -158,7 +158,7 @@ void Capture(const std::filesystem::path& path) {
     std::fclose(file);
 }
 #endif
-} // namespace
+}
 
 int main(int argc, char** argv) {
     assert(argc >= 2);

@@ -9,9 +9,6 @@
 #include <cmath>
 #include <cstdint>
 
-// Header-only widgets for Dear ImGui 1.89+. Include after configuring ImGui.
-// Rendering uses the current draw list and font atlas. No artwork textures are used.
-// Theme font pointers are optional, caller-owned fonts from the current atlas.
 namespace Comic {
 
 struct Theme {
@@ -35,7 +32,6 @@ struct Theme {
     ImFont* body_font = nullptr;
     ImFont* bold_font = nullptr;
     ImFont* comic_font = nullptr;
-    // Hosts with gesture arbitration may filter taps and slider updates here.
     bool (*accept_tap)(bool) = nullptr;
     bool (*allow_slider)(ImGuiID, bool) = nullptr;
 };
@@ -87,7 +83,6 @@ inline float Ease(float t) {
     t = Clamp(t, 0.f, 1.f);
     return 1.f - (1.f - t) * (1.f - t) * (1.f - t);
 }
-// Store scalar channels by widget ID. Copies avoid holding invalidated Storage refs.
 inline float Animate(ImGuiID id, unsigned channel, float target, bool immediate = false) {
     auto& storage = Storage();
     const ImGuiID key = Key(id, channel);
@@ -149,7 +144,6 @@ inline void Frame(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border = 0,
     const auto& theme = GetTheme();
     Polygon(draw, Shift(rect, Px(2.f), Px(2.f)), IM_COL32(0, 0, 0, 153), Px(cut));
     Polygon(draw, rect, fill, Px(cut), Px(2.5f), theme.outline);
-    // Colored state borders sit inside the persistent black outer ink outline.
     if (border) {
         ImRect inner = rect;
         inner.Expand(-Px(2.f));
@@ -190,7 +184,6 @@ inline void Text(ImDrawList* draw, ImRect rect, const char* label, ImU32 color,
         rect.Min.y + (rect.GetHeight() - measured.y) * .5f);
     const ImVec4 clip(rect.Min.x, rect.Min.y, rect.Max.x, rect.Max.y);
     draw->AddText(font, fontSize, pos, Color(color), label, TextEnd(label), 0.f, &clip);
-    // A subpixel ink overprint gives the default font a bold weight if none is supplied.
     if (bold && !GetTheme().bold_font)
         draw->AddText(font, fontSize, Add(pos, {Px(.4f), 0}), Color(color), label, TextEnd(label), 0.f, &clip);
 }
@@ -268,9 +261,8 @@ inline void Caption(ImDrawList* draw, ImVec2 pos, const char* text, float width)
     rect.Expand(ImVec2(-Px(12), -Px(2)));
     Lettering(draw, rect, text, 19, GetTheme().outline, true);
 }
-} // namespace Detail
+}
 
-// Call when destroying a context, or after replacing an atlas, to discard animation state.
 inline void ResetAnimations() { Detail::Storage().Clear(); }
 inline void SetAccent(ImU32 color) {
     auto& theme = GetTheme();
@@ -281,8 +273,6 @@ inline void SetAccent(ImU32 color) {
     theme.accent_soft = Detail::Mix(theme.bg_panel, color, .14f);
 }
 
-// RadioPill implements chamfered ink/cream edges, a hard shadow, uppercase bold
-// lettering, an accent border/ring/core, 120ms state easing and touch press compression.
 inline bool RadioPill(const char* label, int* value, int choice, ImVec2 size = {150, 44}) {
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
@@ -323,15 +313,10 @@ inline bool RadioPill(const char* label, int* value, int choice, ImVec2 size = {
     return changed;
 }
 
-// AccentSwatch implements the specified rounded exception, 2.5px ink outline,
-// top/left cream highlight, hard shadow and selected cream ring with a 2px dark gap.
-// The named overload supports duplicate colors. The short overload scopes its ID by color.
 inline bool AccentSwatch(const char* label, ImU32 color, bool selected) {
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
     const ImGuiID id = ImGui::GetID(label);
-    // A 56px item reserves the 44px swatch plus its selected ring. SameLine(0,0)
-    // therefore produces the requested 12px spacing between adjacent color fills.
     const bool pressed = Tap(ImGui::InvisibleButton(label, {Px(56), Px(56)}));
     const bool held = ImGui::IsItemActive();
     const bool changed = pressed && !selected;
@@ -369,9 +354,6 @@ inline bool AccentSwatch(ImU32 color, bool selected) {
     return changed;
 }
 
-// FancySlider implements a round 14px ink track, accent progress, cream knob with
-// hard shadow/upper highlight, drag enlargement, press darkening and a slanted value tag.
-// Invalid or zero-width numeric ranges render disabled. Typing is intentionally omitted.
 inline bool FancySlider(const char* label, float* value, float minimum, float maximum,
                         const char* format = "%.2f") {
     using namespace Detail;
@@ -413,7 +395,6 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     draw->AddRectFilled(Add(track.Min, {Px(2), Px(2)}), Add(track.Max, {Px(2), Px(2)}),
         Color(IM_COL32(0, 0, 0, 153)), Px(7));
     draw->AddRectFilled(track.Min, track.Max, Color(IM_COL32(63, 59, 66, 255)), Px(7));
-    // Pointer tracking is immediate. External value changes ease while the slider is idle.
     const float displayed = Animate(id, 10, amount, active);
     const float knobX = left + (right - left) * displayed;
     const ImU32 accent = AnimateColor(id, 20, theme.accent);
@@ -449,8 +430,6 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     return changed;
 }
 
-// ComicToggle implements the angular 58x28 track, hard ink shadow, upper cream
-// highlight, accent speed lines, eased sliding/squashed knob and touch press compression.
 inline bool ComicToggle(const char* label, bool* value) {
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
@@ -492,9 +471,6 @@ inline bool ComicToggle(const char* label, bool* value) {
     return changed;
 }
 
-// BeginCombo implements the chamfered ink frame, hard shadow, cream caption,
-// accent stripe, halftone strip and rotating triangle. Native popup ownership keeps
-// dismissal, keyboard navigation and scrolling consistent with other ImGui controls.
 inline bool BeginCombo(const char* label, const char* preview, int visibleItems = 6,
                        bool enabled = true, ImGuiComboFlags flags = 0) {
     using namespace Detail;
@@ -578,7 +554,6 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, Px(12));
-    // A small nonzero first-frame alpha lets ImGui measure the open popup normally.
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ImMax(.01f, reveal));
     ImGui::PushStyleColor(ImGuiCol_Header, 0);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, 0);
@@ -606,8 +581,6 @@ inline void EndCombo() {
     ImGui::PopStyleVar(6);
 }
 
-// Selectable implements slanted popup items, accent press/hover fills, a selected
-// stripe and speed-line wedge while keeping native focus, disabled and close semantics.
 inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags = 0,
                        ImVec2 size = {0, 0}, float textInset = 30.f) {
     using namespace Detail;
@@ -645,8 +618,6 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
     return pressed;
 }
 
-// ComicCombo combines the custom field and native popup rows and reports edits only
-// when the caller's selected value changes. IDs remain stable with duplicate labels.
 inline bool ComicCombo(const char* label, int* current, const char* const* items, int count) {
     const bool valid = current && items && count > 0;
     const bool selected = valid && *current >= 0 && *current < count;
@@ -671,7 +642,6 @@ inline bool ComicCombo(const char* label, int* current, const char* const* items
     return changed;
 }
 
-// Demo state belongs to the caller. Its appearance options exercise the widgets only.
 struct AppearanceState {
     int theme = 0;
     float ui_scale = 1.f;
@@ -752,4 +722,4 @@ inline void DemoAppearance() {
     static AppearanceState state;
     DemoAppearance(state);
 }
-} // namespace Comic
+}
