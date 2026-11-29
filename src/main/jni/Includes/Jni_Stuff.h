@@ -424,6 +424,18 @@ static license::Response FetchLicense(const license::Request& request) {
         }
     } else if(status!=200) {
         response.error=std::string("License server rejected the request (HTTP ")+std::to_string(status)+")";
+        const auto rejected=json::parse(chunk.memory,chunk.memory+chunk.size,nullptr,false);
+        if(rejected.is_object() && rejected.contains("status") && rejected["status"].is_boolean() &&
+           !rejected["status"].get<bool>() && rejected.contains("reason") && rejected["reason"].is_string()) {
+            const auto reason=rejected["reason"].get<std::string>();
+            if(reason=="Access key rejected" || reason=="Access key expired" ||
+               reason=="Access key device limit reached" || reason=="Unknown client" ||
+               reason=="Client update required" || reason=="Malformed request" ||
+               reason=="POST required" || reason=="Request too large")
+                response.error=reason+" (HTTP "+std::to_string(status)+")";
+        } else if(status==403) {
+            response.error="HTTP 403: hosting or firewall rejected the request (no panel JSON)";
+        }
     } else {
         const auto value=json::parse(chunk.memory,chunk.memory+chunk.size,nullptr,false);
         if(!value.is_object()||!value.contains("status")||!value["status"].is_boolean()) {
