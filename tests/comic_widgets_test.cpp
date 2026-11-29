@@ -1,6 +1,7 @@
 #include "../src/main/jni/Lite/ComicWidgets.h"
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <limits>
 #ifdef COMIC_GPU_TEST
@@ -12,7 +13,8 @@
 
 namespace {
 struct Fixture {
-    ImRect radio, swatch, slider, toggle, combo;
+    ImRect radio, swatch, slider, toggle, combo, input;
+    char text[64]{};
     int radioValue = 0, current = 0;
     float value = 1.f;
     bool enabled = false, disabled = false, demo = false;
@@ -48,6 +50,8 @@ void Frame() {
         state.slider = Last();
         state.toggleChanges += Comic::ComicToggle("Enable VFX", &state.enabled);
         state.toggle = Last();
+        Comic::InputText("##search",state.text,sizeof(state.text),{400,44});
+        state.input=Last();
         ImGui::SetCursorScreenPos({60, state.comboY});
         ImGui::SetNextItemWidth(400);
         state.comboChanges += Comic::ComicCombo("Motion", &state.current, state.options, state.count);
@@ -102,6 +106,15 @@ void Checks() {
     io.AddMousePosEvent(-10000, sliderCenter.y); Frame(); assert(state.value == .5f);
     io.AddMouseButtonEvent(0, false); Frame();
     assert(state.sliderChanges >= 2);
+    Comic::GetTheme().animate=true;
+    Tap(state.input.GetCenter());
+    io.AddInputCharactersUTF8("shai");Frame();assert(std::strcmp(state.text,"shai")==0);
+    Frame();const int effectVertices=ImGui::GetDrawData()->TotalVtxCount;
+    Advance(24);assert(ImGui::GetDrawData()->TotalVtxCount<effectVertices);
+    io.AddKeyEvent(ImGuiKey_Escape,true);Frame();io.AddKeyEvent(ImGuiKey_Escape,false);Frame();
+    ImFormatString(state.text,sizeof(state.text),"virtual keyboard");Frame();
+    const int externalVertices=ImGui::GetDrawData()->TotalVtxCount;
+    Advance(24);assert(std::strcmp(state.text,"virtual keyboard")==0 && ImGui::GetDrawData()->TotalVtxCount<externalVertices);
     Tap(state.combo.GetCenter()); Advance(); assert(Popup());
     auto* popup = Popup();
     Tap({popup->Pos.x + 120, popup->Pos.y + 8 + 42 * 1.5f});

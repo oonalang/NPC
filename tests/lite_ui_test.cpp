@@ -37,7 +37,18 @@ void* Allocate(std::size_t size, void*) { ++allocations; return std::malloc(size
 void Free(void* pointer, void*) { std::free(pointer); }
 int skinCalls = 0, musicCalls = 0;
 ImTextureID allowedTexture = nullptr;
-void Skins(int category) { ++skinCalls; ImGui::Text("Category %d",category); }
+ImRect skinSearchRect;
+char skinSearchBuffer[64]{};
+void Skins(int category) {
+    ++skinCalls;
+    static char character[64]{};
+    const float half=(ImGui::GetContentRegionAvail().x-12.f)*.5f;
+    Comic::InputText("##skin_search",skinSearchBuffer,sizeof(skinSearchBuffer),{half,44.f*lite_widgets::scale},0,"Search skins...");
+    skinSearchRect={ImGui::GetItemRectMin(),ImGui::GetItemRectMax()};
+    ImGui::SameLine(0,12.f);
+    Comic::InputText("##character_search",character,sizeof(character),{half,44.f*lite_widgets::scale},0,"Search characters...");
+    ImGui::Text("Category %d service fixture",category);
+}
 void Music() { ++musicCalls; ImGui::TextUnformatted("Music service fixture"); }
 std::vector<unsigned char> Read(const std::filesystem::path& path) {
     std::ifstream input(path,std::ios::binary);
@@ -83,6 +94,8 @@ void Tap(ImVec2 point) {
     io.AddMousePosEvent(point.x,point.y); Frame();
     io.AddMouseButtonEvent(0,true); Frame();
     io.AddMouseButtonEvent(0,false); Frame(); Frame();
+    for(int i=0;i<14 && state.visibility<1.f && !state.minimized;++i) Frame();
+    for(int i=0;i<14 && state.visibility>0.f && state.minimized;++i) Frame();
 }
 void ValidateIslands() {
     auto* header=Find("SHAI##header");
@@ -142,11 +155,16 @@ void ValidateLayouts() {
             }
         }
     }
+    state.tab=lite_ui::Tab::Skins;state.section=2;Frame();Frame();
+    auto* library=Find("/skin library_");auto* body=Find("/##content_");
+    assert(library && body && !Find("/status_") && !Find("/blueprints_"));
+    assert(library->Size.x>=body->Size.x-2 && library->Size.y>=body->Size.y-2);
+    const auto libraryCalls=skinCalls;state.section=0;Frame();assert(skinCalls==libraryCalls);
     assert(skinCalls > 0 && musicCalls == 0);
     state = {}; io.DisplaySize = {1280,720}; Frame(); Frame();
     state.music = true; Frame(); assert(musicCalls == 1);
     state.tab = lite_ui::Tab::Esp; Frame(); assert(musicCalls == 1);
-    state.minimized = true; Frame(); assert(musicCalls == 1 && Find("##lite_restore"));
+    state.minimized = true; for(int i=0;i<14;++i) Frame(); assert(musicCalls == 1 && Find("##lite_restore"));
     assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
     state = {};
     std::puts("All seven native pages fit six viewports at three scales with exactly three detached roots and no footer; optional music is lazy");
@@ -230,6 +248,22 @@ void ValidateMotion() {
     view.startup.elapsed=5.; Frame(); assert(frozen==DrawHash());
     view.startup={};
     std::puts("Startup: bounded presentation at 15-120 FPS, backend readiness, full reveal input gate, revocation, rewind/NaN clocks, animated geometry and reduced-motion freeze passed");
+}
+void ValidateInteractionEffects() {
+    state={};view.ready=view.authorized=view.interactive=true;view.startup={};
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};Frame();Frame();
+    auto* header=Find("SHAI##header");assert(header);
+    for(const auto& command:header->DrawList->CmdBuffer) if(command.ElemCount) {
+        assert(command.ClipRect.x>=header->Pos.x && command.ClipRect.y>=header->Pos.y);
+        assert(command.ClipRect.z<=header->Pos.x+header->Size.x && command.ClipRect.w<=header->Pos.y+header->Size.y);
+    }
+    state.minimized=true;Frame();assert(state.visibility>0 && state.visibility<1 && Find("SHAI##menu"));
+    for(int i=0;i<14;++i) Frame();assert(state.visibility==0 && Find("##lite_restore"));
+    state.minimized=false;Frame();assert(state.visibility>0 && state.visibility<1 && Find("SHAI##menu"));
+    for(int i=0;i<14;++i) Frame();assert(state.visibility==1);
+    state.animateUi=false;state.minimized=true;Frame();assert(state.visibility==0 && Find("##lite_restore"));
+    state={};Frame();Frame();
+    std::puts("Header drawing is clipped inside its bounds; minimize/restore animate actual windows and animation-off settles immediately");
 }
 void ValidateStartup() {
     state = {};
@@ -536,13 +570,22 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();
     io.DisplaySize = {1280,720}; state = {}; view.ready = true; view.fps = 60;
     const char* names[]{"home","esp","aim","trigger","memory","skins","settings"};
     for (int tab=0;tab<7;++tab) { state.tab=static_cast<lite_ui::Tab>(tab); PrepareSidebar(); for(int settle=0;settle<12;++settle) Frame(); Screenshot(output/(std::string(names[tab])+".ppm"),true); }
+    state.tab=lite_ui::Tab::Skins;state.section=2;
+    for(int settle=0;settle<20;++settle) Frame();Screenshot(output/"skin-library.ppm",true);
+    Tap(skinSearchRect.GetCenter());io.AddInputCharactersUTF8("dragon");Frame();Frame();Frame();
+    assert(std::strcmp(skinSearchBuffer,"dragon")==0);
+    Screenshot(output/"typing-impact.ppm",true);
+    io.AddKeyEvent(ImGuiKey_Escape,true);Frame();io.AddKeyEvent(ImGuiKey_Escape,false);Frame();
+    state.minimized=true;Frame();Screenshot(output/"minimizing.ppm",true);
+    for(int settle=0;settle<14;++settle) Frame();state.minimized=false;Frame();Screenshot(output/"restoring.ppm",true);
+    for(int settle=0;settle<14;++settle) Frame();
     DiagnosticFrame(330,1,1016);DiagnosticFrame(330,1,1016);Screenshot(output/"trigger-diagnostic.ppm");
     DiagnosticFrame(180,1,1016);auto* diagnostic=DiagnosticFrame(180,1,1016);
     ImGui::SetScrollY(diagnostic,diagnostic->ScrollMax.y+diagnostic->Size.y);
@@ -558,7 +601,7 @@ int main(int argc, char** argv) {
     io.DisplaySize={1280,720};state={};state.tab=lite_ui::Tab::Settings;state.zoom=.85f;
     PrepareSidebar();for(int settle=0;settle<12;++settle) Frame();Screenshot(output/"menu-size-small.ppm",true);
     state.zoom=1.f;PrepareSidebar();for(int settle=0;settle<12;++settle) Frame();Screenshot(output/"menu-size-full.ppm",true);
-    state.minimized=true;PrepareSidebar();Frame();Frame();Screenshot(output/"restore.ppm",true);state.minimized=false;
+    state.minimized=true;PrepareSidebar();for(int i=0;i<14;++i) Frame();Screenshot(output/"restore.ppm",true);state.minimized=false;
     state = {}; state.tab = lite_ui::Tab::Memory; io.DisplaySize = {360,780}; PrepareSidebar(); for(int settle=0;settle<12;++settle) Frame(); Screenshot(output/"portrait.ppm",true);
     state = {}; io.DisplaySize = {960,540}; view.ready = view.authorized = false; view.sidebarTexture=allowedTexture=nullptr; Frame(); Frame(); Screenshot(output/"login.ppm");
     view.pending = true; Frame(); Screenshot(output/"authenticating.ppm");

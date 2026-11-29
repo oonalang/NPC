@@ -28,6 +28,8 @@ struct State {
     int skinCategory = 0;
     int accentIndex = 0;
     bool animateUi = true;
+    float visibility = 1.f;
+    int visibilityFrame = -1;
     lite_restore::Swipe restore;
     lite_placement::Placement placement;
     char configName[64] = "lite";
@@ -71,7 +73,7 @@ inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
 inline const char* const sectionsMemory[]{"Movement","Tuning","Weapon","World"};
-inline const char* const sectionsSkins[]{"Blueprints","Category"};
+inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
@@ -80,7 +82,7 @@ inline const char* const* Sections(Tab tab,int& count) {
         case Tab::Aim: count=2; return sectionsAim;
         case Tab::Trigger: count=2; return sectionsTrigger;
         case Tab::Memory: count=4; return sectionsMemory;
-        case Tab::Skins: count=2; return sectionsSkins;
+        case Tab::Skins: count=3; return sectionsSkins;
         default: count=3; return sectionsSettings;
     }
 }
@@ -127,13 +129,7 @@ inline void Input(const char* label, char* buffer, std::size_t capacity, ImGuiIn
     ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
     ImGui::PushID(label);
     ImGui::SetNextItemWidth(-1);
-    const ImVec2 origin=ImGui::GetCursorScreenPos();
-    const float width=ImGui::GetContentRegionAvail().x;
-    Comic::Detail::Frame(ImGui::GetWindowDrawList(),ImRect(origin,origin+ImVec2(width,ImGui::GetFrameHeight())),lite_colors::InputBg);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg,0);
-    ImGui::PushStyleColor(ImGuiCol_Border,0);
-    ImGui::InputText("##value", buffer, capacity, flags);
-    ImGui::PopStyleColor(2);
+    Comic::InputText("##value",buffer,capacity,{0,0},flags,"");
     if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(0) &&
         (!custom::touch::Applies() || custom::touch::Tap())) {
         editBuffer = buffer;
@@ -233,6 +229,7 @@ inline void Rail(State& state, const View&) {
         const auto measured=ImGui::GetFont()->CalcTextSizeA(size,FLT_MAX,0,icons[index]);
         draw->AddText(ImGui::GetFont(),size,rect.GetCenter()-measured*.5f,
             Fade(selected?lite_colors::Section:lite_colors::TextDim),icons[index]);
+        Comic::Detail::Impact(draw,rect,id,pressed);
         Comic::Detail::Focus(draw,rect,id);
         if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
             ImGui::SetTooltip("%s",pages[index].title);
@@ -263,6 +260,7 @@ inline float Header(State& state, const Layout&) {
         rect.Expand(ImVec2(-11.f*scale,-3.f*scale));
         if(active)lite_comic::OutlinedTitle(draw,rect,labels[index],26,lite_colors::Section,scale);
         else lite_comic::HeaderTitle(draw,rect,labels[index],26,lite_colors::Ink);
+        Comic::Detail::Impact(draw,rect,id,pressed);
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
@@ -274,6 +272,7 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     const ImVec2 pos=ImGui::GetWindowPos();
     const float scale=layout.scale;
     const ImRect outer(pos,pos+ImGui::GetWindowSize());
+    draw->PushClipRect(outer.Min+ImVec2(1,1),outer.Max-ImVec2(1,1),true);
     lite_comic::Frame(draw,outer,lite_colors::Ink,scale);
     ImRect inner=outer;inner.Expand(-10.f*scale);
     draw->PushClipRect(inner.Min,inner.Max,true);
@@ -319,6 +318,7 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     Comic::Detail::Frame(draw,minimize,lite_colors::Section);
     draw->AddLine(minimize.GetCenter()-ImVec2(7,0)*scale,minimize.GetCenter()+ImVec2(7,0)*scale,
         Fade(lite_colors::Ink),3.f*scale);
+    draw->PopClipRect();
     if(pressed){state.minimized=true;keyboard=false;}
 }
 
@@ -391,7 +391,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         pointer.MouseClicked[0],pointer.MouseDown[0],pointer.MouseReleased[0])) {
         state.minimized=false;keyboard=false;ImGui::ClearActiveID();
     }
-    if (view.ready && state.minimized) {
+    if(state.visibilityFrame<0) state.visibility=state.minimized?0.f:1.f;
+    state.visibilityFrame=ImGui::GetFrameCount();
+    if(!Comic::GetTheme().animate || state.handcam) state.visibility=state.minimized?0.f:1.f;
+    else state.visibility=ImClamp(state.visibility+(state.minimized?-1.f:1.f)*ImGui::GetIO().DeltaTime/.18f,0.f,1.f);
+    if (view.ready && state.minimized && state.visibility<=0.f) {
         ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
         ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0,0});
@@ -457,11 +461,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::End();
         ImGui::PopStyleVar(2);
     } else {
-        ImGui::PushItemFlag(ImGuiItemFlags_Disabled,!view.interactive || state.restore.Captures());
+        ImGui::PushItemFlag(ImGuiItemFlags_Disabled,!view.interactive || state.restore.Captures() || state.minimized || state.visibility<1.f);
         const auto menuPos=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
         const float scale=layout.scale;
         const float bodyHeight=ImMax(1.f,layout.size.y-layout.header-layout.gap);
-        const ImGuiWindowFlags islandFlags=ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+        const ImGuiWindowFlags islandFlags=(state.minimized || state.visibility<1.f?ImGuiWindowFlags_NoMouseInputs:0) | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
@@ -505,11 +509,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         lite_widgets::SetFontScale();
         const float cardHeight=ImMax(1.f,ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
-        const float topHeight=skins?ImMin(185.f*scale,cardHeight*.48f):cardHeight;
+        const bool skinLibrary=skins && state.section==2;
+        const float topHeight=cardHeight;
         const auto fit=[&](float){return topHeight;};
         const float sideHeight=layout.narrow?160.f*scale:topHeight;
         const float cardGap=12.f*scale;
-        const int columns=layout.narrow?1:2;
+        const int columns=layout.narrow || skinLibrary?1:2;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Controls",ImGuiTableColumnFlags_WidthStretch,1.8f);
@@ -607,9 +612,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     break;
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
-                    else Panel("category", "Category", fit(220), [&] {
+                    else if (state.section==1) Panel("category", "Category", fit(220), [&] {
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
                         Combo("Skin category",state.skinCategory,categories,7);
+                    });
+                    else Panel("skin library", "Skin library", cardHeight, [&] {
+                        if(view.skins) view.skins(state.skinCategory);
                     });
                     break;
                 case Tab::Settings:
@@ -655,31 +663,28 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (columns > 1) {
+            if (!skinLibrary && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
                 if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view);
                 lite_widgets::EndPanel();
-            } else Panel("status", "Session", sideHeight, [&] { StatusPanel(view); });
+            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view); });
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
-        if (skins && view.skins) {
-            const float libraryHeight = ImMax(80.f*layout.scale, cardHeight - topHeight - cardGap);
-            if (lite_widgets::BeginPanel("skin library", {0, libraryHeight}, 0, "Skin library")) view.skins(state.skinCategory);
-            lite_widgets::EndPanel();
-        }
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::End();
         ImGui::PopStyleVar();
         ImGui::PopItemFlag();
-        if (view.startup.reveal < 1.f) for (auto* window : GImGui->Windows) {
+        if (view.startup.reveal < 1.f || state.visibility<1.f) for (auto* window : GImGui->Windows) {
             if (!window->Active) continue;
             const char* root=window->RootWindow->Name;
             if(std::strcmp(root,"SHAI##menu") && std::strcmp(root,"SHAI##header") && std::strcmp(root,"SHAI##sidebar")) continue;
+            if(state.visibility<1.f) for(auto& command:window->DrawList->CmdBuffer)
+                command.ClipRect.w=ImMin(command.ClipRect.w,window->RootWindow->Pos.y+window->RootWindow->Size.y*Comic::Detail::Ease(state.visibility));
             for (auto& vertex : window->DrawList->VtxBuffer) {
-                const unsigned alpha = static_cast<unsigned>((vertex.col>>24)*view.startup.reveal);
+                const unsigned alpha = static_cast<unsigned>((vertex.col>>24)*view.startup.reveal*state.visibility);
                 vertex.col = (vertex.col&0x00ffffffu)|(alpha<<24);
             }
         }

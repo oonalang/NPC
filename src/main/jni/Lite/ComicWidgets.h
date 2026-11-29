@@ -153,6 +153,30 @@ inline void Frame(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border = 0,
     }
     Highlight(draw, rect, Px(cut * .7f));
 }
+inline void ImpactStart(ImGuiID id) {
+    if (!GetTheme().animate) return;
+    Storage().SetFloat(Key(id, 1900), static_cast<float>(ImGui::GetTime()));
+    Storage().SetInt(Key(id, 1901), 1);
+}
+inline void Impact(ImDrawList* draw, ImRect rect, ImGuiID id, bool trigger = false) {
+    if (trigger) ImpactStart(id);
+    if (!GetTheme().animate || !Storage().GetInt(Key(id, 1901))) return;
+    const float t = (static_cast<float>(ImGui::GetTime()) - Storage().GetFloat(Key(id, 1900))) / .28f;
+    if (t < 0.f || t >= 1.f) return;
+    const float travel = Ease(t), alpha = 1.f - t;
+    rect.Expand(-Px(2));
+    if (rect.GetWidth() < Px(8) || rect.GetHeight() < Px(8)) return;
+    draw->PushClipRect(rect.Min, rect.Max, true);
+    for (int index = 0; index < 4; ++index) {
+        const float x = rect.Min.x + Px(5 + index * 7) + travel * Px(22);
+        const float y = rect.Min.y + Px(3 + index * 2);
+        draw->AddLine({x + Px(10), y}, {x, y + Px(14)}, Color(GetTheme().cream, alpha), Px(1.7f));
+        const float right = rect.Max.x - Px(5 + index * 6) - travel * Px(18);
+        draw->AddLine({right, rect.Max.y - Px(4)}, {right + Px(8), rect.Max.y - Px(15)},
+            Color(GetTheme().accent, alpha), Px(2));
+    }
+    draw->PopClipRect();
+}
 inline void Slanted(ImDrawList* draw, ImRect rect, ImU32 fill, bool shadow = true) {
     const float skew = ImMin(Px(10.f), rect.GetWidth() * .12f);
     ImVec2 points[] = {{rect.Min.x + skew, rect.Min.y}, {rect.Max.x, rect.Min.y},
@@ -307,6 +331,7 @@ inline bool RadioPill(const char* label, int* value, int choice, ImVec2 size = {
     }
     ImRect textRect({rect.Min.x + Px(44), rect.Min.y}, {rect.Max.x - Px(9), rect.Max.y});
     Lettering(draw, textRect, label, 16, selected ? theme.text : theme.text_dim);
+    Impact(draw, rect, id, changed);
     Focus(draw, rect, id);
     ImGui::EndDisabled();
     ImGui::PopID();
@@ -344,6 +369,7 @@ inline bool AccentSwatch(const char* label, ImU32 color, bool selected) {
     draw->PathStroke(Color(GetTheme().cream, .35f), 0, Px(1));
     draw->AddLine({rect.Min.x + Px(2), rect.Min.y + Px(9)},
         {rect.Min.x + Px(2), rect.Max.y - Px(9)}, Color(GetTheme().cream, .35f), Px(1));
+    Impact(draw, rect, id, changed);
     Focus(draw, rect, id);
     return changed;
 }
@@ -425,6 +451,7 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     ImRect textRect = tag;
     textRect.Expand(ImVec2(-Px(6), 0));
     Text(draw, textRect, buffer, theme.cream, 15, true, true);
+    Impact(draw, bounds, id, ImGui::IsItemActivated() || ImGui::IsItemDeactivatedAfterEdit());
     Focus(draw, bounds, id);
     ImGui::EndDisabled();
     return changed;
@@ -466,6 +493,7 @@ inline bool ComicToggle(const char* label, bool* value) {
         draw->AddPolyline(check, 3, Color(theme.outline, position), 0, Px(1.8f));
     }
     Text(draw, {Add(origin, {Px(72), 0}), Add(origin, {width, Px(44)})}, label, theme.text);
+    Impact(draw, track, id, changed);
     Focus(draw, track, id);
     ImGui::EndDisabled();
     return changed;
@@ -527,6 +555,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
                 LetterWidth(label, Px(17), Bold(), Px(.7f)) + Px(32)));
             Caption(draw, Add(button.Min, {Px(10), -Px(16)}), label, labelWidth);
         }
+        Impact(draw, button, id, pressed);
         Focus(draw, button, id);
     }
     ImGui::EndDisabled();
@@ -565,6 +594,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
         return false;
     }
     auto* popup = ImGui::GetCurrentWindow();
+    ImGui::GetCurrentWindow()->StateStorage.SetInt(ImHashStr("##impact_owner"), static_cast<int>(id));
     auto* popupDraw = ImGui::GetWindowDrawList();
     const ImRect shell(popup->Pos, Add(popup->Pos, popup->Size));
     popupDraw->PushClipRect(viewport->WorkPos, workMax, false);
@@ -614,6 +644,11 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
         Text(draw, {{row.Min.x + Px(textInset), row.Min.y}, {row.Max.x - Px(12), row.Max.y}},
             label, theme.cream, 16, selected);
     }
+    if (pressed) {
+        auto* window = ImGui::GetCurrentWindow();
+        const ImGuiID owner = static_cast<ImGuiID>(window->StateStorage.GetInt(ImHashStr("##impact_owner")));
+        if (owner) ImpactStart(owner);
+    }
     if (pressed && close && (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup)) ImGui::CloseCurrentPopup();
     return pressed;
 }
@@ -639,6 +674,41 @@ inline bool ComicCombo(const char* label, int* current, const char* const* items
         GImGui->LastItemData = itemData;
     }
     if (changed) Detail::Edited(id);
+    return changed;
+}
+
+inline bool InputText(const char* label, char* buffer, std::size_t capacity,
+                      ImVec2 size = {0,0}, ImGuiInputTextFlags flags = 0, const char* hint = "Type here...") {
+    using namespace Detail;
+    if (ImGui::GetCurrentWindow()->SkipItems) return false;
+    if (size.x <= 0) size.x = ImGui::GetContentRegionAvail().x;
+    if (size.y <= 0) size.y = Px(44);
+    const ImGuiID id = ImGui::GetID(label);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImRect rect(pos, Add(pos, size));
+    const auto oldHash = static_cast<ImGuiID>(Storage().GetInt(Key(id, 1910)));
+    const bool seen = Storage().GetInt(Key(id, 1911)) != 0;
+    std::size_t length = 0;
+    if (buffer) while (length < capacity && buffer[length]) ++length;
+    const auto hash = buffer ? ImHashData(buffer, length) : 0;
+    Storage().SetInt(Key(id, 1910), static_cast<int>(hash));
+    Storage().SetInt(Key(id, 1911), 1);
+    auto* draw = ImGui::GetWindowDrawList();
+    const bool focused = GImGui->ActiveId == id;
+    Frame(draw, rect, GetTheme().bg_control, focused ? GetTheme().accent : 0);
+    draw->AddLine(Add(rect.Min,{Px(5),Px(8)}),{rect.Min.x+Px(5),rect.Max.y-Px(8)},Color(GetTheme().accent),Px(3));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,0);
+    ImGui::PushStyleColor(ImGuiCol_Border,0);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{Px(14),ImMax(Px(4),(size.y-ImGui::GetFontSize())*.5f)});
+    ImGui::PushItemWidth(size.x);
+    const bool changed = ImGui::InputTextWithHint(label,hint,buffer,capacity,flags);
+    ImGui::PopItemWidth();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(2);
+    if (ImGui::IsItemVisible()) {
+        Impact(draw,rect,id,changed || (seen && oldHash!=hash) || ImGui::IsItemActivated());
+        Focus(draw,rect,id);
+    }
     return changed;
 }
 

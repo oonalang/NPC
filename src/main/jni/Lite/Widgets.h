@@ -67,6 +67,7 @@ inline bool Button(const char* label, ImVec2 size) {
         ImGui::IsItemHovered() || held ? theme.accent : 0);
     Comic::Detail::Lettering(draw, {rect.Min + ImVec2(8, 0) * scale, rect.Max - ImVec2(8, 0) * scale},
         label, 16, theme.text);
+    Comic::Detail::Impact(draw, rect, id, clicked);
     Comic::Detail::Focus(draw, rect, id);
     if (clicked) ImGui::MarkItemEdited(id);
     return clicked;

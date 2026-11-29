@@ -31,8 +31,6 @@ namespace font {
 
 const int MIN_SEARCH_LENGTH = 3;
 static int skinSubTab = 0;
-static float cursorBlinkTimer = 0.0f;
-static bool cursorVisible = true;
 static std::string activeInputID = "";
 
 inline void ApplyWeaponSkin(const itemInfo& getitem) {
@@ -302,107 +300,14 @@ std::string GetBaseWeaponName(const std::string& fullName) {
     return base;
 }
 
+#include "../../Lite/ComicWidgets.h"
+
 namespace ImGui {
 bool AstralInput(const char* label, char* buf, size_t buf_size, const ImVec2& size = ImVec2(0, 0), bool showFrame = true) {
-    ImGuiWindow* window = GetCurrentWindow();
-    if (window->SkipItems)
-        return false;
-
-    ImGuiContext& g = *GImGui;
-    ImGuiIO& io = g.IO;
-    const ImGuiStyle& style = g.Style;
-    const ImGuiID id = window->GetID(label);
-
-    ImVec2 pos = window->DC.CursorPos;
-    ImVec2 inputSize = size;
-    if (inputSize.x <= 0.0f)
-        inputSize.x = GetContentRegionAvail().x;
-    if (inputSize.y <= 0.0f)
-        inputSize.y = 50.0f;
-
-    ImRect bb(pos, ImVec2(pos.x + inputSize.x, pos.y + inputSize.y));
-    ItemSize(bb, style.FramePadding.y);
-    if (!ItemAdd(bb, id))
-        return false;
-
-    bool hovered, held;
-    ButtonBehavior(bb, id, &hovered, &held);
-    bool clicked = custom::touch::Applies() ? (custom::touch::Tap() && hovered) : (hovered && IsMouseClicked(0));
-    bool isActive = (g.ActiveId == id);
-
-    if (clicked) {
-        SetActiveID(id, window);
-        SetFocusID(id, window);
-        FocusWindow(window);
-        activeInputID = label;
-    }
-
-    if (isActive) {
-        cursorBlinkTimer += io.DeltaTime;
-        if (cursorBlinkTimer >= 1.0f) {
-            cursorBlinkTimer = 0.0f;
-            cursorVisible = !cursorVisible;
-        }
-    } else {
-        cursorBlinkTimer = 0.0f;
-        cursorVisible = true;
-    }
-
-    ImDrawList* draw_list = window->DrawList;
-
-    if (showFrame) {
-        ImU32 bgColor = GetColorU32(isActive ? c::elements::background_hovered : hovered ? c::button::background_hovered : c::widget::background);
-        ImU32 borderColor = GetColorU32(isActive ? c::accent : c::button::outline);
-        draw_list->AddRectFilled(bb.Min, bb.Max, bgColor, 4.0f);
-        draw_list->AddRect(bb.Min, bb.Max, borderColor, 4.0f, 0, 1.0f);
-    }
-
-    std::string text = buf;
-    ImVec2 textPos = ImVec2(bb.Min.x + 15.0f, bb.Min.y + (inputSize.y - GetFontSize()) * 0.5f);
-
-    PushClipRect(ImVec2(bb.Min.x + 10.0f, bb.Min.y), ImVec2(bb.Max.x - 10.0f, bb.Max.y), true);
-
-    if (text.empty() && !isActive) {
-        ImVec4 hintColor = c::text::text_hov;
-        hintColor.w *= 0.70f;
-        draw_list->AddText(textPos, GetColorU32(hintColor), "Type here...");
-    } else {
-        draw_list->AddText(textPos, GetColorU32(c::text::text_active), text.c_str());
-
-        if (isActive && cursorVisible) {
-            ImVec2 textSize = CalcTextSize(text.c_str());
-            float cursorX = textPos.x + textSize.x + 2.0f;
-            float cursorY1 = textPos.y;
-            float cursorY2 = textPos.y + GetFontSize();
-            draw_list->AddLine(ImVec2(cursorX, cursorY1), ImVec2(cursorX, cursorY2),
-                               GetColorU32(c::text::text_active), 2.0f);
-        }
-    }
-
-    PopClipRect();
-
-    if (isActive && showFrame) {
-        float animProgress = fmodf(cursorBlinkTimer, 1.0f);
-        float lineWidth = bb.GetWidth() * 0.3f;
-        float lineStart = bb.Min.x + (bb.GetWidth() - lineWidth) * 0.5f;
-        float lineEnd = lineStart + lineWidth;
-
-        float alpha = 1.0f - animProgress;
-        if (animProgress > 0.5f) {
-            alpha = (1.0f - animProgress) * 2.0f;
-        } else {
-            alpha = animProgress * 2.0f;
-        }
-
-        ImVec4 lineColorF = c::accent;
-        lineColorF.w = alpha;
-        ImU32 lineColor = GetColorU32(lineColorF);
-        draw_list->AddLine(ImVec2(lineStart, bb.Max.y - 2.0f),
-                           ImVec2(lineEnd, bb.Max.y - 2.0f),
-                           lineColor, 3.0f);
-    }
-
-    return false;
+    const bool changed=Comic::InputText(label,buf,buf_size,size,0,"Type here...");
+    if(IsItemActivated()) activeInputID=label;
+    (void)showFrame;
+    return changed;
 }
 
     bool CheckboxFullWidth(const char* label, bool* v)
@@ -433,7 +338,7 @@ static bool DrawTieredSkinCheckbox(const char* label, bool* value, std::function
     ImFont* labelFont = font::inter_semibold ? font::inter_semibold : ImGui::GetFont();
     const float labelSize = labelFont->FontSize * 0.84f;
 
-    float currentX = rowMin.x + 35.0f * su; 
+    float currentX = rowMin.x + 72.0f * c::scale;
 
     if (tier != SkinTier::None) {
         const char* badgeText = "";

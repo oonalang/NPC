@@ -61,6 +61,7 @@ void ValidateRestore() {
     io.AddMousePosEvent(row.x,row.y);Frame();assert(!Config.ESPMenu.isPlayerLine);
     io.AddMouseButtonEvent(0,false);Frame();Frame();
     assert(!state.restore.Captures() && !Config.ESPMenu.isPlayerLine);
+    for(int i=0;i<14;++i) Frame();
     Tap(row);assert(Config.ESPMenu.isPlayerLine);
     state.minimized=true;view.ready=view.authorized=false;Frame();
     assert(Find("SHAI##login") && !Find("##lite_restore"));
@@ -78,7 +79,7 @@ void ValidateRestore() {
     io.AddMousePosEvent(handcamPoint.x,handcamPoint.y-handcam.travel-1);Frame();
     assert(!state.minimized && Find("SHAI##menu") && state.handcam && state.hideRecord);
     io.AddMouseButtonEvent(0,false);Frame();Frame();
-    state.handcam=false;state.minimized=true;Frame();
+    state.handcam=false;state.minimized=true;for(int i=0;i<14;++i) Frame();
     auto* shown=Find("##lite_restore");assert(shown && shown->DrawList->VtxBuffer.Size>0);
     state={};view.ready=view.authorized=true;
     io.ConfigInputTrickleEventQueue=trickle;io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
