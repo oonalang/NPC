@@ -41,7 +41,7 @@ inline ImU32 Fade(ImU32 color) {
 
 inline bool Checkbox(const char* label, bool* value) {
     ConfigureComic();
-    return Comic::ComicToggle(label, value);
+    return Comic::ComicCheckbox(label, value);
 }
 inline bool SliderFloat(const char* label, float* value, float minimum, float maximum, const char* format) {
     ConfigureComic();

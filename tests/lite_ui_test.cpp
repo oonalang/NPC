@@ -168,7 +168,7 @@ void ValidateNavigation() {
     Tap(section);assert(state.section==1 && Find("/configs_"));
     auto* navigation=Find("/##navigation_");assert(navigation);
     Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
-    assert(state.section==0 && Find("/menu_"));
+    assert(state.section==0 && Find("/menu_") && !Find("/status_"));
     auto* header=Find("SHAI##header");assert(header);
     Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
     assert(state.minimized && Find("##lite_restore"));

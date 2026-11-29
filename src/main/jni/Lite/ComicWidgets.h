@@ -15,22 +15,22 @@
 namespace Comic {
 
 struct Theme {
-    ImU32 bg_panel = IM_COL32(26, 24, 28, 255);
-    ImU32 bg_control = IM_COL32(42, 39, 45, 255);
-    ImU32 outline = IM_COL32(14, 12, 16, 255);
-    ImU32 cream = IM_COL32(244, 239, 227, 255);
-    ImU32 accent = IM_COL32(255, 61, 127, 255);
+    ImU32 bg_panel = IM_COL32(25, 25, 29, 255);
+    ImU32 bg_control = IM_COL32(37, 37, 41, 255);
+    ImU32 outline = IM_COL32(9, 9, 9, 255);
+    ImU32 cream = IM_COL32(245, 240, 222, 255);
+    ImU32 accent = IM_COL32(255, 45, 120, 255);
     ImU32 accent_dark = IM_COL32(184, 38, 90, 255);
     ImU32 accent_soft = IM_COL32(58, 26, 40, 255);
-    ImU32 text = IM_COL32(244, 239, 227, 255);
-    ImU32 text_dim = IM_COL32(154, 148, 158, 255);
+    ImU32 text = IM_COL32(245, 240, 222, 255);
+    ImU32 text_dim = IM_COL32(183, 181, 188, 255);
     ImU32 swatches[5] = {
-        IM_COL32(255, 61, 127, 255), IM_COL32(183, 154, 232, 255),
+        IM_COL32(255, 45, 120, 255), IM_COL32(183, 154, 232, 255),
         IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
         IM_COL32(242, 208, 138, 255)
     };
     float scale = 1.f;
-    float transition_seconds = .12f;
+    float transition_seconds = .085f;
     bool animate = true;
     ImFont* body_font = nullptr;
     ImFont* bold_font = nullptr;
@@ -146,33 +146,26 @@ inline void Highlight(ImDrawList* draw, ImRect rect, float cut) {
 }
 inline void Frame(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border = 0,
                   float cut = 3.5f) {
-    const auto& theme = GetTheme();
-    Polygon(draw, Shift(rect, Px(2.f), Px(2.f)), IM_COL32(0, 0, 0, 153), Px(cut));
-    Polygon(draw, rect, fill, Px(cut), Px(2.5f), theme.outline);
-    // Colored state borders sit inside the persistent black outer ink outline.
-    if (border) {
-        ImRect inner = rect;
-        inner.Expand(-Px(2.f));
-        ImVec2 points[8];
-        ChamferPoints(inner, Px(cut * .7f), points);
-        draw->AddPolyline(points, 8, Color(border), ImDrawFlags_Closed, Px(1.5f));
-    }
-    Highlight(draw, rect, Px(cut * .7f));
+    const auto& theme=GetTheme();
+    if(rect.GetWidth()<=Px(4)||rect.GetHeight()<=Px(4))return;
+    Polygon(draw,Shift(rect,Px(3),Px(3)),theme.outline,Px(cut));
+    Polygon(draw,rect,fill,Px(cut),Px(3),theme.outline);
+    ImRect inner=rect;inner.Expand(-Px(2));
+    ImVec2 points[8];ChamferPoints(inner,Px(cut*.7f),points);
+    draw->AddPolyline(points,8,Color(border?border:IM_COL32(119,119,128,255)),ImDrawFlags_Closed,Px(border?1.8f:1.25f));
 }
 inline void Slanted(ImDrawList* draw, ImRect rect, ImU32 fill, bool shadow = true) {
-    const float skew = ImMin(Px(10.f), rect.GetWidth() * .12f);
-    ImVec2 points[] = {{rect.Min.x + skew, rect.Min.y}, {rect.Max.x, rect.Min.y},
-        {rect.Max.x - skew, rect.Max.y}, {rect.Min.x, rect.Max.y}};
-    if (shadow) {
-        ImVec2 shifted[4];
-        for (int i = 0; i < 4; ++i) shifted[i] = Add(points[i], {Px(2), Px(2)});
-        draw->AddConvexPolyFilled(shifted, 4, Color(IM_COL32(0, 0, 0, 153)));
-    }
-    draw->AddConvexPolyFilled(points, 4, Color(fill));
-    draw->AddPolyline(points, 4, Color(GetTheme().outline), ImDrawFlags_Closed, Px(2.5f));
-    const ImVec2 highlight[] = {{rect.Min.x + Px(3), rect.Max.y - Px(3)},
-        {rect.Min.x + skew + Px(1), rect.Min.y + Px(2)}, {rect.Max.x - Px(4), rect.Min.y + Px(2)}};
-    draw->AddPolyline(highlight, 3, Color(GetTheme().cream, .35f), 0, Px(1));
+    if(rect.GetWidth()<=Px(4)||rect.GetHeight()<=Px(3))return;
+    const float skew=ImMin(Px(13),rect.GetWidth()*.16f),cut=ImMin(Px(3),rect.GetHeight()*.14f);
+    ImVec2 points[]={{rect.Min.x+skew,rect.Min.y},{rect.Max.x-cut,rect.Min.y},
+        {rect.Max.x,rect.Min.y+cut},{rect.Max.x-skew,rect.Max.y},
+        {rect.Min.x+cut,rect.Max.y},{rect.Min.x,rect.Max.y-cut}};
+    if(shadow){ImVec2 shifted[6];for(int i=0;i<6;++i)shifted[i]=Add(points[i],{Px(3),Px(3)});
+        draw->AddConvexPolyFilled(shifted,6,Color(GetTheme().outline));}
+    draw->AddConvexPolyFilled(points,6,Color(fill));
+    draw->AddPolyline(points,6,Color(GetTheme().outline),ImDrawFlags_Closed,Px(3));
+    const ImVec2 edge[]={{rect.Min.x+Px(5),rect.Max.y-Px(4)},{rect.Min.x+skew+Px(2),rect.Min.y+Px(3)},{rect.Max.x-Px(6),rect.Min.y+Px(3)}};
+    draw->AddPolyline(edge,3,Color(GetTheme().cream,.64f),0,Px(1.25f));
 }
 inline ImFont* Body() { return GetTheme().body_font ? GetTheme().body_font : ImGui::GetFont(); }
 inline ImFont* Bold() { return GetTheme().bold_font ? GetTheme().bold_font : Body(); }
@@ -212,7 +205,7 @@ inline void Lettering(ImDrawList* draw, ImRect rect, const char* label, float si
                       ImU32 color, bool italic = false) {
     if (rect.GetWidth() <= 0 || rect.GetHeight() <= 0) return;
     ImFont* font = italic && GetTheme().comic_font ? GetTheme().comic_font : Bold();
-    float fontSize = Px(size), spacing = Px(.7f);
+    float fontSize = ImMin(Px(size),rect.GetHeight()*1.12f), spacing = Px(.7f);
     float width = LetterWidth(label, fontSize, font, spacing);
     const float fit = ImMin(1.f, rect.GetWidth() / ImMax(1.f, width + (italic ? fontSize * .15f : 0.f)));
     fontSize *= fit;
@@ -241,7 +234,7 @@ inline void Lettering(ImDrawList* draw, ImRect rect, const char* label, float si
         if (!GetTheme().bold_font && !(italic && GetTheme().comic_font))
             draw->AddText(font, fontSize, Add(pos, {Px(.4f), 0}), Color(color), glyphText, glyphEnd);
         if (italic) for (int index = first; index < draw->VtxBuffer.Size; ++index)
-            draw->VtxBuffer[index].pos.x += (pos.y + fontSize - draw->VtxBuffer[index].pos.y) * .16f;
+            draw->VtxBuffer[index].pos.x += (pos.y + fontSize - draw->VtxBuffer[index].pos.y) * (GetTheme().comic_font ? .035f : .16f);
         const ImFontGlyph* glyph = font->FindGlyph(static_cast<ImWchar>(codepoint));
         pos.x += (glyph ? glyph->AdvanceX * fontSize / font->FontSize : 0.f) + spacing;
         text += count;
@@ -266,7 +259,7 @@ inline void Caption(ImDrawList* draw, ImVec2 pos, const char* text, float width)
     ImRect rect(pos, Add(pos, {width, Px(28)}));
     Slanted(draw, rect, GetTheme().cream);
     rect.Expand(ImVec2(-Px(12), -Px(2)));
-    Lettering(draw, rect, text, 19, GetTheme().outline, true);
+    Lettering(draw, rect, text, 22, GetTheme().outline, true);
 }
 } // namespace Detail
 
@@ -451,6 +444,32 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
 
 // ComicToggle implements the angular 58x28 track, hard ink shadow, upper cream
 // highlight, accent speed lines, eased sliding/squashed knob and touch press compression.
+inline bool ComicCheckbox(const char* label,bool* value) {
+    using namespace Detail;
+    if(ImGui::GetCurrentWindow()->SkipItems)return false;
+    const ImGuiID id=ImGui::GetID(label);
+    const float width=ImMax(1.f,ImGui::GetContentRegionAvail().x);
+    ImGui::BeginDisabled(value==nullptr);
+    const bool pressed=Tap(ImGui::InvisibleButton(label,{width,Px(38)}));
+    const bool held=ImGui::IsItemActive(),hot=ImGui::IsItemHovered();
+    const bool changed=pressed&&value;
+    if(changed){*value=!*value;Edited(id);}
+    const bool on=value&&*value;
+    if(ImGui::IsItemVisible()){
+        const auto& theme=GetTheme();
+        const ImRect r(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+        const float y=r.GetCenter().y-Px(13)+(held?Px(1):0);
+        const ImRect box({r.Min.x+Px(2),y},{r.Min.x+Px(28),y+Px(26)});
+        auto* draw=ImGui::GetWindowDrawList();
+        Frame(draw,box,Darken(on?theme.accent:theme.bg_control,held?.2f:0.f),
+            on?theme.cream:hot?theme.accent:IM_COL32(119,119,128,255),3);
+        if(on){const auto c=box.GetCenter();const ImVec2 mark[]={{c.x-Px(6),c.y},{c.x-Px(1),c.y+Px(5)},{c.x+Px(7),c.y-Px(7)}};
+            draw->AddPolyline(mark,3,Color(theme.outline),0,Px(3.2f));}
+        Text(draw,{{r.Min.x+Px(40),r.Min.y},r.Max},label,theme.text,17);
+        Focus(draw,box,id);
+    }
+    ImGui::EndDisabled();return changed;
+}
 inline bool ComicToggle(const char* label, bool* value) {
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
@@ -470,7 +489,7 @@ inline bool ComicToggle(const char* label, bool* value) {
     const auto& theme = GetTheme();
     const ImU32 fill = AnimateColor(id, 20, on ? theme.accent : theme.bg_control);
     auto* draw = ImGui::GetWindowDrawList();
-    Frame(draw, track, Darken(fill, held ? .25f : 0.f), 0, 4);
+    Frame(draw, track, Darken(fill, held ? .25f : 0.f), on?theme.cream:IM_COL32(119,119,128,255), 4);
     for (int line = 0; line < 4; ++line) {
         const float x = track.Min.x + Px(10 + line * 9.f);
         draw->AddLine({x, track.Min.y + Px(6)}, {x - Px(6), track.Max.y - Px(6)},
@@ -524,7 +543,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     auto* draw = ImGui::GetWindowDrawList();
     const auto& theme = GetTheme();
     if (visible) {
-        Frame(draw, button, Darken(theme.bg_control, held ? .25f : 0.f));
+        Frame(draw, button, Darken(theme.bg_control, held ? .25f : 0.f), open||ImGui::IsItemHovered()?theme.accent:IM_COL32(119,119,128,255));
         draw->AddLine({button.Min.x + Px(4), button.Min.y + Px(7)},
             {button.Min.x + Px(4), button.Max.y - Px(7)}, Color(theme.accent), Px(3));
         for (int row = 0; row < 5; ++row) for (int column = 0; column < 11; ++column) {
@@ -629,7 +648,7 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
         auto* draw = ImGui::GetWindowDrawList();
         const ImGuiID id = GImGui->LastItemData.ID;
         const auto& theme = GetTheme();
-        const ImU32 fill = AnimateColor(id, 10, hot || down ? theme.accent : theme.bg_control);
+        const ImU32 fill=selected?theme.accent:(hot||down?theme.accent_soft:theme.bg_control);
         ImRect row(Add(start, {Px(2), Px(3)}), Add(start, {size.x - Px(2), size.y - Px(4)}));
         row = Shift(row, 0, down ? Px(1) : 0);
         Slanted(draw, row, Darken(fill, down ? .24f : 0.f));

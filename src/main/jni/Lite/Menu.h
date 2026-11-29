@@ -66,7 +66,7 @@ inline const Page pages[]{
     {"Skins","Blueprints and skin categories"},
     {"Settings","Configuration and interface"},
 };
-inline const char* const sectionsHome[]{"Music"};
+inline const char* const sectionsHome[]{"Music","Session"};
 inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
@@ -75,7 +75,7 @@ inline const char* const sectionsSkins[]{"Blueprints","Category"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
-        case Tab::Home: count=1; return sectionsHome;
+        case Tab::Home: count=2; return sectionsHome;
         case Tab::Esp: count=3; return sectionsEsp;
         case Tab::Aim: count=2; return sectionsAim;
         case Tab::Trigger: count=2; return sectionsTrigger;
@@ -150,11 +150,14 @@ inline void Theme() {
     lite_colors::AccentDown=lite_colors::AccentDark=comic.accent_dark;
     lite_colors::DropdownGradTop=lite_colors::BindItemBg=comic.accent_soft;
     lite_colors::ButtonHeldTop=lite_colors::ButtonHeldBot=comic.accent_dark;
+    lite_colors::ScrollbarGrabActive=comic.accent;
+    lite_colors::TabSeparator=(comic.accent & ~IM_COL32_A_MASK)|(180u<<IM_COL32_A_SHIFT);
     auto& style = ImGui::GetStyle();
     style.WindowRounding = 0.f;
     style.ChildRounding = 0.f;
     style.FrameRounding = 2.f;
-    style.PopupRounding = 2.f;
+    style.PopupRounding = 0.f;
+    style.PopupBorderSize=2.f;
     style.WindowBorderSize = 0.f;
     style.ChildBorderSize = style.FrameBorderSize = 1.f;
     style.ScrollbarSize = 8.f;
@@ -221,18 +224,14 @@ inline void Rail(State& state, const View&) {
         const float shift=held?scale:0.f;
         const ImRect rect(origin+ImVec2(1,index*56.f*scale+3.f*scale+shift),
             origin+ImVec2(width-1,index*56.f*scale+51.f*scale+shift));
-        const ImU32 target=selected?lite_colors::Accent:lite_colors::Card;
-        const auto fill=Comic::Detail::AnimateColor(id,100,target);
-        Comic::Detail::Slanted(draw,rect,Comic::Detail::Darken(fill,held?.24f:0.f));
+        lite_comic::RailPlate(draw,rect,selected,ImGui::IsItemHovered(),held,scale);
         if(selected) {
             draw->AddLine(rect.Min+ImVec2(7,8)*scale,rect.Min+ImVec2(17,8)*scale,Fade(lite_colors::Section),2.f*scale);
             draw->AddLine(rect.Min+ImVec2(7,8)*scale,rect.Min+ImVec2(5,18)*scale,Fade(lite_colors::Section),2.f*scale);
             draw->AddLine(rect.Max-ImVec2(7,8)*scale,rect.Max-ImVec2(17,8)*scale,Fade(lite_colors::Section),2.f*scale);
         }
-        const float size=22.f*scale;
-        const auto measured=ImGui::GetFont()->CalcTextSizeA(size,FLT_MAX,0,icons[index]);
-        draw->AddText(ImGui::GetFont(),size,rect.GetCenter()-measured*.5f,
-            Fade(selected?lite_colors::Section:lite_colors::TextDim),icons[index]);
+        const float iconScale=ImMin(scale,ImMin(rect.GetWidth(),rect.GetHeight())/34.f);
+        if(iconScale>0)lite_comic::RailIcon(draw,index,rect.GetCenter(),iconScale);
         Comic::Detail::Focus(draw,rect,id);
         if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
             ImGui::SetTooltip("%s",pages[index].title);
@@ -259,10 +258,10 @@ inline float Header(State& state, const Layout&) {
         const bool active=state.section==index;
         const bool held=ImGui::IsItemActive();
         ImRect rect(lo+ImVec2(0,held?scale:0),lo+ImVec2(pitch-4.f*scale,40.f*scale+(held?scale:0)));
-        Comic::Detail::Slanted(draw,rect,Comic::Detail::AnimateColor(id,110,
-            active?lite_colors::Accent:lite_colors::Section));
-        rect.Expand(ImVec2(-10.f*scale,-2.f*scale));
-        lite_comic::Title(draw,rect,labels[index],21,active?lite_colors::Section:lite_colors::Ink);
+        lite_comic::TabPlate(draw,rect,active,ImGui::IsItemHovered(),held,scale);
+        rect.Expand(ImVec2(-11.f*scale,-3.f*scale));
+        if(active)lite_comic::OutlinedTitle(draw,rect,labels[index],26,lite_colors::Section,scale);
+        else lite_comic::Title(draw,rect,labels[index],26,lite_colors::Ink);
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
@@ -278,35 +277,45 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     ImRect inner=outer;inner.Expand(-10.f*scale);
     draw->PushClipRect(inner.Min,inner.Max,true);
     const float width=outer.GetWidth();
-    const float brandWidth=ImMin(290.f*scale,width*.42f);
+    const float brandWidth=ImMin(320.f*scale,width*.46f);
     const ImRect brand(inner.Min,{inner.Min.x+brandWidth,inner.Max.y});
-    Comic::Detail::Slanted(draw,brand,lite_colors::Accent,false);
-    lite_comic::Halftone(draw,brand,scale,IM_COL32(14,12,16,170),true);
-    lite_comic::Title(draw,ImRect(brand.Min+ImVec2(12,-1)*scale,
-        {brand.Min.x+brandWidth*.57f,brand.Max.y}),"SHAI",48,lite_colors::Section);
-    lite_comic::Title(draw,ImRect({brand.Min.x+brandWidth*.56f,brand.Min.y+15.f*scale},
-        brand.Max-ImVec2(10,10)*scale),"SHAICOM",20,lite_colors::Ink);
     const float controls=width>480.f*scale?186.f*scale:65.f*scale;
-    const ImRect eye({brand.Max.x+6.f*scale,inner.Min.y},{inner.Max.x-controls,inner.Max.y});
-    if(eye.GetWidth()>24.f*scale) {
+    draw->AddRectFilled(inner.Min,inner.Max,Fade(lite_colors::Accent));
+    const float imageLeft=brand.Max.x-8.f*scale,imageRight=inner.Max.x-controls;
+    if(imageRight-imageLeft>24.f*scale){
+        const float eyeWidth=ImMin(imageRight-imageLeft,inner.GetHeight()*5.15f),center=(imageLeft+imageRight)*.5f;
+        const ImRect eye({center-eyeWidth*.5f,inner.Min.y},{center+eyeWidth*.5f,inner.Max.y});
+        draw->AddRectFilled({imageLeft,inner.Min.y},{imageRight,inner.Max.y},Fade(lite_colors::Section));
         comic_assets::DrawEye(draw,eye);
-        draw->AddTriangleFilled(eye.Min,{eye.Min.x+18.f*scale,eye.Min.y},{eye.Min.x,eye.Max.y},Fade(lite_colors::Ink));
-        draw->AddTriangleFilled(eye.Max,{eye.Max.x-24.f*scale,eye.Max.y},{eye.Max.x,eye.Min.y},Fade(lite_colors::Accent));
+        lite_comic::Slash(draw,{imageLeft,inner.Max.y},{eye.Min.x+24.f*scale,inner.Min.y},18.f*scale,lite_colors::Ink);
+        lite_comic::Slash(draw,{imageRight,inner.Min.y},{eye.Max.x-27.f*scale,inner.Max.y},17.f*scale,lite_colors::Ink);
+        lite_comic::Slash(draw,{imageRight-7.f*scale,inner.Min.y},{eye.Max.x-50.f*scale,inner.Max.y},5.f*scale,lite_colors::Ink);
     }
+    lite_comic::Halftone(draw,{brand.Min,{brand.Min.x+brandWidth*.38f,brand.Max.y}},scale,lite_colors::Ink,true);
+    lite_comic::Slash(draw,{brand.Min.x+4.f*scale,brand.Max.y-5.f*scale},{brand.Max.x-4.f*scale,brand.Min.y+2.f*scale},13.f*scale,lite_colors::Ink);
+    lite_comic::Slash(draw,{brand.Min.x+10.f*scale,brand.Max.y-2.f*scale},{brand.Max.x-15.f*scale,brand.Min.y+5.f*scale},3.f*scale,lite_colors::Section);
+    const ImRect logo(brand.Min+ImVec2(4,0)*scale,{brand.Min.x+brandWidth*.62f,brand.Max.y});
+    lite_comic::OutlinedTitle(draw,logo,"SHAI",57,lite_colors::Section,2.2f*scale);
+    const ImRect name({logo.Max.x+1.f*scale,brand.Min.y+11.f*scale},{brand.Max.x-10.f*scale,brand.Max.y-10.f*scale});
+    if(name.GetWidth()>18.f*scale&&name.GetHeight()>5.f*scale){
+        Comic::Detail::Slanted(draw,name,lite_colors::Ink);
+        ImRect label=name;label.Expand(ImVec2(-5.f*scale,0));lite_comic::Title(draw,label,"SHAICOM",20,lite_colors::Accent);
+    }
+    lite_comic::Slash(draw,inner.Max-ImVec2(4,1)*scale,{inner.Max.x-controls+5.f*scale,inner.Min.y+1.f*scale},11.f*scale,lite_colors::Ink);
     if(controls>100.f*scale) {
         const ImRect status({inner.Max.x-174.f*scale,inner.Min.y+7.f*scale},
             {inner.Max.x-61.f*scale,inner.Max.y-7.f*scale});
-        Comic::Detail::Frame(draw,status,lite_colors::Ink,lite_colors::Section);
+        Comic::Detail::Frame(draw,status,lite_colors::Ink,lite_colors::Section,5.f);
         draw->AddCircleFilled({status.Min.x+15.f*scale,status.GetCenter().y},4.f*scale,
             Fade(view.interactive?lite_colors::Accent:lite_colors::TextDim),16);
         Comic::Detail::Lettering(draw,{{status.Min.x+27.f*scale,status.Min.y},
-            {status.Max.x-6.f*scale,status.Max.y}},view.interactive?"ACTIVE":"WAIT",16,lite_colors::Section,true);
+            {status.Max.x-6.f*scale,status.Max.y}},view.interactive?"ACTIVE":"WAIT",19,lite_colors::Section,true);
     }
     draw->PopClipRect();
     const ImRect minimize({inner.Max.x-45.f*scale,inner.Min.y+6.f*scale},inner.Max-ImVec2(6,6)*scale);
     ImGui::SetCursorScreenPos(minimize.Min);
     const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##hide_lite",minimize.GetSize()));
-    Comic::Detail::Frame(draw,minimize,lite_colors::Section);
+    Comic::Detail::Frame(draw,minimize,ImGui::IsItemHovered()?lite_colors::Accent:lite_colors::Section,lite_colors::Ink,5.f);
     draw->AddLine(minimize.GetCenter()-ImVec2(7,0)*scale,minimize.GetCenter()+ImVec2(7,0)*scale,
         Fade(lite_colors::Ink),3.f*scale);
     if(pressed){state.minimized=true;keyboard=false;}
@@ -470,7 +479,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         lite_widgets::SetFontScale();
         auto* railDraw=ImGui::GetWindowDrawList();
         lite_comic::Frame(railDraw,{railPos,railPos+ImVec2(layout.rail,bodyHeight)},lite_colors::Ink,scale);
-        lite_comic::Fragments(railDraw,{railPos+ImVec2(10,10)*scale,railPos+ImVec2(layout.rail,bodyHeight)-ImVec2(12,12)*scale},scale*.5f);
+        const ImRect railArt(railPos+ImVec2(11,11)*scale,railPos+ImVec2(layout.rail,bodyHeight)-ImVec2(14,14)*scale);
+        railDraw->PushClipRect(railArt.Min,railArt.Max,true);
+        lite_comic::Fragments(railDraw,railArt,scale*.40f);
+        lite_comic::Fragments(railDraw,railArt,scale*.40f,true);
+        railDraw->PopClipRect();
         const ImVec2 railInset=railPos+ImVec2(11,27)*scale;
         ImGui::SetCursorScreenPos(railInset);
         ImGui::BeginChild("##navigation",{layout.rail-24.f*scale,bodyHeight-50.f*scale},false,
@@ -499,16 +512,15 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const bool skins=state.tab==Tab::Skins;
         const float topHeight=skins?ImMin(185.f*scale,cardHeight*.48f):cardHeight;
         const auto fit=[&](float){return topHeight;};
-        const float sideHeight=layout.narrow?160.f*scale:topHeight;
         const float cardGap=12.f*scale;
-        const int columns=layout.narrow?1:2;
+        const int columns=1;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Controls",ImGuiTableColumnFlags_WidthStretch,1.8f);
-            if(columns>1) ImGui::TableSetupColumn("Session",ImGuiTableColumnFlags_WidthStretch,1.f);
+            ImGui::TableSetupColumn("Controls",ImGuiTableColumnFlags_WidthStretch,1.f);
             switch (state.tab) {
                 case Tab::Home:
-                    Panel("music", "Music", fit(320), [&] {
+                    if(state.section==1) Panel("status","Session",fit(320),[&]{StatusPanel(view);});
+                    else Panel("music", "Music", fit(320), [&] {
                         lite_widgets::Checkbox("Music player",&state.music);
                         if (state.music && view.music) view.music();
                         else ImGui::TextWrapped("Enable to browse local or Cloud songs.");
@@ -611,22 +623,34 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             state.resizeZoom=layout.zoom;state.resizeDisplay=ImGui::GetIO().DisplaySize;state.sizing=true;
                         }
                         if(!ImGui::GetIO().MouseDown[0]) state.sizing=false;
-                        if (lite_widgets::Checkbox("Handcam Mode",&state.handcam) && state.handcam)
-                            EnableHandcam(state);
-                        lite_widgets::Checkbox("Animate UI",&state.animateUi);
-                        ImGui::TextUnformatted("Accent color");
-                        for(int index=0;index<5;++index) {
-                            ImGui::PushID(index);
-                            if(Comic::AccentSwatch(Comic::GetTheme().swatches[index],state.accentIndex==index)) state.accentIndex=index;
-                            ImGui::PopID();
-                            if(index<4) ImGui::SameLine(0,0);
-                        }
-                        lite_widgets::Checkbox("Hide Record",&state.hideRecord);
-                        lite_widgets::Checkbox("Clear Display",&Config.ExtraMenu.ClearDisplay);
-                        lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
-                        ImGui::Dummy({0,6.f*layout.scale});
-                        if (lite_widgets::Button("Hide menu",{0,0})) state.minimized=true;
-                        ImGui::TextWrapped("Swipe up from the bottom to restore.");
+                        const auto appearance=[&]{
+                            lite_widgets::Checkbox("Animate UI",&state.animateUi);
+                            ImGui::TextUnformatted("Accent color");
+                            const int perRow=ImClamp(static_cast<int>(ImGui::GetContentRegionAvail().x/(56.f*scale)),1,5);
+                            for(int index=0;index<5;++index){
+                                ImGui::PushID(index);
+                                if(Comic::AccentSwatch(Comic::GetTheme().swatches[index],state.accentIndex==index))state.accentIndex=index;
+                                ImGui::PopID();
+                                if(index<4&&(index+1)%perRow)ImGui::SameLine(0,0);
+                            }
+                        };
+                        const auto options=[&]{
+                            if(lite_widgets::Checkbox("Handcam Mode",&state.handcam)&&state.handcam)EnableHandcam(state);
+                            lite_widgets::Checkbox("Hide Record",&state.hideRecord);
+                            lite_widgets::Checkbox("Clear Display",&Config.ExtraMenu.ClearDisplay);
+                            lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
+                            if(lite_widgets::Button("Hide menu",{0,0}))state.minimized=true;
+                            ImGui::TextWrapped("Swipe up from the bottom to restore.");
+                        };
+                        if(ImGui::GetContentRegionAvail().x>=600.f*scale){
+                            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding,ImVec2(8,2)*scale);
+                            if(ImGui::BeginTable("##settings_groups",2,ImGuiTableFlags_SizingStretchSame)){
+                                ImGui::TableNextColumn();appearance();
+                                ImGui::TableNextColumn();options();
+                                ImGui::EndTable();
+                            }
+                            ImGui::PopStyleVar();
+                        }else{appearance();options();}
                     });
                     else if (state.section == 1) Panel("configs", "Configs", fit(320), [&] {
                         Input("Configuration name",state.configName,sizeof(state.configName));
@@ -647,12 +671,6 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (columns > 1) {
-                ImGui::TableNextColumn();
-                ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
-                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view);
-                lite_widgets::EndPanel();
-            } else Panel("status", "Session", sideHeight, [&] { StatusPanel(view); });
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
