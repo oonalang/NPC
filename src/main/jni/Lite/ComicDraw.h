@@ -82,7 +82,7 @@ inline bool Inside(ImRect rect, ImVec2 point, float cut) {
         point.x - point.y <= rect.Max.x - rect.Min.y - cut &&
         point.y - point.x <= rect.Max.y - rect.Min.x - cut;
 }
-inline void Halftone(ImDrawList* draw, ImRect rect, float scale, ImU32 color, bool reverse=false) {
+inline void Halftone(ImDrawList* draw, ImRect rect, float scale, ImU32 color, bool reverse=false, float slant=0.f) {
     const float pitch = 8.f * scale;
     const int columns = ImMin(42, static_cast<int>(rect.GetWidth() / pitch));
     const int rows = ImMin(18, static_cast<int>(rect.GetHeight() / pitch));
@@ -92,6 +92,8 @@ inline void Halftone(ImDrawList* draw, ImRect rect, float scale, ImU32 color, bo
         const ImVec2 point(rect.Min.x + (column + .5f + (row&1)*.35f)*pitch,
             rect.Min.y + (row+.5f)*pitch);
         if (!Inside(rect,point,8.f*scale)) continue;
+        const float vertical=(point.y-rect.Min.y)/ImMax(1.f,rect.GetHeight());
+        if(point.x<rect.Min.x+(1.f-vertical)*rect.GetWidth()*slant) continue;
         const float radius = (.45f + (reverse ? 1.f-strength : strength)*2.1f)*scale;
         draw->AddCircleFilled(point,radius,Comic::Detail::Color(color),8);
     }
@@ -189,9 +191,9 @@ inline void ShellDecoration(ImDrawList* draw, ImRect rect, float scale) {
     draw->AddTriangleFilled({rect.Max.x-40.f*scale,rect.Min.y+16.f*scale},
         {rect.Max.x-13.f*scale,rect.Min.y+12.f*scale},{rect.Max.x-110.f*scale,y-14.f*scale},
         Comic::Detail::Color(lite_colors::Ink));
-    const ImRect corner({rect.Max.x-150.f*scale,rect.Max.y-122.f*scale},
+    const ImRect corner({rect.Max.x-190.f*scale,rect.Max.y-154.f*scale},
         {rect.Max.x-14.f*scale,rect.Max.y-14.f*scale});
-    Halftone(draw,corner,scale,(lite_colors::Accent & ~IM_COL32_A_MASK) | (95u << IM_COL32_A_SHIFT));
+    Halftone(draw,corner,scale,(lite_colors::Accent & ~IM_COL32_A_MASK) | (95u << IM_COL32_A_SHIFT),false,.95f);
     draw->AddTriangleFilled({rect.Min.x+120.f*scale,rect.Max.y-11.f*scale},
         {rect.Min.x+183.f*scale,rect.Max.y-28.f*scale},{rect.Min.x+165.f*scale,rect.Max.y-11.f*scale},cream);
 }

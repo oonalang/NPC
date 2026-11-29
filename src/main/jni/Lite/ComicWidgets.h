@@ -167,13 +167,15 @@ inline void Impact(ImDrawList* draw, ImRect rect, ImGuiID id, bool trigger = fal
     rect.Expand(-Px(2));
     if (rect.GetWidth() < Px(8) || rect.GetHeight() < Px(8)) return;
     draw->PushClipRect(rect.Min, rect.Max, true);
-    for (int index = 0; index < 4; ++index) {
-        const float x = rect.Min.x + Px(5 + index * 7) + travel * Px(22);
-        const float y = rect.Min.y + Px(3 + index * 2);
-        draw->AddLine({x + Px(10), y}, {x, y + Px(14)}, Color(GetTheme().cream, alpha), Px(1.7f));
-        const float right = rect.Max.x - Px(5 + index * 6) - travel * Px(18);
-        draw->AddLine({right, rect.Max.y - Px(4)}, {right + Px(8), rect.Max.y - Px(15)},
-            Color(GetTheme().accent, alpha), Px(2));
+    const float pitch=ImMin(Px(5),rect.GetWidth()*.055f);
+    const float rowPitch=ImMin(Px(5),rect.GetHeight()*.18f);
+    for(int row=0;row<3;++row) for(int column=0;column<5;++column) {
+        if(column>row+2) continue;
+        const float x=rect.Max.x-Px(4)-(column+.35f*(row&1))*pitch-travel*Px(7);
+        const float y=rect.Max.y-Px(4)-(2-row)*rowPitch;
+        const float strength=1.f-column*.12f;
+        const float radius=Px(.65f+strength*.65f)*(1.f+.25f*std::sin(IM_PI*t));
+        draw->AddCircleFilled({x,y},radius,Color(GetTheme().accent,alpha*strength),8);
     }
     draw->PopClipRect();
 }
