@@ -28,13 +28,13 @@ final class OnlineRelease {
     static final String BASE = "https://ethnir.x10.mx";
     static final String API = BASE + "/online-release.php";
     static final long MAX_LIBRARY = 64L * 1024 * 1024;
-    final String edition, name, label, version, downloadUrl;
+    final String edition, name, label, version, downloadUrl, status;
     final long length;
     private final byte[] hash;
 
-    private OnlineRelease(String edition, String name, String label, String version, String url, long length, byte[] hash) {
+    private OnlineRelease(String edition, String name, String label, String version, String url, long length, byte[] hash, String status) {
         this.edition=edition; this.name=name; this.label=label; this.version=version;
-        this.downloadUrl=url; this.length=length; this.hash=hash;
+        this.downloadUrl=url; this.length=length; this.hash=hash; this.status=status;
     }
 
     private static String expectedName(String edition) throws GeneralSecurityException {
@@ -111,16 +111,17 @@ final class OnlineRelease {
         String edition=data.getString("edition"), name=data.getString("name"), id=data.getString("release_id"),
             version=data.getString("version"), digest=data.getString("sha256"), url=data.getString("download_url");
         long length=data.getLong("size");
+        String status=data.getString("status");
         String expected=API+"?edition="+edition+"&action=download&id="+id;
         if(data.getInt("schema")!=1 || data.getInt("elf_machine")!=183 ||
-            !"active".equals(data.getString("status")) || !name.equals(expectedName(edition)) ||
+            !("active".equals(status) || "maintenance".equals(status) || "down".equals(status)) || !name.equals(expectedName(edition)) ||
             !id.matches("[0-9a-f]{32}") || !digest.matches("[0-9a-f]{64}") ||
             !version.matches("[A-Za-z0-9][A-Za-z0-9._+-]{0,49}") ||
             length<64 || length>MAX_LIBRARY || !expected.equals(url))
             throw new GeneralSecurityException("Release claims rejected");
         byte[] hash=new byte[32];
         for(int i=0;i<hash.length;i++) hash[i]=(byte)Integer.parseInt(digest.substring(i*2,i*2+2),16);
-        return new OnlineRelease(edition,name,label(edition),version,url,length,hash);
+        return new OnlineRelease(edition,name,label(edition),version,url,length,hash,status);
     }
 
     static List<OnlineRelease> catalog() throws IOException,GeneralSecurityException,JSONException {
@@ -141,6 +142,28 @@ final class OnlineRelease {
         return releases;
     }
 
+    boolean active() { return "active".equals(status); }
+
+    String statusLabel() {
+        if (active()) return "Active";
+        return "maintenance".equals(status) ? "Maintenance" : "Down";
+    }
+
+    void requireCurrentActive() throws IOException, GeneralSecurityException, JSONException {
+        for (OnlineRelease current:catalog()) {
+            if (edition.equals(current.edition)) {
+                if (active() && current.active() && downloadUrl.equals(current.downloadUrl) &&
+                    length==current.length && MessageDigest.isEqual(hash,current.hash)) return;
+                throw new ReleaseUnavailable();
+            }
+        }
+        throw new ReleaseUnavailable();
+    }
+
+    private static final class ReleaseUnavailable extends IOException {
+        ReleaseUnavailable() { super("Edition unavailable or changed"); }
+    }
+
     boolean matches(File file) throws IOException,GeneralSecurityException {
         if(!file.isFile() || file.length()!=length) return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
@@ -158,9 +181,10 @@ final class OnlineRelease {
     }
 
     static String describe(Exception error) {
+        if(error instanceof ReleaseUnavailable) return "This edition is unavailable or has changed. Refresh the edition list.";
         if(error instanceof HttpFailure) {
             int code=((HttpFailure)error).status;
-            return code==404 ? "This release is no longer published. Refresh the catalog."
+            return code==404 ? "This edition is no longer available. Refresh the edition list."
                 : "Release server returned HTTP "+code+".";
         }
         if(error instanceof UnknownHostException) return "Could not resolve the release server.";

@@ -12,6 +12,10 @@ import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.widget.ArrayAdapter;
+import android.widget.TextView;
+import android.view.View;
+import android.view.ViewGroup;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -77,12 +81,31 @@ public class MainActivity extends Activity {
             if (releases == null) { showFailure("Release catalog unavailable", error); return; }
             if (releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
             String[] labels = new String[releases.size()];
-            for (int i=0;i<labels.length;i++) labels[i] = releases.get(i).label + "  ·  " + releases.get(i).version;
-            new AlertDialog.Builder(MainActivity.this).setTitle("Select edition").setItems(labels, (dialog, which) -> {
+            for (int i=0;i<labels.length;i++) {
+                OnlineRelease release=releases.get(i);
+                labels[i]=release.label+"  ·  "+release.version+"\n"+release.statusLabel();
+            }
+            ArrayAdapter<String> adapter=new ArrayAdapter<String>(MainActivity.this,
+                android.R.layout.simple_list_item_1, labels) {
+                @Override public boolean areAllItemsEnabled() { return false; }
+                @Override public boolean isEnabled(int position) { return releases.get(position).active(); }
+                @Override public View getView(int position, View convertView, ViewGroup parent) {
+                    View row=super.getView(position,convertView,parent);
+                    boolean active=isEnabled(position);
+                    row.setEnabled(active);
+                    row.setAlpha(active?1f:.48f);
+                    if(row instanceof TextView) ((TextView)row).setTextSize(16);
+                    return row;
+                }
+            };
+            new AlertDialog.Builder(MainActivity.this).setTitle("Select edition").setAdapter(adapter, (dialog, which) -> {
                 if (loading) return;
-                loading = true;
-                new FileDownloadTask(releases.get(which)).execute();
-            }).setNegativeButton("Close", (dialog, which) -> finish())
+                OnlineRelease selected=releases.get(which);
+                if (!selected.active()) { showCatalog(); return; }
+                loading=true;
+                new FileDownloadTask(selected).execute();
+            }).setNeutralButton("Refresh", (dialog, which) -> showCatalog())
+              .setNegativeButton("Close", (dialog, which) -> finish())
               .setOnCancelListener(dialog -> finish()).show();
         }
     }
@@ -124,6 +147,7 @@ public class MainActivity extends Activity {
         @Override protected Boolean doInBackground(Void... unused) {
             File pending=null;
             try {
+                release.requireCurrentActive();
                 library=new File(getFilesDir(),release.name);
                 if (release.matches(library)) return true;
                 pending=new File(getFilesDir(),release.name+".new");
@@ -145,6 +169,7 @@ public class MainActivity extends Activity {
                     }
                 } finally { binary.disconnect(); }
                 if (!release.matches(pending)) throw new GeneralSecurityException("Library digest rejected");
+                release.requireCurrentActive();
                 if (!pending.renameTo(library)) throw new IOException("Cannot install verified library");
                 return true;
             } catch (Exception failure) { error=OnlineRelease.describe(failure); }
