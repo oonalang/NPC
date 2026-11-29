@@ -87,7 +87,7 @@ inline void InfoRow(const char* label, const char* value, ImU32 color) {
 }
 inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0, const char* title = nullptr) {
     ConfigureComic();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f, 12.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(comic_tokens::panelPadding,comic_tokens::panelPadding)*scale);
     const bool visible = ImGui::BeginChild(name, size, false, flags | ImGuiWindowFlags_NoBackground |
         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
     SetFontScale();
@@ -98,7 +98,7 @@ inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0
         const auto origin = ImGui::GetCursorScreenPos();
         const float available = ImGui::GetContentRegionAvail().x;
         const float width = ImMin(available, ImMax(105.f * scale,
-            Comic::Detail::LetterWidth(header, 19.f * scale, Comic::Detail::Bold(), .7f * scale) + 30.f * scale));
+            Comic::Detail::LetterWidth(header,22.f*scale,Comic::GetTheme().comic_font?Comic::GetTheme().comic_font:Comic::Detail::Bold(),.7f*scale) + 30.f * scale));
         Comic::Detail::Caption(draw, origin, header, width);
         ImGui::Dummy({0, 38.f * scale});
     }

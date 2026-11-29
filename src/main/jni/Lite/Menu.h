@@ -104,9 +104,9 @@ inline Layout Fit(ImVec2 display,float zoom=1.f) {
     layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.85f,layout.maximumZoom);
     layout.size=layout.size*layout.zoom;
     layout.scale*=layout.zoom;
-    layout.rail=82.f*layout.scale;
-    layout.header=70.f*layout.scale;
-    layout.gap=14.f*layout.scale;
+    layout.rail=comic_tokens::rail*layout.scale;
+    layout.header=comic_tokens::header*layout.scale;
+    layout.gap=comic_tokens::gap*layout.scale;
     return layout;
 }
 inline Layout MenuLayout(const State& state,ImVec2 display) {
@@ -134,6 +134,12 @@ inline void Input(const char* label, char* buffer, std::size_t capacity, ImGuiIn
     ImGui::PushStyleColor(ImGuiCol_Border,0);
     ImGui::InputText("##value", buffer, capacity, flags);
     ImGui::PopStyleColor(2);
+    if(ImGui::IsItemHovered()||ImGui::IsItemActive()){
+        ImRect border(origin,origin+ImVec2(width,ImGui::GetFrameHeight()));
+        border.Expand(-2.f*lite_widgets::scale);
+        ImVec2 points[8];Comic::Detail::ChamferPoints(border,2.f*lite_widgets::scale,points);
+        ImGui::GetWindowDrawList()->AddPolyline(points,8,Fade(lite_colors::Accent),ImDrawFlags_Closed,1.5f*lite_widgets::scale);
+    }
     if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(0) &&
         (!custom::touch::Applies() || custom::touch::Tap())) {
         editBuffer = buffer;
@@ -207,23 +213,26 @@ inline void Panel(const char* label, const char* title, float height, Draw draw)
     lite_widgets::EndPanel();
 }
 
+inline float RailPitch(float height,float scale){return ImMax(1.f,ImMin(64.f*scale,height/7.f));}
+inline float RailOffset(float height,float scale){return ImMax(0.f,(height-RailPitch(height,scale)*7.f)*.5f);}
 inline void Rail(State& state, const View&) {
     const float scale=lite_widgets::scale;
-    const ImVec2 origin=ImGui::GetCursorScreenPos();
+    const float height=ImGui::GetWindowSize().y,pitch=RailPitch(height,scale);
+    const ImVec2 origin=ImGui::GetCursorScreenPos()+ImVec2(0,RailOffset(height,scale));
     const float width=ImGui::GetContentRegionAvail().x;
     auto* draw=ImGui::GetWindowDrawList();
     for (int index=0;index<7;++index) {
         const auto tab=static_cast<Tab>(index);
-        ImGui::SetCursorScreenPos(origin+ImVec2(0,index*56.f*scale));
+        ImGui::SetCursorScreenPos(origin+ImVec2(0,index*pitch));
         ImGui::PushID(index);
         const auto id=ImGui::GetID("##navigation");
-        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##navigation",{width,52.f*scale}));
+        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##navigation",{width,ImMax(1.f,pitch-3.f*scale)}));
         const bool held=ImGui::IsItemActive();
         if (pressed) { state.tab=tab;state.section=0;keyboard=false; }
         const bool selected=state.tab==tab;
         const float shift=held?scale:0.f;
-        const ImRect rect(origin+ImVec2(1,index*56.f*scale+3.f*scale+shift),
-            origin+ImVec2(width-1,index*56.f*scale+51.f*scale+shift));
+        const ImRect rect(origin+ImVec2(1,index*pitch+2.f*scale+shift),
+            origin+ImVec2(width-1,(index+1)*pitch-7.f*scale+shift));
         lite_comic::RailPlate(draw,rect,selected,ImGui::IsItemHovered(),held,scale);
         if(selected) {
             draw->AddLine(rect.Min+ImVec2(7,8)*scale,rect.Min+ImVec2(17,8)*scale,Fade(lite_colors::Section),2.f*scale);
@@ -233,8 +242,14 @@ inline void Rail(State& state, const View&) {
         const float iconScale=ImMin(scale,ImMin(rect.GetWidth(),rect.GetHeight())/34.f);
         if(iconScale>0)lite_comic::RailIcon(draw,index,rect.GetCenter(),iconScale);
         Comic::Detail::Focus(draw,rect,id);
-        if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
+        if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen){
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,2.f*scale);
+            ImGui::PushStyleColor(ImGuiCol_Border,lite_colors::Section);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg,lite_colors::Ink);
             ImGui::SetTooltip("%s",pages[index].title);
+            ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);
+        }
         ImGui::PopID();
     }
 }
@@ -265,7 +280,7 @@ inline float Header(State& state, const Layout&) {
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
-    return 64.f*scale;
+    return comic_tokens::tabBand*scale;
 }
 
 inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
@@ -285,7 +300,16 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     if(imageRight-imageLeft>24.f*scale){
         const float eyeWidth=ImMin(imageRight-imageLeft,inner.GetHeight()*5.15f),center=(imageLeft+imageRight)*.5f;
         const ImRect eye({center-eyeWidth*.5f,inner.Min.y},{center+eyeWidth*.5f,inner.Max.y});
-        draw->AddRectFilled({imageLeft,inner.Min.y},{imageRight,inner.Max.y},Fade(lite_colors::Section));
+        const ImRect left({imageLeft,inner.Min.y},{eye.Min.x,inner.Max.y});
+        const ImRect right({eye.Max.x,inner.Min.y},{imageRight,inner.Max.y});
+        if(left.GetWidth()>0){
+            draw->AddTriangleFilled(left.Min,left.Max,{left.Max.x,left.Min.y},Fade(lite_colors::Section));
+            lite_comic::Halftone(draw,left,scale,lite_colors::Ink);
+        }
+        if(right.GetWidth()>0){
+            draw->AddTriangleFilled(right.Min,{right.Max.x,right.Min.y},right.Max,Fade(lite_colors::Section));
+            lite_comic::Halftone(draw,right,scale,lite_colors::Ink,true);
+        }
         comic_assets::DrawEye(draw,eye);
         lite_comic::Slash(draw,{imageLeft,inner.Max.y},{eye.Min.x+24.f*scale,inner.Min.y},18.f*scale,lite_colors::Ink);
         lite_comic::Slash(draw,{imageRight,inner.Min.y},{eye.Max.x-27.f*scale,inner.Max.y},17.f*scale,lite_colors::Ink);
@@ -295,7 +319,7 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     lite_comic::Slash(draw,{brand.Min.x+4.f*scale,brand.Max.y-5.f*scale},{brand.Max.x-4.f*scale,brand.Min.y+2.f*scale},13.f*scale,lite_colors::Ink);
     lite_comic::Slash(draw,{brand.Min.x+10.f*scale,brand.Max.y-2.f*scale},{brand.Max.x-15.f*scale,brand.Min.y+5.f*scale},3.f*scale,lite_colors::Section);
     const ImRect logo(brand.Min+ImVec2(4,0)*scale,{brand.Min.x+brandWidth*.62f,brand.Max.y});
-    lite_comic::OutlinedTitle(draw,logo,"SHAI",57,lite_colors::Section,2.2f*scale);
+    lite_comic::BrushBrand(draw,logo,scale);
     const ImRect name({logo.Max.x+1.f*scale,brand.Min.y+11.f*scale},{brand.Max.x-10.f*scale,brand.Max.y-10.f*scale});
     if(name.GetWidth()>18.f*scale&&name.GetHeight()>5.f*scale){
         Comic::Detail::Slanted(draw,name,lite_colors::Ink);
@@ -384,6 +408,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     Comic::GetTheme().scale=layout.scale;
     Comic::GetTheme().animate=state.animateUi && !view.startup.reducedMotion;
     Comic::GetTheme().comic_font=view.titleFont;
+    ImGui::GetStyle().ItemSpacing={0,comic_tokens::itemGap*layout.scale};
+    ImGui::GetStyle().FramePadding=ImVec2(10,6)*layout.scale;
+    ImGui::GetStyle().ScrollbarSize=comic_tokens::scrollbar*layout.scale;
     const auto& pointer=ImGui::GetIO();
     const auto restore=lite_restore::Fit(pointer.DisplaySize,layout.scale);
     if(state.restore.Update(view.ready && view.interactive && state.minimized,restore,pointer.MousePos,

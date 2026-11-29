@@ -158,7 +158,7 @@ void ValidateNavigation() {
     Frame();Frame();
     for(int index=0;index<7;++index) {
         auto* navigation=Find("/##navigation_");assert(navigation);
-        const auto point=navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(index*56.f+26.f)*lite_widgets::scale);
+        const auto point=navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,lite_ui::RailOffset(navigation->Size.y,lite_widgets::scale)+(index+.5f)*lite_ui::RailPitch(navigation->Size.y,lite_widgets::scale));
         Tap(point);
         assert(static_cast<int>(state.tab)==index && state.section==0 && !state.placement.Tracking());
         ValidateIslands();
@@ -167,8 +167,14 @@ void ValidateNavigation() {
     const auto section=content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale;
     Tap(section);assert(state.section==1 && Find("/configs_"));
     auto* navigation=Find("/##navigation_");assert(navigation);
-    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
+    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,lite_ui::RailOffset(navigation->Size.y,lite_widgets::scale)+6.5f*lite_ui::RailPitch(navigation->Size.y,lite_widgets::scale)));
     assert(state.section==0 && Find("/menu_") && !Find("/status_"));
+    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,
+        lite_ui::RailOffset(navigation->Size.y,lite_widgets::scale)+.5f*lite_ui::RailPitch(navigation->Size.y,lite_widgets::scale)));
+    assert(state.tab==lite_ui::Tab::Home && Find("/music_"));
+    content=Find("SHAI##menu");assert(content);
+    Tap(content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale);
+    assert(state.section==1 && Find("/status_") && !Find("/music_"));
     auto* header=Find("SHAI##header");assert(header);
     Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
     assert(state.minimized && Find("##lite_restore"));

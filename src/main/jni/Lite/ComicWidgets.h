@@ -8,6 +8,7 @@
 #endif
 #include <cmath>
 #include <cstdint>
+#include "ComicTokens.h"
 
 // Header-only widgets for Dear ImGui 1.89+. Include after configuring ImGui.
 // Rendering uses the current draw list and font atlas. No artwork textures are used.
@@ -15,17 +16,17 @@
 namespace Comic {
 
 struct Theme {
-    ImU32 bg_panel = IM_COL32(25, 25, 29, 255);
-    ImU32 bg_control = IM_COL32(37, 37, 41, 255);
-    ImU32 outline = IM_COL32(9, 9, 9, 255);
-    ImU32 cream = IM_COL32(245, 240, 222, 255);
-    ImU32 accent = IM_COL32(255, 45, 120, 255);
+    ImU32 bg_panel = comic_tokens::panel;
+    ImU32 bg_control = comic_tokens::surface;
+    ImU32 outline = comic_tokens::ink;
+    ImU32 cream = comic_tokens::paper;
+    ImU32 accent = comic_tokens::pink;
     ImU32 accent_dark = IM_COL32(184, 38, 90, 255);
     ImU32 accent_soft = IM_COL32(58, 26, 40, 255);
-    ImU32 text = IM_COL32(245, 240, 222, 255);
-    ImU32 text_dim = IM_COL32(183, 181, 188, 255);
+    ImU32 text = comic_tokens::paper;
+    ImU32 text_dim = comic_tokens::muted;
     ImU32 swatches[5] = {
-        IM_COL32(255, 45, 120, 255), IM_COL32(183, 154, 232, 255),
+        comic_tokens::pink, IM_COL32(183, 154, 232, 255),
         IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
         IM_COL32(242, 208, 138, 255)
     };
@@ -148,11 +149,11 @@ inline void Frame(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border = 0,
                   float cut = 3.5f) {
     const auto& theme=GetTheme();
     if(rect.GetWidth()<=Px(4)||rect.GetHeight()<=Px(4))return;
-    Polygon(draw,Shift(rect,Px(3),Px(3)),theme.outline,Px(cut));
-    Polygon(draw,rect,fill,Px(cut),Px(3),theme.outline);
+    Polygon(draw,Shift(rect,Px(comic_tokens::shadow),Px(comic_tokens::shadow)),theme.outline,Px(cut));
+    Polygon(draw,rect,fill,Px(cut),Px(comic_tokens::outline),theme.outline);
     ImRect inner=rect;inner.Expand(-Px(2));
     ImVec2 points[8];ChamferPoints(inner,Px(cut*.7f),points);
-    draw->AddPolyline(points,8,Color(border?border:IM_COL32(119,119,128,255)),ImDrawFlags_Closed,Px(border?1.8f:1.25f));
+    draw->AddPolyline(points,8,Color(border?border:comic_tokens::border),ImDrawFlags_Closed,Px(border?1.8f:1.25f));
 }
 inline void Slanted(ImDrawList* draw, ImRect rect, ImU32 fill, bool shadow = true) {
     if(rect.GetWidth()<=Px(4)||rect.GetHeight()<=Px(3))return;
@@ -256,9 +257,11 @@ inline void Focus(ImDrawList* draw, ImRect rect, ImGuiID id) {
 }
 inline void Edited(ImGuiID id) { ImGui::MarkItemEdited(id); }
 inline void Caption(ImDrawList* draw, ImVec2 pos, const char* text, float width) {
-    ImRect rect(pos, Add(pos, {width, Px(28)}));
+    ImRect rect(pos, Add(pos, {width, Px(comic_tokens::caption)}));
     Slanted(draw, rect, GetTheme().cream);
-    rect.Expand(ImVec2(-Px(12), -Px(2)));
+    draw->AddTriangleFilled({rect.Min.x+Px(4),rect.Max.y-Px(2)},
+        {rect.Min.x+Px(21),rect.Max.y-Px(2)},{rect.Min.x+Px(5),rect.Max.y+Px(5)},Color(GetTheme().outline));
+    rect.Expand(ImVec2(-Px(11), -Px(1)));
     Lettering(draw, rect, text, 22, GetTheme().outline, true);
 }
 } // namespace Detail
@@ -268,9 +271,7 @@ inline void ResetAnimations() { Detail::Storage().Clear(); }
 inline void SetAccent(ImU32 color) {
     auto& theme = GetTheme();
     theme.accent = color;
-    const auto value = ImGui::ColorConvertU32ToFloat4(color);
-    theme.accent_dark = ImGui::ColorConvertFloat4ToU32({value.x * (184.f / 255.f),
-        value.y * (38.f / 61.f), value.z * (90.f / 127.f), value.w});
+    theme.accent_dark = Detail::Mix(theme.outline,color,.68f);
     theme.accent_soft = Detail::Mix(theme.bg_panel, color, .14f);
 }
 
@@ -309,7 +310,7 @@ inline bool RadioPill(const char* label, int* value, int choice, ImVec2 size = {
         draw->AddCircleFilled(center, Px(3) * selectedAmount, Color(theme.cream), 24);
     }
     ImRect textRect({rect.Min.x + Px(44), rect.Min.y}, {rect.Max.x - Px(9), rect.Max.y});
-    Lettering(draw, textRect, label, 16, selected ? theme.text : theme.text_dim);
+    Lettering(draw, textRect, label, 16, theme.text);
     Focus(draw, rect, id);
     ImGui::EndDisabled();
     ImGui::PopID();
@@ -334,24 +335,13 @@ inline bool AccentSwatch(const char* label, ImU32 color, bool selected) {
     rect.Expand(-Px(6));
     rect = Shift(rect, 0, held ? Px(1) : 0);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(Add(rect.Min, {Px(2), Px(2)}), Add(rect.Max, {Px(2), Px(2)}),
-        Color(IM_COL32(0, 0, 0, 153)), Px(8));
-    draw->AddRectFilled(rect.Min, rect.Max, Color(Darken(color, held ? .25f : 0.f)), Px(8));
-    draw->AddRect(rect.Min, rect.Max, Color(GetTheme().outline), Px(8), 0, Px(2.5f));
-    const float ring = Animate(id, 10, selected ? 1.f : 0.f);
-    if (ring > .001f) {
-        ImRect gap = rect;
-        gap.Expand(Px(2.5f));
-        draw->AddRect(gap.Min, gap.Max, Color(GetTheme().outline, ring), Px(10.5f), 0, Px(2));
-        ImRect outer = rect;
-        outer.Expand(Px(5));
-        draw->AddRect(outer.Min, outer.Max, Color(GetTheme().cream, ring), Px(13), 0, Px(3));
+    Frame(draw,rect,Darken(color,held?.20f:0.f),GetTheme().outline,5);
+    if(selected){
+        ImRect outer=rect;outer.Expand(Px(4));
+        ImVec2 points[8];ChamferPoints(outer,Px(7),points);
+        draw->AddPolyline(points,8,Color(GetTheme().outline),ImDrawFlags_Closed,Px(4));
+        draw->AddPolyline(points,8,Color(GetTheme().cream),ImDrawFlags_Closed,Px(2.2f));
     }
-    draw->PathArcTo({rect.Min.x + Px(8), rect.Min.y + Px(8)}, Px(6), IM_PI, IM_PI * 1.5f, 10);
-    draw->PathLineTo({rect.Max.x - Px(9), rect.Min.y + Px(2)});
-    draw->PathStroke(Color(GetTheme().cream, .35f), 0, Px(1));
-    draw->AddLine({rect.Min.x + Px(2), rect.Min.y + Px(9)},
-        {rect.Min.x + Px(2), rect.Max.y - Px(9)}, Color(GetTheme().cream, .35f), Px(1));
     Focus(draw, rect, id);
     return changed;
 }
@@ -450,7 +440,7 @@ inline bool ComicCheckbox(const char* label,bool* value) {
     const ImGuiID id=ImGui::GetID(label);
     const float width=ImMax(1.f,ImGui::GetContentRegionAvail().x);
     ImGui::BeginDisabled(value==nullptr);
-    const bool pressed=Tap(ImGui::InvisibleButton(label,{width,Px(38)}));
+    const bool pressed=Tap(ImGui::InvisibleButton(label,{width,Px(comic_tokens::row)}));
     const bool held=ImGui::IsItemActive(),hot=ImGui::IsItemHovered();
     const bool changed=pressed&&value;
     if(changed){*value=!*value;Edited(id);}
@@ -462,7 +452,7 @@ inline bool ComicCheckbox(const char* label,bool* value) {
         const ImRect box({r.Min.x+Px(2),y},{r.Min.x+Px(28),y+Px(26)});
         auto* draw=ImGui::GetWindowDrawList();
         Frame(draw,box,Darken(on?theme.accent:theme.bg_control,held?.2f:0.f),
-            on?theme.cream:hot?theme.accent:IM_COL32(119,119,128,255),3);
+            on?theme.cream:hot?theme.accent:comic_tokens::border,3);
         if(on){const auto c=box.GetCenter();const ImVec2 mark[]={{c.x-Px(6),c.y},{c.x-Px(1),c.y+Px(5)},{c.x+Px(7),c.y-Px(7)}};
             draw->AddPolyline(mark,3,Color(theme.outline),0,Px(3.2f));}
         Text(draw,{{r.Min.x+Px(40),r.Min.y},r.Max},label,theme.text,17);
@@ -489,7 +479,7 @@ inline bool ComicToggle(const char* label, bool* value) {
     const auto& theme = GetTheme();
     const ImU32 fill = AnimateColor(id, 20, on ? theme.accent : theme.bg_control);
     auto* draw = ImGui::GetWindowDrawList();
-    Frame(draw, track, Darken(fill, held ? .25f : 0.f), on?theme.cream:IM_COL32(119,119,128,255), 4);
+    Frame(draw, track, Darken(fill, held ? .25f : 0.f), on?theme.cream:comic_tokens::border, 4);
     for (int line = 0; line < 4; ++line) {
         const float x = track.Min.x + Px(10 + line * 9.f);
         draw->AddLine({x, track.Min.y + Px(6)}, {x - Px(6), track.Max.y - Px(6)},
@@ -543,7 +533,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     auto* draw = ImGui::GetWindowDrawList();
     const auto& theme = GetTheme();
     if (visible) {
-        Frame(draw, button, Darken(theme.bg_control, held ? .25f : 0.f), open||ImGui::IsItemHovered()?theme.accent:IM_COL32(119,119,128,255));
+        Frame(draw, button, Darken(theme.bg_control, held ? .25f : 0.f), open||ImGui::IsItemHovered()?theme.accent:comic_tokens::border);
         draw->AddLine({button.Min.x + Px(4), button.Min.y + Px(7)},
             {button.Min.x + Px(4), button.Max.y - Px(7)}, Color(theme.accent), Px(3));
         for (int row = 0; row < 5; ++row) for (int column = 0; column < 11; ++column) {
