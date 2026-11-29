@@ -12,9 +12,13 @@ import android.view.Surface;
 import android.view.TextureView;
 import android.util.Log;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.PixelFormat;
+import android.graphics.ColorFilter;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -33,7 +37,7 @@ final class ReleaseUi {
     private static final int BG = 0xff000000;
     private static final int SURFACE = 0x73080808;
     private static final String VIDEO_URL = "https://i.imgur.com/bmOzoOQ.mp4";
-    private static final int BORDER = 0xff656565;
+    private static final int BORDER = 0xff8a8a8a;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
@@ -71,19 +75,11 @@ final class ReleaseUi {
         return !activity.isFinishing() && !activity.isDestroyed();
     }
 
-    private GradientDrawable surface(int fill, int stroke) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(14));
-        if (stroke != 0) shape.setStroke(dp(1), stroke);
-        return shape;
-    }
-
-    private StateListDrawable clickableSurface(int fill, int stroke, int pressed) {
+    private StateListDrawable clickableSurface(int fill, int stroke, int pressed, boolean edition) {
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[] {android.R.attr.state_pressed}, surface(pressed, WHITE));
-        state.addState(new int[] {android.R.attr.state_focused}, surface(fill, WHITE));
-        state.addState(new int[] {}, surface(fill, stroke));
+        state.addState(new int[] {android.R.attr.state_pressed}, new FrameDrawable(pressed, WHITE, edition ? FrameDrawable.EDITION : FrameDrawable.PLAIN));
+        state.addState(new int[] {android.R.attr.state_focused}, new FrameDrawable(fill, WHITE, edition ? FrameDrawable.EDITION : FrameDrawable.PLAIN));
+        state.addState(new int[] {}, new FrameDrawable(fill, stroke, edition ? FrameDrawable.EDITION : FrameDrawable.PLAIN));
         return state;
     }
 
@@ -105,8 +101,7 @@ final class ReleaseUi {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(Typeface.create(medium ? "sans-serif-condensed" : "sans-serif",
-            medium ? Typeface.BOLD : Typeface.NORMAL));
+        view.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         view.setIncludeFontPadding(false);
         return view;
     }
@@ -133,23 +128,27 @@ final class ReleaseUi {
 
     private LinearLayout frame() {
         LinearLayout panel = column();
-        panel.setPadding(dp(20), dp(20), dp(20), dp(20));
-        panel.setBackground(surface(SURFACE, 0x40ffffff));
+        int padding = dp(compact() ? 20 : 36);
+        panel.setPadding(padding, dp(18), padding, dp(30));
+        panel.setBackground(new FrameDrawable(SURFACE, 0xffa0a0a0, FrameDrawable.PANEL));
         LinearLayout header = row();
-        TextView brand = text("SHAI.", 27, WHITE, true);
-        brand.setLetterSpacing(0.22f);
+        TextView brand = text("SHAI.", compact() ? 22 : 30, WHITE, false);
+        brand.setTypeface(LauncherFonts.display(activity));
+        brand.setLetterSpacing(0.27f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
-        line(panel, 15);
+        line(panel, 16);
         return panel;
     }
 
     private void heading(LinearLayout panel, String title, String subtitle) {
-        TextView heading = text(title, 28, WHITE, false);
-        heading.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        add(panel, heading, 18);
+        TextView heading = text(title, compact() ? 20 : 34, WHITE, false);
+        heading.setTypeface(LauncherFonts.display(activity));
+        heading.setLetterSpacing(0.01f);
+        add(panel, heading, 14);
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView description = text(subtitle, 13, MUTED, false);
+            TextView description = text(subtitle, 12, MUTED, false);
+            description.setLetterSpacing(0.10f);
             description.setLineSpacing(dp(3), 1f);
             add(panel, description, 7);
         }
@@ -158,19 +157,19 @@ final class ReleaseUi {
     private Button button(String title, final Runnable action, boolean primary) {
         Button view = new Button(activity);
         view.setAllCaps(false);
-        view.setText(title);
+        view.setText(title.toUpperCase(Locale.US));
         view.setTextSize(13);
         view.setTextColor(primary ? BG : WHITE);
-        view.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        view.setLetterSpacing(0.04f);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setLetterSpacing(0.22f);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
         view.setMinHeight(0);
-        view.setMinimumHeight(dp(48));
+        view.setMinimumHeight(dp(44));
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
         view.setStateListAnimator(null);
-        view.setBackground(clickableSurface(primary ? 0x73ffffff : SURFACE,
-            primary ? 0x99ffffff : BORDER, primary ? 0x99ffffff : 0x73242424));
+        view.setBackground(clickableSurface(primary ? 0xb3ffffff : SURFACE,
+            primary ? 0xffd5d5d5 : BORDER, primary ? 0xccffffff : 0x73333333, false));
         view.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View ignored) { action.run(); }
         });
@@ -186,7 +185,7 @@ final class ReleaseUi {
             footer.addView(button(secondaryTitle, secondary, false), p);
         }
         footer.addView(button(primaryTitle, primary, true), new LinearLayout.LayoutParams(0, -2, 1));
-        add(panel, footer, 14);
+        add(panel, footer, 20);
     }
 
     private String editionNumber(OnlineRelease release) {
@@ -198,15 +197,18 @@ final class ReleaseUi {
     private View edition(final OnlineRelease release, final Selection selection) {
         boolean active = release.active();
         LinearLayout item = row();
-        item.setMinimumHeight(dp(66));
-        item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0x73202020)
-            : surface(SURFACE, BORDER));
+        item.setMinimumHeight(dp(56));
+        item.setPadding(0, dp(12), dp(compact() ? 12 : 16), dp(12));
+        item.setBackground(active ? clickableSurface(SURFACE, 0xffa0a0a0, 0x73333333, true)
+            : new FrameDrawable(SURFACE, BORDER, FrameDrawable.EDITION));
 
-        TextView number = label(editionNumber(release), DIM);
-        item.addView(number, new LinearLayout.LayoutParams(dp(30), -2));
+        TextView number = text(editionNumber(release), 13, MUTED, true);
+        number.setGravity(Gravity.CENTER);
+        number.setPadding(0, 0, dp(compact() ? 9 : 13), 0);
+        item.addView(number, new LinearLayout.LayoutParams(dp(compact() ? 42 : 64), -2));
 
-        TextView name = text(release.label, 15, active ? WHITE : MUTED, true);
+        TextView name = text(release.label.toUpperCase(Locale.US), compact() ? 13 : 18, active ? WHITE : MUTED, true);
+        name.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
         nameParams.rightMargin = dp(8);
         item.addView(name, nameParams);
@@ -214,18 +216,19 @@ final class ReleaseUi {
         LinearLayout indicator = row();
         TextView status = label((active ? "● " : "○ ") + release.statusLabel().toUpperCase(Locale.US),
             active ? WHITE : MUTED);
-        status.setLetterSpacing(0.025f);
+        status.setTextSize(11);
+        status.setLetterSpacing(0.09f);
         status.setSingleLine(true);
         indicator.addView(status, new LinearLayout.LayoutParams(-2, -2));
         View separator = new View(activity);
         separator.setBackgroundColor(BORDER);
-        LinearLayout.LayoutParams separatorParams = new LinearLayout.LayoutParams(dp(1), dp(17));
-        separatorParams.leftMargin = dp(10);
-        separatorParams.rightMargin = dp(10);
+        LinearLayout.LayoutParams separatorParams = new LinearLayout.LayoutParams(dp(1), dp(26));
+        separatorParams.leftMargin = dp(compact() ? 6 : 16);
+        separatorParams.rightMargin = dp(compact() ? 6 : 16);
         indicator.addView(separator, separatorParams);
-        TextView arrow = text(active ? "↗" : "—", 18, active ? WHITE : DIM, false);
-        arrow.setGravity(Gravity.CENTER);
-        indicator.addView(arrow, new LinearLayout.LayoutParams(dp(22), -2));
+        View arrow = new Arrow(active);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        indicator.addView(arrow, new LinearLayout.LayoutParams(dp(compact() ? 20 : 28), dp(28)));
         item.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
 
         item.setContentDescription(release.label + ", " + release.statusLabel());
@@ -243,8 +246,8 @@ final class ReleaseUi {
                      Runnable refresh, Runnable close) {
         LinearLayout panel = frame();
         heading(panel, "Select edition.", "Choose your preferred experience.");
-        for (OnlineRelease release : releases) add(panel, edition(release, selection), 9);
-        line(panel, 16);
+        for (OnlineRelease release : releases) add(panel, edition(release, selection), 16);
+        line(panel, 22);
         actions(panel, "Refresh", refresh, "Close", close);
         present(panel, close);
     }
@@ -310,10 +313,137 @@ final class ReleaseUi {
         }
     }
 
+    private boolean compact() {
+        return activity.getResources().getDisplayMetrics().widthPixels /
+            activity.getResources().getDisplayMetrics().density < 420;
+    }
+
+    private final class FrameDrawable extends Drawable {
+        private static final int PLAIN = 0, PANEL = 1, EDITION = 2;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final int fill, border, kind;
+        private int opacity = 255;
+
+        FrameDrawable(int fill, int border, int kind) {
+            this.fill = fill;
+            this.border = border;
+            this.kind = kind;
+        }
+
+        private void color(int value) {
+            paint.setColor(value);
+            paint.setAlpha((value >>> 24) * opacity / 255);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            float stroke = Math.max(1f, dp(1) * .65f);
+            float left = bounds.left + stroke * .5f, top = bounds.top + stroke * .5f;
+            float right = bounds.right - stroke * .5f, bottom = bounds.bottom - stroke * .5f;
+            canvas.save();
+            canvas.clipRect(bounds);
+            paint.setStyle(Paint.Style.FILL);
+            color(fill);
+            canvas.drawRect(bounds, paint);
+            if (kind == EDITION) {
+                float segment = dp(compact() ? 36 : 54);
+                color(0x16ffffff);
+                path.reset();
+                path.moveTo(left, top);path.lineTo(left + segment + dp(12), top);
+                path.lineTo(left + segment - dp(18), bottom);path.lineTo(left, bottom);path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);
+                color(0xff777777);
+                canvas.drawLine(left + segment + dp(12), top, left + segment - dp(18), bottom, paint);
+                paint.setStyle(Paint.Style.FILL);
+                color(0x06ffffff);
+                path.reset();
+                float x = bounds.left + bounds.width() * .64f;
+                path.moveTo(x, top);path.lineTo(x + dp(18), top);
+                path.lineTo(x - dp(14), bottom);path.lineTo(x - dp(48), bottom);path.close();
+                canvas.drawPath(path, paint);
+            }
+            if (kind == PANEL) {
+                color(0xffeeeeee);
+                for (int i = 0; i < 2; ++i) {
+                    float offset = dp(5 + i * 7);
+                    path.reset();path.moveTo(left + offset, top);path.lineTo(left + offset + dp(4), top);
+                    path.lineTo(left, top + offset + dp(4));path.lineTo(left, top + offset);path.close();
+                    canvas.drawPath(path, paint);
+                }
+                for (int i = 0; i < 3; ++i) {
+                    float x = right - dp(15 + i * 8);
+                    path.reset();path.moveTo(x, bottom);path.lineTo(x + dp(5), bottom);
+                    path.lineTo(x + dp(17), bottom - dp(12));path.lineTo(x + dp(12), bottom - dp(12));path.close();
+                    canvas.drawPath(path, paint);
+                }
+            }
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);
+            color(border);
+            canvas.drawRect(left, top, right, bottom, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) { opacity = alpha; invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    private final class Arrow extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean active;
+
+        Arrow(boolean active) { super(activity); this.active = active; }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            paint.setColor(active ? WHITE : DIM);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, dp(1) * .85f));
+            float y = getHeight() * .5f, end = getWidth() - dp(2);
+            canvas.drawLine(dp(2), y, end, y, paint);
+            if (active) {
+                canvas.drawLine(end - dp(7), y - dp(6), end, y, paint);
+                canvas.drawLine(end - dp(7), y + dp(6), end, y, paint);
+            }
+        }
+    }
+
+    private final class StageMarks extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        StageMarks() { super(activity); setFocusable(false); setClickable(false); }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int width = getWidth(), height = getHeight();
+            float inset = dp(18), arm = dp(8), center = width * .5f;
+            paint.setStrokeWidth(Math.max(.7f, dp(1) * .45f));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(0x28777777);
+            canvas.drawCircle(center, height * .5f, height * .46f, paint);
+            canvas.drawLine(center, 0, center, height * .12f, paint);
+            canvas.drawLine(center, height * .88f, center, height, paint);
+            paint.setColor(0x88777777);
+            for (int corner = 0; corner < 4; ++corner) {
+                float x = (corner & 1) == 0 ? inset : width - inset;
+                float y = corner < 2 ? inset : height - inset;
+                canvas.drawLine(x - arm, y, x + arm, y, paint);
+                canvas.drawLine(x, y - arm, x, y + arm, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xffcccccc);
+            canvas.drawCircle(center, height * .08f, Math.max(1f, dp(1)), paint);
+            canvas.drawCircle(center, height * .92f, Math.max(1f, dp(1)), paint);
+        }
+    }
+
     private int contentWidth(int width, int height) {
         int gutter = dp(16);
         if (width > height && width >= dp(520)) {
-            return Math.max(dp(1), Math.min(dp(760), Math.round(width * 0.68f)));
+            return Math.max(dp(1), Math.min(dp(860), Math.round(width * 0.80f)));
         }
         return Math.max(dp(1), Math.min(dp(520), width - gutter * 2));
     }
@@ -333,6 +463,9 @@ final class ReleaseUi {
             dimmer.setBackgroundColor(0x33000000);
             dimmer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(dimmer, new FrameLayout.LayoutParams(-1, -1));
+            View marks = new StageMarks();
+            marks.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(marks, new FrameLayout.LayoutParams(-1, -1));
             content = new ScrollView(activity);
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
