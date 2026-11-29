@@ -63,6 +63,38 @@ inline void OutlinedTitle(ImDrawList* draw,ImRect rect,const char* text,float si
     for(const auto& o:offsets)Title(draw,Comic::Detail::Shift(rect,o.x,o.y),text,size,lite_colors::Ink);
     Title(draw,rect,text,size,color);
 }
+inline void BrushBrand(ImDrawList* draw,ImRect bounds,float scale) {
+    // Original hand-shaped SHAI lettering: angular brush strokes with overlapping ink joins.
+    struct Stroke { float x0,y0,x1,y1,w0,w1; };
+    static constexpr Stroke strokes[]={
+        {37,5,15,9,8,10},{15,9,8,20,10,8},{8,20,29,24,8,10},
+        {29,24,20,38,10,9},{20,38,1,43,9,5},
+        {53,4,40,44,11,9},{77,2,63,42,11,9},{47,24,70,20,9,8},
+        {78,43,103,3,10,9},{103,3,107,41,9,10},{88,28,106,25,8,7},
+        {119,8,149,3,7,5},{136,5,123,43,11,10},{111,46,140,40,5,8}
+    };
+    const float unit=ImMin(bounds.GetWidth()/158.f,bounds.GetHeight()/55.f);
+    if(unit<.27f*scale){OutlinedTitle(draw,bounds,"SHAI",49,lite_colors::Section,scale);return;}
+    const ImVec2 origin=bounds.GetCenter()-ImVec2(75,24)*unit;
+    auto layer=[&](float extra,ImVec2 shift,ImU32 color){
+        for(const auto& stroke:strokes){
+            const ImVec2 a=origin+ImVec2(stroke.x0,stroke.y0)*unit+shift,b=origin+ImVec2(stroke.x1,stroke.y1)*unit+shift;
+            const ImVec2 d=b-a;
+            const float length=std::sqrt(d.x*d.x+d.y*d.y);
+            if(length<=0)continue;
+            const ImVec2 n(-d.y/length,d.x/length);
+            const float wa=(stroke.w0+extra)*unit*.5f,wb=(stroke.w1+extra)*unit*.5f;
+            const ImVec2 poly[]={a+n*wa,a-n*wa,b-n*wb,b+n*wb};
+            draw->AddConvexPolyFilled(poly,4,Comic::Detail::Color(color));
+        }
+    };
+    layer(6,ImVec2(2,3)*unit,lite_colors::Ink);
+    layer(4,ImVec2(0,0),lite_colors::Ink);
+    layer(0,ImVec2(0,0),lite_colors::Section);
+    // Tapered bristle flecks remain attached to the letterform, not scattered.
+    Slash(draw,origin+ImVec2(1,44)*unit,origin+ImVec2(-4,46)*unit,3*unit,lite_colors::Section);
+    Slash(draw,origin+ImVec2(139,40)*unit,origin+ImVec2(148,37)*unit,3*unit,lite_colors::Section);
+}
 inline void TabPlate(ImDrawList* draw,ImRect rect,bool active,bool hot,bool held,float s) {
     const auto fill=active?lite_colors::Accent:lite_colors::Section;
     Comic::Detail::Slanted(draw,rect,Comic::Detail::Darken(fill,held?.2f:hot&&!active?.1f:0.f));
