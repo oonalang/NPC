@@ -85,12 +85,6 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         }
                     }
                 }
-                for (int weaponId : {baseID, extraID, skinID, itemID, lootID})
-                {
-                    if (weaponId > 0)
-                        kill_icon::Remember(static_cast<std::uint32_t>(weaponId),
-                                            static_cast<std::uint32_t>(getitem.killIcon));
-                }
                 if (getitem.WeaponExtra[4] > 0)
                 {
                     activeKillEffects[baseID] = getitem.WeaponExtra[4];
@@ -532,9 +526,6 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
     #define ID_GLACIAL_RIPPLE 0x1D37F77F
     
     ImGui::BeginChild("SkinContent", ImVec2(0, 0),false,ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
-#ifdef ETHNIR_LITE
-    lite_widgets::SetFontScale();
-#endif
     ImGui::Dummy(ImVec2(0, 8 * c::scale));
     
     if (drawSubTabs) {

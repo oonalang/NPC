@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TriggerRuntime.h"
 #include "TriggerDotStyle.h"
 #include "../ImGui/imgui.h"
 #include <cmath>
@@ -20,11 +21,21 @@ inline void DrawStyledDot(ImDrawList* draw, const ImVec2& center) {
 }
 
 inline void DrawTriggerDot(ImDrawList* draw, float width, float height) {
-    if (!draw || !TriggerDotStyle::showDot || !std::isfinite(width) ||
+    if (!draw || !GetSettings().showDot || !std::isfinite(width) ||
         !std::isfinite(height) || width <= 0.0f || height <= 0.0f)
         return;
 
-    DrawStyledDot(draw, ImVec2(0.5f * width, 0.5f * height));
+    float normalizedX = 0.5f;
+    float normalizedY = 0.5f;
+    GetViewportCenter(normalizedX, normalizedY);
+    if (!std::isfinite(normalizedX) || !std::isfinite(normalizedY) ||
+        normalizedX < 0.0f || normalizedX > 1.0f ||
+        normalizedY < 0.0f || normalizedY > 1.0f) {
+        normalizedX = 0.5f;
+        normalizedY = 0.5f;
+    }
+
+    DrawStyledDot(draw, ImVec2(normalizedX * width, normalizedY * height));
 }
 
 }

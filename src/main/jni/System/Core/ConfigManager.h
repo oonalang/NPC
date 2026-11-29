@@ -9,6 +9,7 @@
 #include "Hacks/Hacks.h"
 #include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
+#include "../Hooks/Hitbox.h"
 
 extern JavaVM* VM;
 
@@ -21,6 +22,7 @@ void LoadConfig() {
     }
 
     std::string line;
+    Config.ExtraMenu.HitboxScale = hitbox::defaultScale;
     while (std::getline(file, line)) {
         if (line.empty()) {
             continue;
@@ -63,13 +65,14 @@ void LoadConfig() {
         else if (key == "ExtraMenu.Shake") Config.ExtraMenu.Shake = (valueStr == "1");
         else if (key == "ExtraMenu.Flash") Config.ExtraMenu.Flash = (valueStr == "1");
         else if (key == "ExtraMenu.Rpd") Config.ExtraMenu.Rpd = (valueStr == "1");
+        else if (key == "ExtraMenu.Hit") Config.ExtraMenu.Hit = (valueStr == "1");
+        else if (key == "ExtraMenu.HitboxScale") Config.ExtraMenu.HitboxScale = hitbox::NormalizeScale(std::stof(valueStr));
         else if (key == "ExtraMenu.Fire") Config.ExtraMenu.Fire = (valueStr == "1");
+        else if (key == "ExtraMenu.NoSprintFire") Config.ExtraMenu.NoSprintFire = (valueStr == "1");
         else if (key == "ExtraMenu.Parachute") Config.ExtraMenu.Parachute = (valueStr == "1");
         else if (key == "ExtraMenu.NoCrouch") Config.ExtraMenu.NoCrouch = (valueStr == "1");
         else if (key == "ExtraMenu.Diving") Config.ExtraMenu.Diving = (valueStr == "1");
         else if (key == "ExtraMenu.WallHack") Config.ExtraMenu.WallHack = (valueStr == "1");
-        else if (key == "ExtraMenu.RedWallhack") Config.ExtraMenu.RedWallhack = (valueStr == "1");
-        else if (key == "ExtraMenu.RedWallhackRange") Config.ExtraMenu.RedWallhackRange = std::stof(valueStr);
         else if (key == "ExtraMenu.Blueprints") Config.ExtraMenu.Blueprints = (valueStr == "1");
         else if (key == "ExtraMenu.BlueprintTiers") BlueprintTierFilter::SetMask(static_cast<uint32_t>(std::stoul(valueStr)));
         else if (key == "TriggerDot.Radius") TriggerDotStyle::appearance.radius = std::stof(valueStr);
@@ -81,6 +84,7 @@ void LoadConfig() {
     }
     file.close();
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
+    hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
 }
 
 void SaveConfig() {
@@ -120,13 +124,14 @@ void SaveConfig() {
     file << "ExtraMenu.Shake " << Config.ExtraMenu.Shake << "\n";
     file << "ExtraMenu.Flash " << Config.ExtraMenu.Flash << "\n";
     file << "ExtraMenu.Rpd " << Config.ExtraMenu.Rpd << "\n";
+    file << "ExtraMenu.Hit " << Config.ExtraMenu.Hit << "\n";
+    file << "ExtraMenu.HitboxScale " << hitbox::NormalizeScale(Config.ExtraMenu.HitboxScale) << "\n";
     file << "ExtraMenu.Fire " << Config.ExtraMenu.Fire << "\n";
+    file << "ExtraMenu.NoSprintFire " << Config.ExtraMenu.NoSprintFire << "\n";
     file << "ExtraMenu.Parachute " << Config.ExtraMenu.Parachute << "\n";
     file << "ExtraMenu.NoCrouch " << Config.ExtraMenu.NoCrouch << "\n";
     file << "ExtraMenu.Diving " << Config.ExtraMenu.Diving << "\n";
     file << "ExtraMenu.WallHack " << Config.ExtraMenu.WallHack << "\n";
-    file << "ExtraMenu.RedWallhack " << Config.ExtraMenu.RedWallhack << "\n";
-    file << "ExtraMenu.RedWallhackRange " << Config.ExtraMenu.RedWallhackRange << "\n";
     file << "ExtraMenu.Blueprints " << Config.ExtraMenu.Blueprints << "\n";
     file << "ExtraMenu.BlueprintTiers " << BlueprintTierFilter::GetMask() << "\n";
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);

@@ -22,36 +22,27 @@ final class VerifiedLibrary {
         this.hash = hash;
     }
 
-    static final class KeyMismatch extends GeneralSecurityException {
-        KeyMismatch() { super("Signing key mismatch"); }
-    }
-
-    static VerifiedLibrary read(byte[] bytes, String expectedName) throws GeneralSecurityException {
+    static VerifiedLibrary read(byte[] bytes) throws GeneralSecurityException {
         if (bytes.length == 0 || bytes.length > MAX_MANIFEST) throw new GeneralSecurityException("Manifest size");
         for (byte b : bytes) if (b < 0 || (b < 32 && b != 10)) throw new GeneralSecurityException("Manifest encoding");
         String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\n", -1);
         if (lines.length != 3 || !lines[2].isEmpty()) throw new GeneralSecurityException("Manifest framing");
         String[] parts = lines[0].split("\\|", -1);
-        if (parts.length != 7 || !parts[0].equals("v1") || !parts[1].equals("ETHNIR_LITE") ||
-            !parts[2].equals("1") || !parts[3].equals(expectedName) ||
+        if (parts.length != 7 || !parts[0].equals("v1") || !parts[1].equals("SHAI_ETHNIR") ||
+            !parts[2].equals("1") || !parts[3].equals("libZANEV1.so") ||
             !parts[4].matches("[1-9][0-9]{0,8}") || !parts[5].matches("[0-9a-f]{64}") ||
-            !parts[6].equals(LicenseRoot.KEY_ID)) throw new KeyMismatch();
+            !parts[6].equals(LicenseRoot.KEY_ID)) throw new GeneralSecurityException("Manifest claims");
         long size = Long.parseLong(parts[4]);
         if (size > MAX_LIBRARY) throw new GeneralSecurityException("Library size");
         byte[] signature;
         try { signature = Base64.decode(lines[1], Base64.DEFAULT); }
         catch (IllegalArgumentException error) { throw new GeneralSecurityException("Manifest signature", error); }
         if (!Base64.encodeToString(signature, Base64.NO_WRAP).equals(lines[1])) throw new GeneralSecurityException("Signature encoding");
-        Signature verifier;
-        try {
-            verifier = Signature.getInstance("SHA256withRSA");
-            verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(
-                Base64.decode(LicenseRoot.PUBLIC_KEY, Base64.DEFAULT))));
-        } catch (GeneralSecurityException | IllegalArgumentException failure) {
-            throw new KeyMismatch();
-        }
+        Signature verifier = Signature.getInstance("SHA256withRSA");
+        verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(
+            Base64.decode(LicenseRoot.PUBLIC_KEY, Base64.DEFAULT))));
         verifier.update(lines[0].getBytes(StandardCharsets.US_ASCII));
-        if (!verifier.verify(signature)) throw new KeyMismatch();
+        if (!verifier.verify(signature)) throw new GeneralSecurityException("Signature rejected");
         byte[] hash = new byte[32];
         for (int i = 0; i < hash.length; ++i) hash[i] = (byte)Integer.parseInt(parts[5].substring(i*2,i*2+2),16);
         return new VerifiedLibrary(size,hash);

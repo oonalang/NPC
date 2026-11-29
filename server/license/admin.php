@@ -400,7 +400,7 @@ foreach ($keys as $lic) {
 
     * { box-sizing: border-box }
 
-    html, body { min-height: 100%; max-width: 100%; overflow-x: hidden }
+    html, body { min-height: 100% }
 
     body {
         margin: 0;
@@ -427,8 +427,7 @@ foreach ($keys as $lic) {
 
     .dim { color: var(--muted) }
 
-    .wrap { max-width: 1020px; width: 100%; margin: 0 auto; padding: 26px 18px 72px }
-    .wrap > * { min-width: 0 }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 26px 18px 72px }
 
     .clay {
         background: var(--surface);
@@ -476,6 +475,8 @@ foreach ($keys as $lic) {
         z-index: 60;
     }
     html.loading .progress { width: 82%; opacity: 1 }
+
+    /* Login */
 
     .login {
         min-height: 100dvh;
@@ -540,7 +541,6 @@ foreach ($keys as $lic) {
         border: 0;
         border-radius: var(--r-md);
         cursor: pointer;
-        text-decoration: none;
         box-shadow: var(--clay-sm);
         transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
     }
@@ -590,6 +590,8 @@ foreach ($keys as $lic) {
 
     .fine { margin: 16px 0 0; color: var(--muted); font-size: 12.5px; text-align: center }
 
+    /* App */
+
     .topbar {
         display: flex;
         align-items: center;
@@ -620,7 +622,7 @@ foreach ($keys as $lic) {
     .brand h1 { margin: 0; font-size: 17px }
     .brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px }
 
-    .topbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0 }
+    .topbar-actions { display: flex; align-items: center; gap: 10px }
     .topbar-actions form { display: contents }
 
     .panel {
@@ -633,7 +635,6 @@ foreach ($keys as $lic) {
     .panel + .panel { animation-delay: .1s }
 
     .panel-head {
-        flex-wrap: wrap;
         display: flex;
         align-items: baseline;
         justify-content: space-between;
@@ -735,6 +736,8 @@ foreach ($keys as $lic) {
 
     .cell-actions { text-align: right; white-space: nowrap }
 
+    /* Details row */
+
     tr.detail-row > td {
         padding: 0 0 8px;
     }
@@ -819,6 +822,8 @@ foreach ($keys as $lic) {
     .diag td.ok  { color: var(--mint-ink) }
     .diag td.bad { color: var(--rose-ink); font-weight: 700 }
 
+    /* Skeleton */
+
     .skeleton {
         display: none;
         position: absolute;
@@ -856,6 +861,8 @@ foreach ($keys as $lic) {
     .sk.c { width: 15% }
     .sk.d { width: 13% }
     .sk.e { width: 8%; margin-left: auto }
+
+    /* Modal */
 
     dialog.sheet {
         width: 100%;
@@ -925,6 +932,8 @@ foreach ($keys as $lic) {
 
     .sheet-foot { display: flex; justify-content: flex-end; gap: 9px }
 
+    /* Toast */
+
     .toast {
         position: fixed;
         left: 50%;
@@ -954,7 +963,7 @@ foreach ($keys as $lic) {
         .fields { grid-template-columns: 1fr }
         .login-card { padding: 28px 22px 22px }
         .topbar-actions { width: 100% }
-        .topbar-actions .btn { flex: 1 1 auto }
+        .topbar-actions .btn { flex: 1 }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1012,7 +1021,6 @@ foreach ($keys as $lic) {
                 </div>
             </div>
             <div class="topbar-actions">
-                <a class="btn quiet" href="libs.php">Libraries</a>
                 <button class="btn quiet" type="button" data-open-sheet data-preset="free">Free giveaway</button>
                 <button class="btn primary" type="button" data-open-sheet data-preset="premium">New key</button>
                 <form method="post">

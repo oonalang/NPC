@@ -12,7 +12,6 @@ struct Appearance {
 };
 
 inline Appearance appearance{};
-inline bool showDot = false;
 
 inline float ClampFinite(float value, float lower, float upper, float fallback) noexcept {
     if (!std::isfinite(value)) return fallback;

@@ -29,7 +29,7 @@ extern int lastMatchResult;
 
 namespace {
 //============ Lagay mo dito Yung bot token mo at channel ID or discussion ID=====//
-constexpr const char* kLogTag = "YHANA Feedback";
+constexpr const char* kLogTag = "Npc➷➹➷Feedback";
 const char* kHardcodedFeedbackBotToken = "";
 const char* kHardcodedFeedbackChatId = "";
 const char* kFeedbackPhotoBaseUrl = "";
@@ -249,7 +249,7 @@ std::string BuildFeedPayload(const FeedbackState& snapshot) {
     std::ostringstream oss;
 //================CHANGE MO DIN DITO IKAW NA BAHALA MAG LAGAY DYAN======//
     //  HEADER
-    oss << "<code><b>YHANA</b></code>\n\n";
+    oss << "<code><b>👑Npc✤MOD👑</b></code>\n\n";
 
     // DETAILS 
     oss << "<b>⏳ Playtime:</b> <code>" << playtime << "</code>\n";

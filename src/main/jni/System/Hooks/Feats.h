@@ -4,7 +4,9 @@
 #include "FrameRate.h"
 #include "../../Security/Access.h"
 #define LICENSE_HOOK_LIB(lib, offset, ptr, orig) hook((void*)getAbsoluteAddress(OBFUSCATE(lib),string2Offset(OBFUSCATE(offset))),reinterpret_cast<void*>(&license::Guard<ptr,&orig>::Invoke),reinterpret_cast<void**>(&orig))
+#include "SlideFatigue.h"
 #include "Pickup.h"
+#include "Hitbox.h"
 #include <cstring>
 #include "../../BlueprintTierFilter.h"
 #include <string>
@@ -193,6 +195,16 @@ inline float get_FireInterval(void * instance) {
     return orig_get_FireInterval(instance);
 }
 
+inline float (*orig_get_DelaySprintFire)(void *) = nullptr;
+inline float get_DelaySprintFire(void * instance) {
+    if (instance != NULL) {
+        if (Config.ExtraMenu.NoSprintFire || Config.ExtraMenu.Fire) {
+            return 0.00001f;
+        }
+    }
+    return orig_get_DelaySprintFire(instance);
+}
+
 //-- High Jump
 inline float (*orig_GetMaxJumpHeight)(void*) = nullptr;
 inline float hook_GetMaxJumpHeight(void* instance) {
@@ -338,11 +350,7 @@ float (*orig_GetAccDistance)(void *instance);
 float GetAccDistance(void *instance) {
     if (instance != NULL) {
         if (Config.ExtraMenu.RedWallhack) {
-            float range = Config.ExtraMenu.RedWallhackRange;
-            if (!(range == range)) range = 50.0f;
-            if (range < 5.0f) range = 5.0f;
-            if (range > 200.0f) range = 200.0f;
-            return range;
+            return 50.0f;
         }
     }
     return orig_GetAccDistance(instance);
@@ -953,30 +961,6 @@ inline void hook_Move(void *instance, Vector3 deltaMove, float deltaTime)
         orig_Move(instance, deltaMove, deltaTime);
 }
 
-namespace UnlimitedAmmoCfg
-{
-    constexpr uintptr_t InfiniteCarriedAmmoRva = 0xC2BAB48;
-    constexpr uintptr_t NoCostAmmoRva = 0x6AE86E0;
-}
-
-inline bool (*orig_get_InfiniteCarriedAmmo)(void *instance) = nullptr;
-inline bool get_InfiniteCarriedAmmo(void *instance)
-{
-    if (Config.ExtraMenu.UnliAmmo)
-        return true;
-
-    return orig_get_InfiniteCarriedAmmo != nullptr ? orig_get_InfiniteCarriedAmmo(instance) : false;
-}
-
-inline bool (*orig_GameInfo_IsNoCostAmmo)(void *instance) = nullptr;
-inline bool hook_GameInfo_IsNoCostAmmo(void *instance)
-{
-    if (Config.ExtraMenu.UnliAmmo)
-        return true;
-
-    return orig_GameInfo_IsNoCostAmmo != nullptr ? orig_GameInfo_IsNoCostAmmo(instance) : false;
-}
-
 inline void InitializeAllHooks() {
 
             //--MP VIEW
@@ -1008,6 +992,7 @@ inline void InitializeAllHooks() {
     //-- Firerate Speed
     LICENSE_HOOK_LIB("libunity.so", "0x54AC7A0", get_FireBoltTime, orig_get_FireBoltTime);
     LICENSE_HOOK_LIB("libunity.so", "0x548DF60", get_FireInterval, orig_get_FireInterval);
+    LICENSE_HOOK_LIB("libunity.so", "0x54C9924", get_DelaySprintFire, orig_get_DelaySprintFire);
 
     //-- High Jump
     LICENSE_HOOK_LIB("libunity.so", "0x53F7E7C", hook_GetMaxJumpHeight, orig_GetMaxJumpHeight);
@@ -1054,9 +1039,6 @@ inline void InitializeAllHooks() {
 
     //-- Weapon Kinetic
     LICENSE_HOOK_LIB("libunity.so", "0x5385AC8", get_IsKineticArmor, orig_get_IsKineticArmor);
-
-    LICENSE_HOOK_LIB("libunity.so", "0xC2BAB48", get_InfiniteCarriedAmmo, orig_get_InfiniteCarriedAmmo);
-    LICENSE_HOOK_LIB("libunity.so", "0x6AE86E0", hook_GameInfo_IsNoCostAmmo, orig_GameInfo_IsNoCostAmmo);
 
     //-- Zero Recoil
     LICENSE_HOOK_LIB("libunity.so", "0xD535A6C", GetScaleRecoil, orig_GetScaleRecoil);

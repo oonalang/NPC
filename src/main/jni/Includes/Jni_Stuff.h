@@ -377,21 +377,6 @@ inline CURLcode LoadAndroidTrustStore(CURL *  , void *sslContext, void *
     return loaded > 0 ? CURLE_OK : CURLE_SSL_CACERT;
 }
 
-static std::string LicenseResponseDiagnostic(const char* reason, long status, const char* contentType, const char* body, size_t length) {
-    const std::string type=contentType?contentType:"";
-    const char* media=type.empty()?"none":type.find("json")!=std::string::npos?"json":
-        type.find("html")!=std::string::npos?"html":type.find("text/")!=std::string::npos?"text":"other";
-    const char* shape="other";
-    size_t start=0;
-    while(start<length&&(body[start]==' '||body[start]=='\t'||body[start]=='\r'||body[start]=='\n')) ++start;
-    if(start==length) shape="empty";
-    else if(length>=2&&static_cast<unsigned char>(body[0])==0x1f&&static_cast<unsigned char>(body[1])==0x8b) shape="gzip";
-    else if(body[start]=='<') shape="markup";
-    else if(body[start]=='{'||body[start]=='[') shape="json-like";
-    return std::string("Invalid license response [YH-")+reason+", HTTP "+std::to_string(status)+
-        ", "+std::to_string(length)+" B, "+media+"/"+shape+"]";
-}
-
 static license::Response FetchLicense(const license::Request& request) {
     license::Response response;
     MemoryStruct chunk{};
@@ -401,7 +386,6 @@ static license::Response FetchLicense(const license::Request& request) {
     CURL* curl=curl_easy_init();
     if(!curl) {free(chunk.memory);response.error="Unable to initialize connection";return response;}
     curl_slist* headers=curl_slist_append(nullptr,"Content-Type: application/x-www-form-urlencoded");
-    headers=curl_slist_append(headers,"Accept: application/json");
     char* key=curl_easy_escape(curl,request.key.c_str(),0);
     char* serial=curl_easy_escape(curl,request.serial.c_str(),0);
     if(!headers||!key||!serial) {
@@ -413,8 +397,7 @@ static license::Response FetchLicense(const license::Request& request) {
     const std::string body=std::string("protocol=2&game=CODMGR&build=")+license::build+
         "&user_key="+key+"&serial="+serial+"&nonce="+request.nonce;
     curl_free(key);curl_free(serial);
-    curl_easy_setopt(curl,CURLOPT_URL,"https://shaii.x10.mx/yhana/connect");
-    curl_easy_setopt(curl,CURLOPT_USERAGENT,"YHANA-License/1");
+    curl_easy_setopt(curl,CURLOPT_URL,"https://ethnir.x10.mx/connect.php");
     curl_easy_setopt(curl,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
     curl_easy_setopt(curl,CURLOPT_POST,1L);
     curl_easy_setopt(curl,CURLOPT_POSTFIELDS,body.c_str());
@@ -431,28 +414,24 @@ static license::Response FetchLicense(const license::Request& request) {
     curl_easy_setopt(curl,CURLOPT_FOLLOWLOCATION,0L);
     const auto result=curl_easy_perform(curl);
     long status=0;curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&status);
-    char* contentType=nullptr;
-    curl_easy_getinfo(curl,CURLINFO_CONTENT_TYPE,&contentType);
-    if(result!=CURLE_OK) {
+    if(result!=CURLE_OK||status>=500) {
         response.failure=license::Failure::Transient;response.error="License connection unavailable";
-    } else if(status==0 || status>=500) {
-        response.failure=license::Failure::Transient;response.error="License service unavailable (HTTP "+std::to_string(status)+")";
+    } else if(status!=200) {
+        response.error="License server rejected the request";
     } else {
         const auto value=json::parse(chunk.memory,chunk.memory+chunk.size,nullptr,false);
         if(!value.is_object()||!value.contains("status")||!value["status"].is_boolean()) {
-            response.error=LicenseResponseDiagnostic(value.is_discarded()?"D1":"D2",status,contentType,chunk.memory,chunk.size);
+            response.error="Invalid license response";
         } else if(!value["status"].get<bool>()) {
             response.error=value.contains("reason")&&value["reason"].is_string()?value["reason"].get<std::string>():"License rejected";
             if(response.error.size()>256) response.error="License rejected";
-        } else if(status!=200) {
-            response.error="Unexpected license HTTP status "+std::to_string(status);
         } else if(value.contains("data")&&value["data"].is_object()) {
             const auto& data=value["data"];
             if(data.contains("payload")&&data["payload"].is_string()&&data.contains("sig")&&data["sig"].is_string()) {
                 response.payload=data["payload"].get<std::string>();response.signature=data["sig"].get<std::string>();
                 response.failure=license::Failure::None;
             } else response.error="Client and license panel must both support session protocol v2";
-        } else response.error=LicenseResponseDiagnostic("D3",status,contentType,chunk.memory,chunk.size);
+        } else response.error="Invalid license response";
     }
     curl_slist_free_all(headers);curl_easy_cleanup(curl);free(chunk.memory);
     return response;

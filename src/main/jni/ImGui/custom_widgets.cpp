@@ -74,12 +74,16 @@ namespace custom
             ImFont* title = GetTitleFont();
             ImFont* body = GetTextFont();
             const float titleSize = 26.f;
-            const ImVec2 brand = MeasureText(title,titleSize,"YHANA");
-            const ImVec2 titlePos(min.x + 21.f,min.y + (max.y - min.y - brand.y) * .5f - 1.f);
-            draw->AddText(title,titleSize,titlePos,ImGui::GetColorU32(c::accent),"YHANA");
+            const ImVec2 first = MeasureText(title,titleSize,"SHAI");
+            const ImVec2 second = MeasureText(title,titleSize,"ETHNIR");
+            const ImVec2 titlePos(min.x + 21.f,min.y + (max.y - min.y - first.y) * .5f - 1.f);
+            const float secondX = titlePos.x + first.x + 8.f;
+            draw->AddText(title,titleSize,titlePos,IM_COL32(246,241,255,255),"SHAI");
+            draw->AddText(title,titleSize,ImVec2(secondX,titlePos.y),
+                          ImGui::GetColorU32(c::accent),"ETHNIR");
 
             const ImVec2 badgeSize(67.f,24.f);
-            const ImVec2 badgeMin(titlePos.x + brand.x + 17.f,min.y + (max.y - min.y - badgeSize.y) * .5f);
+            const ImVec2 badgeMin(secondX + second.x + 17.f,min.y + (max.y - min.y - badgeSize.y) * .5f);
             if (badgeMin.x + badgeSize.x < max.x - 16.f) {
                 draw->AddRectFilled(badgeMin,badgeMin + badgeSize,IM_COL32(189,153,245,21),12.f);
                 draw->AddRect(badgeMin,badgeMin + badgeSize,IM_COL32(218,192,255,38),12.f);
