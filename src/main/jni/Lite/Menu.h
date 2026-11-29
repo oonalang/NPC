@@ -259,17 +259,17 @@ inline float Header(State& state, const Layout&) {
         const bool active=state.section==index;
         const bool held=ImGui::IsItemActive();
         ImRect rect(lo+ImVec2(0,held?scale:0),lo+ImVec2(pitch-4.f*scale,40.f*scale+(held?scale:0)));
-        Comic::Detail::Slanted(draw,rect,Comic::Detail::AnimateColor(id,110,
-            active?lite_colors::Accent:lite_colors::Section));
-        rect.Expand(ImVec2(-10.f*scale,-2.f*scale));
-        lite_comic::Title(draw,rect,labels[index],21,active?lite_colors::Section:lite_colors::Ink);
+        lite_comic::TabPlate(draw,rect,active,ImGui::IsItemHovered(),held,scale);
+        rect.Expand(ImVec2(-11.f*scale,-3.f*scale));
+        if(active)lite_comic::OutlinedTitle(draw,rect,labels[index],26,lite_colors::Section,scale);
+        else lite_comic::HeaderTitle(draw,rect,labels[index],26,lite_colors::Ink);
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
     return 64.f*scale;
 }
 
-inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
+inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     auto* draw=ImGui::GetWindowDrawList();
     const ImVec2 pos=ImGui::GetWindowPos();
     const float scale=layout.scale;
@@ -278,30 +278,40 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     ImRect inner=outer;inner.Expand(-10.f*scale);
     draw->PushClipRect(inner.Min,inner.Max,true);
     const float width=outer.GetWidth();
-    const float brandWidth=ImMin(290.f*scale,width*.42f);
+    const float brandWidth=ImMin(320.f*scale,width*.46f);
     const ImRect brand(inner.Min,{inner.Min.x+brandWidth,inner.Max.y});
-    Comic::Detail::Slanted(draw,brand,lite_colors::Accent,false);
-    lite_comic::Halftone(draw,brand,scale,IM_COL32(14,12,16,170),true);
-    lite_comic::Title(draw,ImRect(brand.Min+ImVec2(12,-1)*scale,
-        {brand.Min.x+brandWidth*.57f,brand.Max.y}),"SHAI",48,lite_colors::Section);
-    lite_comic::Title(draw,ImRect({brand.Min.x+brandWidth*.56f,brand.Min.y+15.f*scale},
-        brand.Max-ImVec2(10,10)*scale),"SHAICOM",20,lite_colors::Ink);
-    const float controls=width>480.f*scale?186.f*scale:65.f*scale;
-    const ImRect eye({brand.Max.x+6.f*scale,inner.Min.y},{inner.Max.x-controls,inner.Max.y});
-    if(eye.GetWidth()>24.f*scale) {
+    const float controls=65.f*scale;
+    draw->AddRectFilled(inner.Min,inner.Max,Fade(lite_colors::Accent));
+    const float imageLeft=brand.Max.x-8.f*scale,imageRight=inner.Max.x-controls;
+    if(imageRight-imageLeft>24.f*scale){
+        const float eyeWidth=ImMin(imageRight-imageLeft,inner.GetHeight()*5.15f),center=(imageLeft+imageRight)*.5f;
+        const ImRect eye({center-eyeWidth*.5f,inner.Min.y},{center+eyeWidth*.5f,inner.Max.y});
+        const ImRect left({imageLeft,inner.Min.y},{eye.Min.x,inner.Max.y});
+        const ImRect right({eye.Max.x,inner.Min.y},{imageRight,inner.Max.y});
+        if(left.GetWidth()>0){
+            draw->AddTriangleFilled(left.Min,left.Max,{left.Max.x,left.Min.y},Fade(lite_colors::Section));
+            lite_comic::HeaderHalftone(draw,left,scale,lite_colors::Ink);
+        }
+        if(right.GetWidth()>0){
+            draw->AddTriangleFilled(right.Min,{right.Max.x,right.Min.y},right.Max,Fade(lite_colors::Section));
+            lite_comic::HeaderHalftone(draw,right,scale,lite_colors::Ink,true);
+        }
         comic_assets::DrawEye(draw,eye);
-        draw->AddTriangleFilled(eye.Min,{eye.Min.x+18.f*scale,eye.Min.y},{eye.Min.x,eye.Max.y},Fade(lite_colors::Ink));
-        draw->AddTriangleFilled(eye.Max,{eye.Max.x-24.f*scale,eye.Max.y},{eye.Max.x,eye.Min.y},Fade(lite_colors::Accent));
+        lite_comic::Slash(draw,{imageLeft,inner.Max.y},{eye.Min.x+24.f*scale,inner.Min.y},18.f*scale,lite_colors::Ink);
+        lite_comic::Slash(draw,{imageRight,inner.Min.y},{eye.Max.x-27.f*scale,inner.Max.y},17.f*scale,lite_colors::Ink);
+        lite_comic::Slash(draw,{imageRight-7.f*scale,inner.Min.y},{eye.Max.x-50.f*scale,inner.Max.y},5.f*scale,lite_colors::Ink);
     }
-    if(controls>100.f*scale) {
-        const ImRect status({inner.Max.x-174.f*scale,inner.Min.y+7.f*scale},
-            {inner.Max.x-61.f*scale,inner.Max.y-7.f*scale});
-        Comic::Detail::Frame(draw,status,lite_colors::Ink,lite_colors::Section);
-        draw->AddCircleFilled({status.Min.x+15.f*scale,status.GetCenter().y},4.f*scale,
-            Fade(view.interactive?lite_colors::Accent:lite_colors::TextDim),16);
-        Comic::Detail::Lettering(draw,{{status.Min.x+27.f*scale,status.Min.y},
-            {status.Max.x-6.f*scale,status.Max.y}},view.interactive?"ACTIVE":"WAIT",16,lite_colors::Section,true);
+    lite_comic::HeaderHalftone(draw,{brand.Min,{brand.Min.x+brandWidth*.38f,brand.Max.y}},scale,lite_colors::Ink,true);
+    lite_comic::Slash(draw,{brand.Min.x+4.f*scale,brand.Max.y-5.f*scale},{brand.Max.x-4.f*scale,brand.Min.y+2.f*scale},13.f*scale,lite_colors::Ink);
+    lite_comic::Slash(draw,{brand.Min.x+10.f*scale,brand.Max.y-2.f*scale},{brand.Max.x-15.f*scale,brand.Min.y+5.f*scale},3.f*scale,lite_colors::Section);
+    const ImRect logo(brand.Min+ImVec2(4,0)*scale,{brand.Min.x+brandWidth*.62f,brand.Max.y});
+    lite_comic::BrushBrand(draw,logo,scale);
+    const ImRect name({logo.Max.x+1.f*scale,brand.Min.y+11.f*scale},{brand.Max.x-10.f*scale,brand.Max.y-10.f*scale});
+    if(name.GetWidth()>18.f*scale&&name.GetHeight()>5.f*scale){
+        Comic::Detail::HeaderSlanted(draw,name,lite_colors::Ink);
+        ImRect label=name;label.Expand(ImVec2(-5.f*scale,0));lite_comic::HeaderTitle(draw,label,"SHAICOM",20,lite_colors::Accent);
     }
+    lite_comic::Slash(draw,inner.Max-ImVec2(4,1)*scale,{inner.Max.x-controls+5.f*scale,inner.Min.y+1.f*scale},11.f*scale,lite_colors::Ink);
     draw->PopClipRect();
     const ImRect minimize({inner.Max.x-45.f*scale,inner.Min.y+6.f*scale},inner.Max-ImVec2(6,6)*scale);
     ImGui::SetCursorScreenPos(minimize.Min);
