@@ -5,6 +5,8 @@ import android.app.ActionBar;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Path;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.os.Build;
 import android.os.SystemClock;
 import android.graphics.Color;
@@ -29,8 +31,14 @@ import java.util.Locale;
 
 final class ReleaseUi {
     private static final int BG = 0xff000000;
-    private static final int SURFACE = 0xff080808;
-    private static final int BORDER = 0xff656565;
+    private static final int SCRIM = 0xd9000000;
+    private static final int SURFACE = 0x66121212;
+    private static final int BORDER = 0x607f7f7f;
+    private static final int PRIMARY = 0xe8ffffff;
+    private static final Typeface DISPLAY = Typeface.create("sans-serif-condensed-medium", Typeface.NORMAL);
+    private static final Typeface WORDMARK = Typeface.create("sans-serif-black", Typeface.NORMAL);
+    private static final Typeface BODY = Typeface.create("sans-serif", Typeface.NORMAL);
+    private static final Typeface DIGITS = Typeface.create("monospace", Typeface.NORMAL);
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
@@ -40,6 +48,7 @@ final class ReleaseUi {
     }
 
     private final Activity activity;
+    private final boolean translucent;
     private Stage stage;
     private Runnable backAction;
     private TextView progressTitle, progressValue, progressDetail;
@@ -47,8 +56,9 @@ final class ReleaseUi {
 
     ReleaseUi(Activity activity) {
         this.activity = activity;
+        translucent = enableTranslucency(activity);
         Window window = activity.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(BG));
+        window.setBackgroundDrawable(new ColorDrawable(translucent ? Color.TRANSPARENT : BG));
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         window.setStatusBarColor(BG);
@@ -57,6 +67,16 @@ final class ReleaseUi {
         if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
         ActionBar bar = activity.getActionBar();
         if (bar != null) bar.hide();
+    }
+
+    private static boolean enableTranslucency(Activity activity) {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        try {
+            Object result = Activity.class.getMethod("setTranslucent", boolean.class).invoke(activity, true);
+            return Boolean.TRUE.equals(result);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private int dp(float value) {
@@ -70,14 +90,15 @@ final class ReleaseUi {
     private GradientDrawable surface(int fill, int stroke) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
-        if (stroke != 0) shape.setStroke(dp(1), stroke);
+        shape.setCornerRadius(dp(12));
+        if (stroke != 0) shape.setStroke(Math.max(1, dp(1)), stroke);
         return shape;
     }
 
     private StateListDrawable clickableSurface(int fill, int stroke, int pressed) {
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[] {android.R.attr.state_pressed}, surface(pressed, WHITE));
-        state.addState(new int[] {android.R.attr.state_focused}, surface(fill, WHITE));
+        state.addState(new int[] {android.R.attr.state_pressed}, surface(pressed, 0xc0ffffff));
+        state.addState(new int[] {android.R.attr.state_focused}, surface(fill, 0xc0ffffff));
         state.addState(new int[] {}, surface(fill, stroke));
         return state;
     }
@@ -100,7 +121,7 @@ final class ReleaseUi {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        view.setTypeface(medium ? DISPLAY : BODY);
         view.setIncludeFontPadding(false);
         return view;
     }
@@ -129,8 +150,9 @@ final class ReleaseUi {
         LinearLayout panel = column();
         panel.setPadding(0, dp(20), 0, dp(20));
         LinearLayout header = row();
-        TextView brand = text("SHAI.", 25, WHITE, true);
-        brand.setLetterSpacing(0.22f);
+        TextView brand = text("SHAI.", 27, WHITE, true);
+        brand.setTypeface(WORDMARK);
+        brand.setLetterSpacing(0.18f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
         line(panel, 15);
@@ -138,7 +160,9 @@ final class ReleaseUi {
     }
 
     private void heading(LinearLayout panel, String title, String subtitle) {
-        add(panel, text(title, 25, WHITE, true), 18);
+        TextView headline = text(title, 28, WHITE, true);
+        headline.setLetterSpacing(0.015f);
+        add(panel, headline, 18);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView description = text(subtitle, 13, MUTED, false);
             description.setLineSpacing(dp(3), 1f);
@@ -152,7 +176,7 @@ final class ReleaseUi {
         view.setText(title);
         view.setTextSize(13);
         view.setTextColor(primary ? BG : WHITE);
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTypeface(DISPLAY);
         view.setLetterSpacing(0.04f);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
@@ -160,8 +184,9 @@ final class ReleaseUi {
         view.setMinimumHeight(dp(48));
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
         view.setStateListAnimator(null);
-        view.setBackground(clickableSurface(primary ? WHITE : BG,
-            primary ? WHITE : BORDER, primary ? 0xffd5d5d5 : 0xff242424));
+        view.setBackgroundTintList(null);
+        view.setBackground(clickableSurface(primary ? PRIMARY : 0x55121212,
+            primary ? 0x80ffffff : BORDER, primary ? 0xf5ffffff : 0x99242424));
         view.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View ignored) { action.run(); }
         });
@@ -191,13 +216,15 @@ final class ReleaseUi {
         LinearLayout item = row();
         item.setMinimumHeight(dp(66));
         item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0xff202020)
-            : surface(BG, BORDER));
+        item.setBackground(active ? clickableSurface(SURFACE, 0x907f7f7f, 0x99202020)
+            : surface(0x44121212, BORDER));
 
         TextView number = label(editionNumber(release), DIM);
+        number.setTypeface(DIGITS);
         item.addView(number, new LinearLayout.LayoutParams(dp(30), -2));
 
-        TextView name = text(release.label, 15, active ? WHITE : MUTED, true);
+        TextView name = text(release.label, 16, active ? WHITE : MUTED, true);
+        name.setLetterSpacing(0.035f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
         nameParams.rightMargin = dp(8);
         item.addView(name, nameParams);
@@ -256,6 +283,7 @@ final class ReleaseUi {
         progressTitle = text(title, 18, WHITE, true);
         add(panel, progressTitle, 10);
         progressValue = text("—", 46, WHITE, true);
+        progressValue.setTypeface(DIGITS);
         add(panel, progressValue, 14);
         progressTrack = new Track();
         LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(-1, dp(3));
@@ -280,7 +308,7 @@ final class ReleaseUi {
     }
 
     private final class Track extends View {
-        private final Paint paint = new Paint();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int value;
 
         Track() {
@@ -295,9 +323,10 @@ final class ReleaseUi {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             paint.setColor(BORDER);
-            canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
-            paint.setColor(WHITE);
-            canvas.drawRect(0, 0, getWidth() * value / 100f, getHeight(), paint);
+            float radius = getHeight() * 0.5f;
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
+            paint.setColor(PRIMARY);
+            if (value > 0) canvas.drawRoundRect(0, 0, getWidth() * value / 100f, getHeight(), radius, radius, paint);
         }
     }
 
@@ -314,7 +343,7 @@ final class ReleaseUi {
 
         Stage(LinearLayout panel) {
             super(activity);
-            setBackgroundColor(BG);
+            setBackgroundColor(translucent ? SCRIM : BG);
             setFitsSystemWindows(true);
             EdgeMotion motion = new EdgeMotion();
             motion.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -338,6 +367,8 @@ final class ReleaseUi {
     private final class EdgeMotion extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
+        private Shader waveFade;
+        private float fadeWidth = -1f;
         private final long origin = SystemClock.uptimeMillis();
         private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
 
@@ -354,6 +385,12 @@ final class ReleaseUi {
             float edge = Math.max(0f, (width - contentWidth(width, height)) * 0.5f - dp(5));
             if (height <= 0 || edge < dp(22)) return;
             float phase = animated ? ((SystemClock.uptimeMillis() - origin) % 18000L) / 18000f * 6.2831855f : 0f;
+            if (fadeWidth != edge) {
+                fadeWidth = edge;
+                waveFade = new LinearGradient(0, 0, edge, 0,
+                    new int[] {0x00ffffff, 0xd0ffffff, 0xb0ffffff, 0x00ffffff},
+                    new float[] {0f, 0.18f, 0.65f, 1f}, Shader.TileMode.CLAMP);
+            }
             drawEdge(canvas, edge, height, phase, false);
             canvas.save();
             canvas.translate(width, 0);
@@ -372,6 +409,9 @@ final class ReleaseUi {
             canvas.save();
             canvas.clipRect(0, 0, edge, height);
             float scale = Math.min(1f, edge / dp(85));
+            paint.setShader(waveFade);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
             for (int band = 0; band < 2; band++) {
                 float center = height * (band == 0 ? 0.28f : 0.76f);
                 float direction = (band == 0 ? 1f : -1f) * (mirrored ? -1f : 1f);
@@ -382,7 +422,7 @@ final class ReleaseUi {
                     for (int step = 0; step <= 28; step++) {
                         float x = step / 28f;
                         float envelope = 1f - x;
-                        float curve = (float) Math.sin(x * 2.5f + phase * 0.24f + band * 0.8f);
+                        float curve = (float) Math.sin(x * 2.5f + phase + band * 0.8f);
                         float y = center + drift + direction * (x * height * 0.21f + curve * envelope * height * 0.055f)
                             + spread * envelope * height * 0.11f;
                         if (step == 0) path.moveTo(0, y);
@@ -391,10 +431,12 @@ final class ReleaseUi {
                     float focus = 1f - Math.abs(spread);
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(Math.max(0.65f, dp(1) * (n == 7 ? 1.05f : 0.42f)));
-                    paint.setColor(Color.argb((int) ((n == 7 ? 175 : 16 + focus * 64) * scale), 255, 255, 255));
+                    paint.setColor(Color.WHITE);
+                    paint.setAlpha((int) ((n == 7 ? 132 : 12 + focus * 43) * scale));
                     canvas.drawPath(path, paint);
                 }
             }
+            paint.setShader(null);
             paint.setStyle(Paint.Style.FILL);
             float spacing = Math.max(dp(5), edge / 21f);
             float pulse = (float) Math.sin(phase * 2f);
@@ -403,19 +445,19 @@ final class ReleaseUi {
                 float rhythm = (float) Math.abs(Math.sin(i * 1.23f + phase * 2f));
                 float bar = (dp(2) + dp(17) * taper * rhythm) * scale;
                 float x = dp(4) + i * spacing;
-                paint.setColor(Color.argb((int) ((24 + taper * 135) * scale), 255, 255, 255));
-                canvas.drawRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, paint);
+                paint.setColor(Color.argb((int) ((14 + taper * 84) * scale), 255, 255, 255));
+                canvas.drawRoundRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, 1f, 1f, paint);
             }
             for (int i = 0; i < 3; i++) {
                 for (int j = 0; j < 4; j++) {
                     float x = edge * 0.42f + j * dp(7);
                     float y = height * (mirrored ? 0.12f : 0.88f) + i * dp(7);
                     float light = (float) Math.sin(phase + i * 0.6f + j * 0.45f);
-                    paint.setColor(Color.argb((int) ((75 + light * 32) * scale), 255, 255, 255));
+                    paint.setColor(Color.argb((int) ((48 + light * 24) * scale), 255, 255, 255));
                     canvas.drawCircle(x, y, Math.max(0.75f, dp(1) * 0.65f), paint);
                 }
             }
-            paint.setColor(Color.argb((int) ((40 + pulse * 18) * scale), 255, 255, 255));
+            paint.setColor(Color.argb((int) ((25 + pulse * 12) * scale), 255, 255, 255));
             float x = edge * 0.58f;
             canvas.drawRect(x, height * 0.04f, x + Math.max(1f, dp(1) * 0.6f), height * 0.19f, paint);
             canvas.drawRect(x, height * 0.81f, x + Math.max(1f, dp(1) * 0.6f), height * 0.96f, paint);
