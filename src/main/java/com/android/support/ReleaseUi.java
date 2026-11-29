@@ -2,7 +2,6 @@ package com.android.support;
 
 import android.app.Activity;
 import android.app.ActionBar;
-import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
@@ -10,6 +9,7 @@ import android.media.MediaPlayer;
 import android.view.Surface;
 import android.view.TextureView;
 import android.os.Build;
+import android.util.Log;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -32,9 +32,8 @@ import java.util.Locale;
 
 final class ReleaseUi {
     private static final String BACKGROUND_VIDEO = "https://i.imgur.com/bmOzoOQ.mp4";
-    private static final float VIDEO_OPACITY = 0.48f;
     private static final int BG = 0xff000000;
-    private static final int SCRIM = 0xd9000000;
+    private static final int VIDEO_SCRIM = 0x59000000;
     private static final int SURFACE = 0x66121212;
     private static final int BORDER = 0x607f7f7f;
     private static final int PRIMARY = 0xe8ffffff;
@@ -51,7 +50,6 @@ final class ReleaseUi {
     }
 
     private final Activity activity;
-    private final boolean translucent;
     private Stage stage;
     private boolean resumed;
     private Runnable backAction;
@@ -60,9 +58,9 @@ final class ReleaseUi {
 
     ReleaseUi(Activity activity) {
         this.activity = activity;
-        translucent = enableTranslucency(activity);
         Window window = activity.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(translucent ? Color.TRANSPARENT : BG));
+        window.setBackgroundDrawable(new ColorDrawable(BG));
+        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         window.setStatusBarColor(BG);
@@ -71,16 +69,6 @@ final class ReleaseUi {
         if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
         ActionBar bar = activity.getActionBar();
         if (bar != null) bar.hide();
-    }
-
-    private static boolean enableTranslucency(Activity activity) {
-        if (Build.VERSION.SDK_INT < 30) return false;
-        try {
-            Object result = Activity.class.getMethod("setTranslucent", boolean.class).invoke(activity, true);
-            return Boolean.TRUE.equals(result);
-        } catch (Exception ignored) {
-            return false;
-        }
     }
 
     private int dp(float value) {
@@ -348,11 +336,16 @@ final class ReleaseUi {
 
         Stage(LinearLayout panel) {
             super(activity);
-            setBackgroundColor(translucent ? SCRIM : BG);
+            setBackgroundColor(BG);
             setFitsSystemWindows(true);
-            video = new VideoBackground();
+            View shade = new View(activity);
+            shade.setBackgroundColor(BG);
+            shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            shade.setClickable(false);
+            video = new VideoBackground(shade);
             video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(video, new FrameLayout.LayoutParams(-1, -1));
+            addView(shade, new FrameLayout.LayoutParams(-1, -1));
             content = new ScrollView(activity);
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
@@ -381,24 +374,27 @@ final class ReleaseUi {
         private boolean prepared;
         private boolean failed;
         private int videoWidth, videoHeight;
-        private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+        private final View shade;
         private final Runnable prepareTimeout = new Runnable() {
             @Override public void run() {
-                if (!prepared && player != null) fail();
+                if (player != null && shade.getTag() == null) {
+                    Log.w("SHAI.Video", "Timed out waiting for the first video frame");
+                    fail();
+                }
             }
         };
 
-        VideoBackground() {
+        VideoBackground(View shade) {
             super(activity);
-            setOpaque(false);
-            setAlpha(0f);
+            this.shade = shade;
+            setOpaque(true);
             setFocusable(false);
             setClickable(false);
             setSurfaceTextureListener(this);
         }
 
         void activate() {
-            if (!animated || !resumed || failed || player != null || !isAvailable()) return;
+            if (!resumed || failed || player != null || !isAvailable()) return;
             try {
                 surface = new Surface(getSurfaceTexture());
                 final MediaPlayer next = new MediaPlayer();
@@ -410,7 +406,6 @@ final class ReleaseUi {
                 next.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                     @Override public void onPrepared(MediaPlayer current) {
                         if (player != current) return;
-                        removeCallbacks(prepareTimeout);
                         prepared = true;
                         videoWidth = current.getVideoWidth();
                         videoHeight = current.getVideoHeight();
@@ -429,17 +424,36 @@ final class ReleaseUi {
                         fitVideo();
                     }
                 });
+                next.setOnInfoListener(new MediaPlayer.OnInfoListener() {
+                    @Override public boolean onInfo(MediaPlayer current, int what, int extra) {
+                        if (player == current && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                            reveal();
+                        }
+                        return false;
+                    }
+                });
                 next.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                     @Override public boolean onError(MediaPlayer current, int what, int extra) {
-                        if (player == current) fail();
+                        if (player == current) {
+                            Log.w("SHAI.Video", "Playback error: " + what + "/" + extra);
+                            fail();
+                        }
                         return true;
                     }
                 });
                 next.prepareAsync();
                 postDelayed(prepareTimeout, 15000L);
             } catch (Exception error) {
+                Log.w("SHAI.Video", "Unable to prepare background video", error);
                 fail();
             }
+        }
+
+        private void reveal() {
+            if (!prepared || player == null || shade.getTag() != null) return;
+            shade.setTag(Boolean.TRUE);
+            shade.setBackgroundColor(VIDEO_SCRIM);
+            removeCallbacks(prepareTimeout);
         }
 
         private void fitVideo() {
@@ -458,7 +472,8 @@ final class ReleaseUi {
 
         void stopVideo() {
             removeCallbacks(prepareTimeout);
-            setAlpha(0f);
+            shade.setTag(null);
+            shade.setBackgroundColor(BG);
             prepared = false;
             MediaPlayer previous = player;
             player = null;
@@ -466,6 +481,7 @@ final class ReleaseUi {
                 previous.setOnPreparedListener(null);
                 previous.setOnVideoSizeChangedListener(null);
                 previous.setOnErrorListener(null);
+                previous.setOnInfoListener(null);
                 previous.release();
             }
             if (surface != null) {
@@ -488,7 +504,7 @@ final class ReleaseUi {
         }
 
         @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
-            if (prepared && getAlpha() == 0f) setAlpha(VIDEO_OPACITY);
+            if (prepared) reveal();
         }
 
         @Override protected void onDetachedFromWindow() {
