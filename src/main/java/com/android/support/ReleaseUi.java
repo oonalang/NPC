@@ -1,22 +1,25 @@
 package com.android.support;
 
 import android.app.Activity;
-import android.app.Dialog;
-import android.content.DialogInterface;
+import android.app.ActionBar;
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
+import android.graphics.Path;
+import android.os.Build;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,9 +28,9 @@ import java.util.List;
 import java.util.Locale;
 
 final class ReleaseUi {
-    private static final int BG = 0xff090909;
-    private static final int SURFACE = 0xff111111;
-    private static final int BORDER = 0xff303030;
+    private static final int BG = 0xff000000;
+    private static final int SURFACE = 0xff080808;
+    private static final int BORDER = 0xff656565;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
@@ -37,12 +40,23 @@ final class ReleaseUi {
     }
 
     private final Activity activity;
-    private Dialog dialog;
+    private Stage stage;
+    private Runnable backAction;
     private TextView progressTitle, progressValue, progressDetail;
     private Track progressTrack;
 
     ReleaseUi(Activity activity) {
         this.activity = activity;
+        Window window = activity.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(BG));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        window.setStatusBarColor(BG);
+        window.setNavigationBarColor(BG);
+        window.getDecorView().setSystemUiVisibility(0);
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        ActionBar bar = activity.getActionBar();
+        if (bar != null) bar.hide();
     }
 
     private int dp(float value) {
@@ -113,14 +127,11 @@ final class ReleaseUi {
 
     private LinearLayout frame() {
         LinearLayout panel = column();
-        panel.setPadding(dp(22), dp(20), dp(22), dp(18));
+        panel.setPadding(0, dp(20), 0, dp(20));
         LinearLayout header = row();
         TextView brand = text("SHAI.", 25, WHITE, true);
         brand.setLetterSpacing(0.22f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView system = label("RELEASE SYSTEM", DIM);
-        system.setGravity(Gravity.END);
-        header.addView(system, new LinearLayout.LayoutParams(-2, -2));
         add(panel, header, 0);
         line(panel, 15);
         return panel;
@@ -175,47 +186,40 @@ final class ReleaseUi {
         return "03";
     }
 
-    private String editionDescription(OnlineRelease release) {
-        if ("noir".equals(release.edition)) return "Full edition";
-        if ("lite".equals(release.edition)) return "Lightweight edition";
-        return "Comic edition";
-    }
-
     private View edition(final OnlineRelease release, final Selection selection) {
         boolean active = release.active();
         LinearLayout item = row();
-        item.setMinimumHeight(dp(76));
+        item.setMinimumHeight(dp(66));
         item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setBackground(active ? clickableSurface(SURFACE, 0xff454545, 0xff272727)
+        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0xff202020)
             : surface(BG, BORDER));
 
         TextView number = label(editionNumber(release), DIM);
         item.addView(number, new LinearLayout.LayoutParams(dp(30), -2));
 
-        LinearLayout details = column();
-        TextView name = text(release.label, 14, active ? WHITE : MUTED, true);
-        add(details, name, 0);
-        TextView description = text(editionDescription(release) + "  /  " + release.version, 11, MUTED, false);
-        description.setMaxLines(2);
-        description.setEllipsize(TextUtils.TruncateAt.END);
-        add(details, description, 6);
-        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(0, -2, 1);
-        descriptionParams.rightMargin = dp(8);
-        item.addView(details, descriptionParams);
+        TextView name = text(release.label, 15, active ? WHITE : MUTED, true);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
+        nameParams.rightMargin = dp(8);
+        item.addView(name, nameParams);
 
-        LinearLayout indicator = column();
-        indicator.setGravity(Gravity.END);
+        LinearLayout indicator = row();
         TextView status = label((active ? "● " : "○ ") + release.statusLabel().toUpperCase(Locale.US),
             active ? WHITE : MUTED);
         status.setLetterSpacing(0.025f);
-        status.setGravity(Gravity.END);
-        add(indicator, status, 0);
-        TextView arrow = text(active ? "↗" : "—", 16, active ? WHITE : DIM, false);
-        arrow.setGravity(Gravity.END);
-        add(indicator, arrow, 5);
+        status.setSingleLine(true);
+        indicator.addView(status, new LinearLayout.LayoutParams(-2, -2));
+        View separator = new View(activity);
+        separator.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams separatorParams = new LinearLayout.LayoutParams(dp(1), dp(17));
+        separatorParams.leftMargin = dp(10);
+        separatorParams.rightMargin = dp(10);
+        indicator.addView(separator, separatorParams);
+        TextView arrow = text(active ? "↗" : "—", 18, active ? WHITE : DIM, false);
+        arrow.setGravity(Gravity.CENTER);
+        indicator.addView(arrow, new LinearLayout.LayoutParams(dp(22), -2));
         item.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
 
-        item.setContentDescription(release.label + ", " + release.version + ", " + release.statusLabel());
+        item.setContentDescription(release.label + ", " + release.statusLabel());
         item.setEnabled(active);
         if (active) {
             item.setFocusable(true);
@@ -232,8 +236,6 @@ final class ReleaseUi {
         heading(panel, "Select edition.", "Choose your preferred experience.");
         for (OnlineRelease release : releases) add(panel, edition(release, selection), 9);
         line(panel, 16);
-        String count = String.format(Locale.US, "%02d", releases.size());
-        add(panel, label(count + (releases.size() == 1 ? " RELEASE" : " RELEASES"), DIM), 12);
         actions(panel, "Refresh", refresh, "Close", close);
         present(panel, close);
     }
@@ -265,7 +267,7 @@ final class ReleaseUi {
     }
 
     void updateProgress(String title, int percent, long received, long total) {
-        if (!alive() || dialog == null || !dialog.isShowing() || progressTrack == null) return;
+        if (!alive() || stage == null || !stage.isShown() || progressTrack == null) return;
         int value = Math.max(0, Math.min(100, percent));
         progressTitle.setText(title);
         progressValue.setText(value + "%");
@@ -299,49 +301,152 @@ final class ReleaseUi {
         }
     }
 
-    private void present(LinearLayout panel, final Runnable cancel) {
-        dismissDialog();
-        if (!alive()) return;
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
-        scroll.setBackground(surface(BG, BORDER));
-        scroll.addView(panel, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT));
-        Dialog next = new Dialog(activity);
-        next.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        next.setContentView(scroll);
-        next.setCancelable(cancel != null);
-        next.setCanceledOnTouchOutside(false);
-        if (cancel != null) {
-            next.setOnCancelListener(new DialogInterface.OnCancelListener() {
-                @Override public void onCancel(DialogInterface ignored) { cancel.run(); }
-            });
+    private int contentWidth(int width, int height) {
+        int gutter = dp(16);
+        if (width > height && width >= dp(520)) {
+            return Math.max(dp(1), Math.min(dp(760), Math.round(width * 0.68f)));
         }
-        Window window = next.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(0.72f);
+        return Math.max(dp(1), Math.min(dp(520), width - gutter * 2));
+    }
+
+    private final class Stage extends FrameLayout {
+        private final ScrollView content;
+
+        Stage(LinearLayout panel) {
+            super(activity);
+            setBackgroundColor(BG);
+            setFitsSystemWindows(true);
+            EdgeMotion motion = new EdgeMotion();
+            motion.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(motion, new FrameLayout.LayoutParams(-1, -1));
+            content = new ScrollView(activity);
+            content.setFillViewport(false);
+            content.setVerticalScrollBarEnabled(false);
+            content.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            content.addView(panel, new ScrollView.LayoutParams(-1, -2));
+            addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         }
-        dialog = next;
-        next.show();
-        if (window != null) {
-            int width = activity.getResources().getDisplayMetrics().widthPixels;
-            window.setLayout(Math.max(dp(1), Math.min(dp(520), width - dp(32))),
-                WindowManager.LayoutParams.WRAP_CONTENT);
-            window.setGravity(Gravity.CENTER);
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = View.MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int height = View.MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
+            content.getLayoutParams().width = contentWidth(width, height);
+            super.onMeasure(widthSpec, heightSpec);
         }
     }
 
-    private void dismissDialog() {
-        if (dialog != null) {
-            dialog.dismiss();
-            dialog = null;
+    private final class EdgeMotion extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final long origin = SystemClock.uptimeMillis();
+        private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+
+        EdgeMotion() {
+            super(activity);
+            setFocusable(false);
+            setClickable(false);
         }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int width = getWidth();
+            int height = getHeight();
+            float edge = Math.max(0f, (width - contentWidth(width, height)) * 0.5f - dp(5));
+            if (height <= 0 || edge < dp(22)) return;
+            float phase = animated ? ((SystemClock.uptimeMillis() - origin) % 18000L) / 18000f * 6.2831855f : 0f;
+            drawEdge(canvas, edge, height, phase, false);
+            canvas.save();
+            canvas.translate(width, 0);
+            canvas.scale(-1f, 1f);
+            drawEdge(canvas, edge, height, phase + 2.1f, true);
+            canvas.restore();
+            if (animated && isShown() && getWindowVisibility() == View.VISIBLE) postInvalidateDelayed(33L);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == View.VISIBLE) invalidate();
+        }
+
+        private void drawEdge(Canvas canvas, float edge, float height, float phase, boolean mirrored) {
+            canvas.save();
+            canvas.clipRect(0, 0, edge, height);
+            float scale = Math.min(1f, edge / dp(85));
+            for (int band = 0; band < 2; band++) {
+                float center = height * (band == 0 ? 0.28f : 0.76f);
+                float direction = (band == 0 ? 1f : -1f) * (mirrored ? -1f : 1f);
+                for (int n = 0; n < 15; n++) {
+                    float spread = (n - 7) / 7f;
+                    float drift = (float) Math.sin(phase + band * 1.8f + spread * 0.25f) * height * 0.035f;
+                    path.reset();
+                    for (int step = 0; step <= 28; step++) {
+                        float x = step / 28f;
+                        float envelope = 1f - x;
+                        float curve = (float) Math.sin(x * 2.5f + phase * 0.24f + band * 0.8f);
+                        float y = center + drift + direction * (x * height * 0.21f + curve * envelope * height * 0.055f)
+                            + spread * envelope * height * 0.11f;
+                        if (step == 0) path.moveTo(0, y);
+                        else path.lineTo(edge * x, y);
+                    }
+                    float focus = 1f - Math.abs(spread);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Math.max(0.65f, dp(1) * (n == 7 ? 1.05f : 0.42f)));
+                    paint.setColor(Color.argb((int) ((n == 7 ? 175 : 16 + focus * 64) * scale), 255, 255, 255));
+                    canvas.drawPath(path, paint);
+                }
+            }
+            paint.setStyle(Paint.Style.FILL);
+            float spacing = Math.max(dp(5), edge / 21f);
+            float pulse = (float) Math.sin(phase * 2f);
+            for (int i = 0; i < 18; i++) {
+                float taper = 1f - Math.abs(i - 8.5f) / 9f;
+                float rhythm = (float) Math.abs(Math.sin(i * 1.23f + phase * 2f));
+                float bar = (dp(2) + dp(17) * taper * rhythm) * scale;
+                float x = dp(4) + i * spacing;
+                paint.setColor(Color.argb((int) ((24 + taper * 135) * scale), 255, 255, 255));
+                canvas.drawRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, paint);
+            }
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 4; j++) {
+                    float x = edge * 0.42f + j * dp(7);
+                    float y = height * (mirrored ? 0.12f : 0.88f) + i * dp(7);
+                    float light = (float) Math.sin(phase + i * 0.6f + j * 0.45f);
+                    paint.setColor(Color.argb((int) ((75 + light * 32) * scale), 255, 255, 255));
+                    canvas.drawCircle(x, y, Math.max(0.75f, dp(1) * 0.65f), paint);
+                }
+            }
+            paint.setColor(Color.argb((int) ((40 + pulse * 18) * scale), 255, 255, 255));
+            float x = edge * 0.58f;
+            canvas.drawRect(x, height * 0.04f, x + Math.max(1f, dp(1) * 0.6f), height * 0.19f, paint);
+            canvas.drawRect(x, height * 0.81f, x + Math.max(1f, dp(1) * 0.6f), height * 0.96f, paint);
+            canvas.restore();
+        }
+    }
+
+    private void present(LinearLayout panel, Runnable cancel) {
+        clearStage();
+        if (!alive()) return;
+        stage = new Stage(panel);
+        backAction = cancel;
+        activity.setContentView(stage);
+    }
+
+    boolean handleBack() {
+        if (stage == null) return false;
+        if (backAction != null) backAction.run();
+        return true;
+    }
+
+    private void clearStage() {
+        if (stage != null) {
+            stage.removeAllViews();
+            stage = null;
+        }
+        backAction = null;
     }
 
     void dismiss() {
-        dismissDialog();
+        clearStage();
         progressTitle = null;
         progressValue = null;
         progressDetail = null;

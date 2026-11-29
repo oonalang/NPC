@@ -65,6 +65,10 @@ public class MainActivity extends Activity {
         ui.showError(title, message, refreshAction(), closeAction());
     }
 
+    @Override public void onBackPressed() {
+        if (ui == null || !ui.handleBack()) super.onBackPressed();
+    }
+
     @Override protected void onDestroy() {
         if (ui != null) ui.dismiss();
         super.onDestroy();
