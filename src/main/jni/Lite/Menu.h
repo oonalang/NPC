@@ -268,7 +268,7 @@ inline float Header(State& state, const Layout&) {
     return 64.f*scale;
 }
 
-inline void FloatingHeader(State& state,const View&,const Layout& layout) {
+inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     auto* draw=ImGui::GetWindowDrawList();
     const ImVec2 pos=ImGui::GetWindowPos();
     const float scale=layout.scale;
@@ -279,7 +279,7 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     const float width=outer.GetWidth();
     const float brandWidth=ImMin(320.f*scale,width*.46f);
     const ImRect brand(inner.Min,{inner.Min.x+brandWidth,inner.Max.y});
-    const float controls=65.f*scale;
+    const float controls=width>480.f*scale?186.f*scale:65.f*scale;
     draw->AddRectFilled(inner.Min,inner.Max,Fade(lite_colors::Accent));
     const float imageLeft=brand.Max.x-8.f*scale,imageRight=inner.Max.x-controls;
     if(imageRight-imageLeft>24.f*scale){
@@ -295,13 +295,22 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     lite_comic::Slash(draw,{brand.Min.x+4.f*scale,brand.Max.y-5.f*scale},{brand.Max.x-4.f*scale,brand.Min.y+2.f*scale},13.f*scale,lite_colors::Ink);
     lite_comic::Slash(draw,{brand.Min.x+10.f*scale,brand.Max.y-2.f*scale},{brand.Max.x-15.f*scale,brand.Min.y+5.f*scale},3.f*scale,lite_colors::Section);
     const ImRect logo(brand.Min+ImVec2(4,0)*scale,{brand.Min.x+brandWidth*.62f,brand.Max.y});
-    lite_comic::BrushBrand(draw,logo,scale);
+    lite_comic::OutlinedTitle(draw,logo,"SHAI",57,lite_colors::Section,2.2f*scale);
     const ImRect name({logo.Max.x+1.f*scale,brand.Min.y+11.f*scale},{brand.Max.x-10.f*scale,brand.Max.y-10.f*scale});
     if(name.GetWidth()>18.f*scale&&name.GetHeight()>5.f*scale){
         Comic::Detail::Slanted(draw,name,lite_colors::Ink);
         ImRect label=name;label.Expand(ImVec2(-5.f*scale,0));lite_comic::Title(draw,label,"SHAICOM",20,lite_colors::Accent);
     }
     lite_comic::Slash(draw,inner.Max-ImVec2(4,1)*scale,{inner.Max.x-controls+5.f*scale,inner.Min.y+1.f*scale},11.f*scale,lite_colors::Ink);
+    if(controls>100.f*scale) {
+        const ImRect status({inner.Max.x-174.f*scale,inner.Min.y+7.f*scale},
+            {inner.Max.x-61.f*scale,inner.Max.y-7.f*scale});
+        Comic::Detail::Frame(draw,status,lite_colors::Ink,lite_colors::Section,5.f);
+        draw->AddCircleFilled({status.Min.x+15.f*scale,status.GetCenter().y},4.f*scale,
+            Fade(view.interactive?lite_colors::Accent:lite_colors::TextDim),16);
+        Comic::Detail::Lettering(draw,{{status.Min.x+27.f*scale,status.Min.y},
+            {status.Max.x-6.f*scale,status.Max.y}},view.interactive?"ACTIVE":"WAIT",19,lite_colors::Section,true);
+    }
     draw->PopClipRect();
     const ImRect minimize({inner.Max.x-45.f*scale,inner.Min.y+6.f*scale},inner.Max-ImVec2(6,6)*scale);
     ImGui::SetCursorScreenPos(minimize.Min);

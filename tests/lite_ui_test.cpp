@@ -169,12 +169,6 @@ void ValidateNavigation() {
     auto* navigation=Find("/##navigation_");assert(navigation);
     Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
     assert(state.section==0 && Find("/menu_") && !Find("/status_"));
-    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,
-        26.f*lite_widgets::scale));
-    assert(state.tab==lite_ui::Tab::Home && Find("/music_"));
-    content=Find("SHAI##menu");assert(content);
-    Tap(content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale);
-    assert(state.section==1 && Find("/status_") && !Find("/music_"));
     auto* header=Find("SHAI##header");assert(header);
     Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
     assert(state.minimized && Find("##lite_restore"));

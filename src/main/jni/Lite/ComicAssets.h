@@ -36,7 +36,7 @@ inline void Build(ImFontAtlas& atlas) {
 }
 inline void DrawEye(ImDrawList* draw, ImRect bounds, ImU32 tint = IM_COL32_WHITE) {
     if (!draw || eyeUv1.x <= eyeUv0.x || bounds.GetWidth() <= 0 || bounds.GetHeight() <= 0) return;
-    // Focus the crop on the eye; inset UVs by half a texel to avoid neighboring atlas pixels.
+    // Center-crop the horizontal illustration to fit each header without stretching the eye.
     const float tx=(eyeUv1.x-eyeUv0.x)/eyeWidth*.5f, ty=(eyeUv1.y-eyeUv0.y)/eyeHeight*.5f;
     ImVec2 uv0(eyeUv0.x+tx,eyeUv0.y+ty),uv1(eyeUv1.x-tx,eyeUv1.y-ty);
     const float sourceAspect = static_cast<float>(eyeWidth) / eyeHeight;
