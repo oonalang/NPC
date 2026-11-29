@@ -4,10 +4,13 @@ import android.app.Activity;
 import android.app.ActionBar;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
-import android.graphics.Path;
+import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
 import android.os.Build;
-import android.os.SystemClock;
-import android.graphics.Color;
+import android.view.Surface;
+import android.view.TextureView;
+import android.util.Log;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -15,7 +18,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -29,7 +31,8 @@ import java.util.Locale;
 
 final class ReleaseUi {
     private static final int BG = 0xff000000;
-    private static final int SURFACE = 0xff080808;
+    private static final int SURFACE = 0x73080808;
+    private static final String VIDEO_URL = "https://i.imgur.com/bmOzoOQ.mp4";
     private static final int BORDER = 0xff656565;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
@@ -41,6 +44,7 @@ final class ReleaseUi {
 
     private final Activity activity;
     private Stage stage;
+    private boolean resumed;
     private Runnable backAction;
     private TextView progressTitle, progressValue, progressDetail;
     private Track progressTrack;
@@ -70,6 +74,7 @@ final class ReleaseUi {
     private GradientDrawable surface(int fill, int stroke) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
+        shape.setCornerRadius(dp(14));
         if (stroke != 0) shape.setStroke(dp(1), stroke);
         return shape;
     }
@@ -100,7 +105,8 @@ final class ReleaseUi {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        view.setTypeface(Typeface.create(medium ? "sans-serif-condensed" : "sans-serif",
+            medium ? Typeface.BOLD : Typeface.NORMAL));
         view.setIncludeFontPadding(false);
         return view;
     }
@@ -127,9 +133,10 @@ final class ReleaseUi {
 
     private LinearLayout frame() {
         LinearLayout panel = column();
-        panel.setPadding(0, dp(20), 0, dp(20));
+        panel.setPadding(dp(20), dp(20), dp(20), dp(20));
+        panel.setBackground(surface(SURFACE, 0x40ffffff));
         LinearLayout header = row();
-        TextView brand = text("SHAI.", 25, WHITE, true);
+        TextView brand = text("SHAI.", 27, WHITE, true);
         brand.setLetterSpacing(0.22f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
@@ -138,7 +145,9 @@ final class ReleaseUi {
     }
 
     private void heading(LinearLayout panel, String title, String subtitle) {
-        add(panel, text(title, 25, WHITE, true), 18);
+        TextView heading = text(title, 28, WHITE, false);
+        heading.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        add(panel, heading, 18);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView description = text(subtitle, 13, MUTED, false);
             description.setLineSpacing(dp(3), 1f);
@@ -152,7 +161,7 @@ final class ReleaseUi {
         view.setText(title);
         view.setTextSize(13);
         view.setTextColor(primary ? BG : WHITE);
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         view.setLetterSpacing(0.04f);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
@@ -160,8 +169,8 @@ final class ReleaseUi {
         view.setMinimumHeight(dp(48));
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
         view.setStateListAnimator(null);
-        view.setBackground(clickableSurface(primary ? WHITE : BG,
-            primary ? WHITE : BORDER, primary ? 0xffd5d5d5 : 0xff242424));
+        view.setBackground(clickableSurface(primary ? 0x73ffffff : SURFACE,
+            primary ? 0x99ffffff : BORDER, primary ? 0x99ffffff : 0x73242424));
         view.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View ignored) { action.run(); }
         });
@@ -191,8 +200,8 @@ final class ReleaseUi {
         LinearLayout item = row();
         item.setMinimumHeight(dp(66));
         item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0xff202020)
-            : surface(BG, BORDER));
+        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0x73202020)
+            : surface(SURFACE, BORDER));
 
         TextView number = label(editionNumber(release), DIM);
         item.addView(number, new LinearLayout.LayoutParams(dp(30), -2));
@@ -311,14 +320,19 @@ final class ReleaseUi {
 
     private final class Stage extends FrameLayout {
         private final ScrollView content;
+        private final VideoBackground video;
 
         Stage(LinearLayout panel) {
             super(activity);
             setBackgroundColor(BG);
             setFitsSystemWindows(true);
-            EdgeMotion motion = new EdgeMotion();
-            motion.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(motion, new FrameLayout.LayoutParams(-1, -1));
+            video = new VideoBackground();
+            video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(video, new FrameLayout.LayoutParams(-1, -1));
+            View dimmer = new View(activity);
+            dimmer.setBackgroundColor(0x33000000);
+            dimmer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(dimmer, new FrameLayout.LayoutParams(-1, -1));
             content = new ScrollView(activity);
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
@@ -335,92 +349,120 @@ final class ReleaseUi {
         }
     }
 
-    private final class EdgeMotion extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private final long origin = SystemClock.uptimeMillis();
-        private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+    private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
+        private MediaPlayer player;
+        private Surface output;
+        private boolean prepared, failed;
+        private int videoWidth, videoHeight;
 
-        EdgeMotion() {
+        VideoBackground() {
             super(activity);
+            setOpaque(true);
             setFocusable(false);
             setClickable(false);
+            setSurfaceTextureListener(this);
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int width = getWidth();
-            int height = getHeight();
-            float edge = Math.max(0f, (width - contentWidth(width, height)) * 0.5f - dp(5));
-            if (height <= 0 || edge < dp(22)) return;
-            float phase = animated ? ((SystemClock.uptimeMillis() - origin) % 18000L) / 18000f * 6.2831855f : 0f;
-            drawEdge(canvas, edge, height, phase, false);
-            canvas.save();
-            canvas.translate(width, 0);
-            canvas.scale(-1f, 1f);
-            drawEdge(canvas, edge, height, phase + 2.1f, true);
-            canvas.restore();
-            if (animated && isShown() && getWindowVisibility() == View.VISIBLE) postInvalidateDelayed(33L);
+        private void open(SurfaceTexture texture) {
+            if (player != null || failed || !alive() || texture == null) return;
+            final MediaPlayer media = new MediaPlayer();
+            player = media;
+            output = new Surface(texture);
+            try {
+                media.setSurface(output);
+                media.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                    @Override public void onPrepared(MediaPlayer ready) {
+                        if (player != ready) return;
+                        prepared = true;
+                        ready.setLooping(true);
+                        ready.setVolume(0f, 0f);
+                        videoWidth = ready.getVideoWidth();
+                        videoHeight = ready.getVideoHeight();
+                        crop();
+                        updatePlayback();
+                    }
+                });
+                media.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
+                    @Override public void onVideoSizeChanged(MediaPlayer current, int width, int height) {
+                        if (player != current) return;
+                        videoWidth = width;
+                        videoHeight = height;
+                        crop();
+                    }
+                });
+                media.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                    @Override public boolean onError(MediaPlayer current, int what, int extra) {
+                        if (player == current) {
+                            failed = true;
+                            Log.w("ReleaseUi", "Video playback failed: " + what + "/" + extra);
+                            release();
+                        }
+                        return true;
+                    }
+                });
+                media.setDataSource(VIDEO_URL);
+                media.prepareAsync();
+            } catch (Exception failure) {
+                failed = true;
+                Log.w("ReleaseUi", "Video background unavailable", failure);
+                release();
+            }
         }
 
+        private void crop() {
+            if (videoWidth <= 0 || videoHeight <= 0 || getWidth() <= 0 || getHeight() <= 0) return;
+            float scale = Math.max(getWidth() / (float) videoWidth, getHeight() / (float) videoHeight);
+            Matrix matrix = new Matrix();
+            matrix.setScale(videoWidth * scale / getWidth(), videoHeight * scale / getHeight(),
+                getWidth() * .5f, getHeight() * .5f);
+            setTransform(matrix);
+        }
+
+        void updatePlayback() {
+            if (player == null || !prepared) return;
+            try {
+                if (resumed && isShown() && getWindowVisibility() == View.VISIBLE) player.start();
+                else if (player.isPlaying()) player.pause();
+            } catch (IllegalStateException failure) {
+                failed = true;
+                Log.w("ReleaseUi", "Video playback state lost", failure);
+                release();
+            }
+        }
+
+        void release() {
+            MediaPlayer current = player;
+            player = null;
+            prepared = false;
+            if (current != null) current.release();
+            if (output != null) { output.release(); output = null; }
+        }
+
+        @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+            open(texture);
+        }
+        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
+            crop();
+        }
+        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+            release();
+            return true;
+        }
+        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         @Override protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
-            if (visibility == View.VISIBLE) invalidate();
+            if (visibility == View.VISIBLE && isAvailable()) open(getSurfaceTexture());
+            updatePlayback();
         }
+        @Override protected void onDetachedFromWindow() {
+            release();
+            super.onDetachedFromWindow();
+        }
+    }
 
-        private void drawEdge(Canvas canvas, float edge, float height, float phase, boolean mirrored) {
-            canvas.save();
-            canvas.clipRect(0, 0, edge, height);
-            float scale = Math.min(1f, edge / dp(85));
-            for (int band = 0; band < 2; band++) {
-                float center = height * (band == 0 ? 0.28f : 0.76f);
-                float direction = (band == 0 ? 1f : -1f) * (mirrored ? -1f : 1f);
-                for (int n = 0; n < 15; n++) {
-                    float spread = (n - 7) / 7f;
-                    float drift = (float) Math.sin(phase + band * 1.8f + spread * 0.25f) * height * 0.035f;
-                    path.reset();
-                    for (int step = 0; step <= 28; step++) {
-                        float x = step / 28f;
-                        float envelope = 1f - x;
-                        float curve = (float) Math.sin(x * 2.5f + phase * 0.24f + band * 0.8f);
-                        float y = center + drift + direction * (x * height * 0.21f + curve * envelope * height * 0.055f)
-                            + spread * envelope * height * 0.11f;
-                        if (step == 0) path.moveTo(0, y);
-                        else path.lineTo(edge * x, y);
-                    }
-                    float focus = 1f - Math.abs(spread);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(Math.max(0.65f, dp(1) * (n == 7 ? 1.05f : 0.42f)));
-                    paint.setColor(Color.argb((int) ((n == 7 ? 175 : 16 + focus * 64) * scale), 255, 255, 255));
-                    canvas.drawPath(path, paint);
-                }
-            }
-            paint.setStyle(Paint.Style.FILL);
-            float spacing = Math.max(dp(5), edge / 21f);
-            float pulse = (float) Math.sin(phase * 2f);
-            for (int i = 0; i < 18; i++) {
-                float taper = 1f - Math.abs(i - 8.5f) / 9f;
-                float rhythm = (float) Math.abs(Math.sin(i * 1.23f + phase * 2f));
-                float bar = (dp(2) + dp(17) * taper * rhythm) * scale;
-                float x = dp(4) + i * spacing;
-                paint.setColor(Color.argb((int) ((24 + taper * 135) * scale), 255, 255, 255));
-                canvas.drawRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, paint);
-            }
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 4; j++) {
-                    float x = edge * 0.42f + j * dp(7);
-                    float y = height * (mirrored ? 0.12f : 0.88f) + i * dp(7);
-                    float light = (float) Math.sin(phase + i * 0.6f + j * 0.45f);
-                    paint.setColor(Color.argb((int) ((75 + light * 32) * scale), 255, 255, 255));
-                    canvas.drawCircle(x, y, Math.max(0.75f, dp(1) * 0.65f), paint);
-                }
-            }
-            paint.setColor(Color.argb((int) ((40 + pulse * 18) * scale), 255, 255, 255));
-            float x = edge * 0.58f;
-            canvas.drawRect(x, height * 0.04f, x + Math.max(1f, dp(1) * 0.6f), height * 0.19f, paint);
-            canvas.drawRect(x, height * 0.81f, x + Math.max(1f, dp(1) * 0.6f), height * 0.96f, paint);
-            canvas.restore();
-        }
+    void setResumed(boolean value) {
+        resumed = value;
+        if (stage != null) stage.video.updatePlayback();
     }
 
     private void present(LinearLayout panel, Runnable cancel) {
@@ -429,6 +471,10 @@ final class ReleaseUi {
         stage = new Stage(panel);
         backAction = cancel;
         activity.setContentView(stage);
+        if (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()) {
+            panel.setAlpha(0f);
+            panel.animate().alpha(1f).setDuration(160L).start();
+        }
     }
 
     boolean handleBack() {
@@ -439,6 +485,7 @@ final class ReleaseUi {
 
     private void clearStage() {
         if (stage != null) {
+            stage.video.release();
             stage.removeAllViews();
             stage = null;
         }
