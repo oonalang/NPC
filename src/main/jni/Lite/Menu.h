@@ -104,9 +104,9 @@ inline Layout Fit(ImVec2 display,float zoom=1.f) {
     layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.85f,layout.maximumZoom);
     layout.size=layout.size*layout.zoom;
     layout.scale*=layout.zoom;
-    layout.rail=comic_tokens::rail*layout.scale;
-    layout.header=comic_tokens::header*layout.scale;
-    layout.gap=comic_tokens::gap*layout.scale;
+    layout.rail=82.f*layout.scale;
+    layout.header=70.f*layout.scale;
+    layout.gap=14.f*layout.scale;
     return layout;
 }
 inline Layout MenuLayout(const State& state,ImVec2 display) {
@@ -134,12 +134,6 @@ inline void Input(const char* label, char* buffer, std::size_t capacity, ImGuiIn
     ImGui::PushStyleColor(ImGuiCol_Border,0);
     ImGui::InputText("##value", buffer, capacity, flags);
     ImGui::PopStyleColor(2);
-    if(ImGui::IsItemHovered()||ImGui::IsItemActive()){
-        ImRect border(origin,origin+ImVec2(width,ImGui::GetFrameHeight()));
-        border.Expand(-2.f*lite_widgets::scale);
-        ImVec2 points[8];Comic::Detail::ChamferPoints(border,2.f*lite_widgets::scale,points);
-        ImGui::GetWindowDrawList()->AddPolyline(points,8,Fade(lite_colors::Accent),ImDrawFlags_Closed,1.5f*lite_widgets::scale);
-    }
     if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(0) &&
         (!custom::touch::Applies() || custom::touch::Tap())) {
         editBuffer = buffer;
@@ -213,26 +207,23 @@ inline void Panel(const char* label, const char* title, float height, Draw draw)
     lite_widgets::EndPanel();
 }
 
-inline float RailPitch(float height,float scale){return ImMax(1.f,ImMin(64.f*scale,height/7.f));}
-inline float RailOffset(float height,float scale){return ImMax(0.f,(height-RailPitch(height,scale)*7.f)*.5f);}
 inline void Rail(State& state, const View&) {
     const float scale=lite_widgets::scale;
-    const float height=ImGui::GetWindowSize().y,pitch=RailPitch(height,scale);
-    const ImVec2 origin=ImGui::GetCursorScreenPos()+ImVec2(0,RailOffset(height,scale));
+    const ImVec2 origin=ImGui::GetCursorScreenPos();
     const float width=ImGui::GetContentRegionAvail().x;
     auto* draw=ImGui::GetWindowDrawList();
     for (int index=0;index<7;++index) {
         const auto tab=static_cast<Tab>(index);
-        ImGui::SetCursorScreenPos(origin+ImVec2(0,index*pitch));
+        ImGui::SetCursorScreenPos(origin+ImVec2(0,index*56.f*scale));
         ImGui::PushID(index);
         const auto id=ImGui::GetID("##navigation");
-        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##navigation",{width,ImMax(1.f,pitch-3.f*scale)}));
+        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##navigation",{width,52.f*scale}));
         const bool held=ImGui::IsItemActive();
         if (pressed) { state.tab=tab;state.section=0;keyboard=false; }
         const bool selected=state.tab==tab;
         const float shift=held?scale:0.f;
-        const ImRect rect(origin+ImVec2(1,index*pitch+2.f*scale+shift),
-            origin+ImVec2(width-1,(index+1)*pitch-7.f*scale+shift));
+        const ImRect rect(origin+ImVec2(1,index*56.f*scale+3.f*scale+shift),
+            origin+ImVec2(width-1,index*56.f*scale+51.f*scale+shift));
         lite_comic::RailPlate(draw,rect,selected,ImGui::IsItemHovered(),held,scale);
         if(selected) {
             draw->AddLine(rect.Min+ImVec2(7,8)*scale,rect.Min+ImVec2(17,8)*scale,Fade(lite_colors::Section),2.f*scale);
@@ -242,14 +233,8 @@ inline void Rail(State& state, const View&) {
         const float iconScale=ImMin(scale,ImMin(rect.GetWidth(),rect.GetHeight())/34.f);
         if(iconScale>0)lite_comic::RailIcon(draw,index,rect.GetCenter(),iconScale);
         Comic::Detail::Focus(draw,rect,id);
-        if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen){
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,0.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,2.f*scale);
-            ImGui::PushStyleColor(ImGuiCol_Border,lite_colors::Section);
-            ImGui::PushStyleColor(ImGuiCol_PopupBg,lite_colors::Ink);
+        if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
             ImGui::SetTooltip("%s",pages[index].title);
-            ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);
-        }
         ImGui::PopID();
     }
 }
@@ -280,10 +265,10 @@ inline float Header(State& state, const Layout&) {
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
-    return comic_tokens::tabBand*scale;
+    return 64.f*scale;
 }
 
-inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
+inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     auto* draw=ImGui::GetWindowDrawList();
     const ImVec2 pos=ImGui::GetWindowPos();
     const float scale=layout.scale;
@@ -294,22 +279,13 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
     const float width=outer.GetWidth();
     const float brandWidth=ImMin(320.f*scale,width*.46f);
     const ImRect brand(inner.Min,{inner.Min.x+brandWidth,inner.Max.y});
-    const float controls=width>480.f*scale?186.f*scale:65.f*scale;
+    const float controls=65.f*scale;
     draw->AddRectFilled(inner.Min,inner.Max,Fade(lite_colors::Accent));
     const float imageLeft=brand.Max.x-8.f*scale,imageRight=inner.Max.x-controls;
     if(imageRight-imageLeft>24.f*scale){
         const float eyeWidth=ImMin(imageRight-imageLeft,inner.GetHeight()*5.15f),center=(imageLeft+imageRight)*.5f;
         const ImRect eye({center-eyeWidth*.5f,inner.Min.y},{center+eyeWidth*.5f,inner.Max.y});
-        const ImRect left({imageLeft,inner.Min.y},{eye.Min.x,inner.Max.y});
-        const ImRect right({eye.Max.x,inner.Min.y},{imageRight,inner.Max.y});
-        if(left.GetWidth()>0){
-            draw->AddTriangleFilled(left.Min,left.Max,{left.Max.x,left.Min.y},Fade(lite_colors::Section));
-            lite_comic::Halftone(draw,left,scale,lite_colors::Ink);
-        }
-        if(right.GetWidth()>0){
-            draw->AddTriangleFilled(right.Min,{right.Max.x,right.Min.y},right.Max,Fade(lite_colors::Section));
-            lite_comic::Halftone(draw,right,scale,lite_colors::Ink,true);
-        }
+        draw->AddRectFilled({imageLeft,inner.Min.y},{imageRight,inner.Max.y},Fade(lite_colors::Section));
         comic_assets::DrawEye(draw,eye);
         lite_comic::Slash(draw,{imageLeft,inner.Max.y},{eye.Min.x+24.f*scale,inner.Min.y},18.f*scale,lite_colors::Ink);
         lite_comic::Slash(draw,{imageRight,inner.Min.y},{eye.Max.x-27.f*scale,inner.Max.y},17.f*scale,lite_colors::Ink);
@@ -326,15 +302,6 @@ inline void FloatingHeader(State& state,const View& view,const Layout& layout) {
         ImRect label=name;label.Expand(ImVec2(-5.f*scale,0));lite_comic::Title(draw,label,"SHAICOM",20,lite_colors::Accent);
     }
     lite_comic::Slash(draw,inner.Max-ImVec2(4,1)*scale,{inner.Max.x-controls+5.f*scale,inner.Min.y+1.f*scale},11.f*scale,lite_colors::Ink);
-    if(controls>100.f*scale) {
-        const ImRect status({inner.Max.x-174.f*scale,inner.Min.y+7.f*scale},
-            {inner.Max.x-61.f*scale,inner.Max.y-7.f*scale});
-        Comic::Detail::Frame(draw,status,lite_colors::Ink,lite_colors::Section,5.f);
-        draw->AddCircleFilled({status.Min.x+15.f*scale,status.GetCenter().y},4.f*scale,
-            Fade(view.interactive?lite_colors::Accent:lite_colors::TextDim),16);
-        Comic::Detail::Lettering(draw,{{status.Min.x+27.f*scale,status.Min.y},
-            {status.Max.x-6.f*scale,status.Max.y}},view.interactive?"ACTIVE":"WAIT",19,lite_colors::Section,true);
-    }
     draw->PopClipRect();
     const ImRect minimize({inner.Max.x-45.f*scale,inner.Min.y+6.f*scale},inner.Max-ImVec2(6,6)*scale);
     ImGui::SetCursorScreenPos(minimize.Min);
@@ -408,9 +375,6 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     Comic::GetTheme().scale=layout.scale;
     Comic::GetTheme().animate=state.animateUi && !view.startup.reducedMotion;
     Comic::GetTheme().comic_font=view.titleFont;
-    ImGui::GetStyle().ItemSpacing={0,comic_tokens::itemGap*layout.scale};
-    ImGui::GetStyle().FramePadding=ImVec2(10,6)*layout.scale;
-    ImGui::GetStyle().ScrollbarSize=comic_tokens::scrollbar*layout.scale;
     const auto& pointer=ImGui::GetIO();
     const auto restore=lite_restore::Fit(pointer.DisplaySize,layout.scale);
     if(state.restore.Update(view.ready && view.interactive && state.minimized,restore,pointer.MousePos,
