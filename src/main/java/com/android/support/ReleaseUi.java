@@ -4,11 +4,12 @@ import android.app.Activity;
 import android.app.ActionBar;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
-import android.graphics.Path;
-import android.graphics.LinearGradient;
-import android.graphics.Shader;
+import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
+import android.view.Surface;
+import android.view.TextureView;
 import android.os.Build;
-import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -30,6 +31,8 @@ import java.util.List;
 import java.util.Locale;
 
 final class ReleaseUi {
+    private static final String BACKGROUND_VIDEO = "https://i.imgur.com/bmOzoOQ.mp4";
+    private static final float VIDEO_OPACITY = 0.48f;
     private static final int BG = 0xff000000;
     private static final int SCRIM = 0xd9000000;
     private static final int SURFACE = 0x66121212;
@@ -50,6 +53,7 @@ final class ReleaseUi {
     private final Activity activity;
     private final boolean translucent;
     private Stage stage;
+    private boolean resumed;
     private Runnable backAction;
     private TextView progressTitle, progressValue, progressDetail;
     private Track progressTrack;
@@ -340,20 +344,27 @@ final class ReleaseUi {
 
     private final class Stage extends FrameLayout {
         private final ScrollView content;
+        private final VideoBackground video;
 
         Stage(LinearLayout panel) {
             super(activity);
             setBackgroundColor(translucent ? SCRIM : BG);
             setFitsSystemWindows(true);
-            EdgeMotion motion = new EdgeMotion();
-            motion.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(motion, new FrameLayout.LayoutParams(-1, -1));
+            video = new VideoBackground();
+            video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(video, new FrameLayout.LayoutParams(-1, -1));
             content = new ScrollView(activity);
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
             content.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            content.addView(panel, new ScrollView.LayoutParams(-1, -2));
+            setPanel(panel);
             addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        }
+
+        void setPanel(LinearLayout panel) {
+            content.removeAllViews();
+            content.addView(panel, new ScrollView.LayoutParams(-1, -2));
+            content.scrollTo(0, 0);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -364,113 +375,148 @@ final class ReleaseUi {
         }
     }
 
-    private final class EdgeMotion extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private Shader waveFade;
-        private float fadeWidth = -1f;
-        private final long origin = SystemClock.uptimeMillis();
+    private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
+        private MediaPlayer player;
+        private Surface surface;
+        private boolean prepared;
+        private boolean failed;
+        private int videoWidth, videoHeight;
         private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+        private final Runnable prepareTimeout = new Runnable() {
+            @Override public void run() {
+                if (!prepared && player != null) fail();
+            }
+        };
 
-        EdgeMotion() {
+        VideoBackground() {
             super(activity);
+            setOpaque(false);
+            setAlpha(0f);
             setFocusable(false);
             setClickable(false);
+            setSurfaceTextureListener(this);
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int width = getWidth();
-            int height = getHeight();
-            float edge = Math.max(0f, (width - contentWidth(width, height)) * 0.5f - dp(5));
-            if (height <= 0 || edge < dp(22)) return;
-            float phase = animated ? ((SystemClock.uptimeMillis() - origin) % 18000L) / 18000f * 6.2831855f : 0f;
-            if (fadeWidth != edge) {
-                fadeWidth = edge;
-                waveFade = new LinearGradient(0, 0, edge, 0,
-                    new int[] {0x00ffffff, 0xd0ffffff, 0xb0ffffff, 0x00ffffff},
-                    new float[] {0f, 0.18f, 0.65f, 1f}, Shader.TileMode.CLAMP);
-            }
-            drawEdge(canvas, edge, height, phase, false);
-            canvas.save();
-            canvas.translate(width, 0);
-            canvas.scale(-1f, 1f);
-            drawEdge(canvas, edge, height, phase + 2.1f, true);
-            canvas.restore();
-            if (animated && isShown() && getWindowVisibility() == View.VISIBLE) postInvalidateDelayed(33L);
-        }
-
-        @Override protected void onWindowVisibilityChanged(int visibility) {
-            super.onWindowVisibilityChanged(visibility);
-            if (visibility == View.VISIBLE) invalidate();
-        }
-
-        private void drawEdge(Canvas canvas, float edge, float height, float phase, boolean mirrored) {
-            canvas.save();
-            canvas.clipRect(0, 0, edge, height);
-            float scale = Math.min(1f, edge / dp(85));
-            paint.setShader(waveFade);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            for (int band = 0; band < 2; band++) {
-                float center = height * (band == 0 ? 0.28f : 0.76f);
-                float direction = (band == 0 ? 1f : -1f) * (mirrored ? -1f : 1f);
-                for (int n = 0; n < 15; n++) {
-                    float spread = (n - 7) / 7f;
-                    float drift = (float) Math.sin(phase + band * 1.8f + spread * 0.25f) * height * 0.035f;
-                    path.reset();
-                    for (int step = 0; step <= 28; step++) {
-                        float x = step / 28f;
-                        float envelope = 1f - x;
-                        float curve = (float) Math.sin(x * 2.5f + phase + band * 0.8f);
-                        float y = center + drift + direction * (x * height * 0.21f + curve * envelope * height * 0.055f)
-                            + spread * envelope * height * 0.11f;
-                        if (step == 0) path.moveTo(0, y);
-                        else path.lineTo(edge * x, y);
+        void activate() {
+            if (!animated || !resumed || failed || player != null || !isAvailable()) return;
+            try {
+                surface = new Surface(getSurfaceTexture());
+                final MediaPlayer next = new MediaPlayer();
+                player = next;
+                next.setSurface(surface);
+                next.setDataSource(BACKGROUND_VIDEO);
+                next.setLooping(true);
+                next.setVolume(0f, 0f);
+                next.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                    @Override public void onPrepared(MediaPlayer current) {
+                        if (player != current) return;
+                        removeCallbacks(prepareTimeout);
+                        prepared = true;
+                        videoWidth = current.getVideoWidth();
+                        videoHeight = current.getVideoHeight();
+                        fitVideo();
+                        try {
+                            current.setVolume(0f, 0f);
+                            if (resumed) current.start();
+                        } catch (RuntimeException error) { fail(); }
                     }
-                    float focus = 1f - Math.abs(spread);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(Math.max(0.65f, dp(1) * (n == 7 ? 1.05f : 0.42f)));
-                    paint.setColor(Color.WHITE);
-                    paint.setAlpha((int) ((n == 7 ? 132 : 12 + focus * 43) * scale));
-                    canvas.drawPath(path, paint);
-                }
+                });
+                next.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
+                    @Override public void onVideoSizeChanged(MediaPlayer current, int width, int height) {
+                        if (player != current) return;
+                        videoWidth = width;
+                        videoHeight = height;
+                        fitVideo();
+                    }
+                });
+                next.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                    @Override public boolean onError(MediaPlayer current, int what, int extra) {
+                        if (player == current) fail();
+                        return true;
+                    }
+                });
+                next.prepareAsync();
+                postDelayed(prepareTimeout, 15000L);
+            } catch (Exception error) {
+                fail();
             }
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            float spacing = Math.max(dp(5), edge / 21f);
-            float pulse = (float) Math.sin(phase * 2f);
-            for (int i = 0; i < 18; i++) {
-                float taper = 1f - Math.abs(i - 8.5f) / 9f;
-                float rhythm = (float) Math.abs(Math.sin(i * 1.23f + phase * 2f));
-                float bar = (dp(2) + dp(17) * taper * rhythm) * scale;
-                float x = dp(4) + i * spacing;
-                paint.setColor(Color.argb((int) ((14 + taper * 84) * scale), 255, 255, 255));
-                canvas.drawRoundRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, 1f, 1f, paint);
+        }
+
+        private void fitVideo() {
+            if (videoWidth <= 0 || videoHeight <= 0 || getWidth() <= 0 || getHeight() <= 0) return;
+            float scale = Math.max(getWidth() / (float) videoWidth, getHeight() / (float) videoHeight);
+            Matrix transform = new Matrix();
+            transform.setScale(videoWidth * scale / getWidth(), videoHeight * scale / getHeight(),
+                getWidth() * 0.5f, getHeight() * 0.5f);
+            setTransform(transform);
+        }
+
+        private void fail() {
+            failed = true;
+            stopVideo();
+        }
+
+        void stopVideo() {
+            removeCallbacks(prepareTimeout);
+            setAlpha(0f);
+            prepared = false;
+            MediaPlayer previous = player;
+            player = null;
+            if (previous != null) {
+                previous.setOnPreparedListener(null);
+                previous.setOnVideoSizeChangedListener(null);
+                previous.setOnErrorListener(null);
+                previous.release();
             }
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 4; j++) {
-                    float x = edge * 0.42f + j * dp(7);
-                    float y = height * (mirrored ? 0.12f : 0.88f) + i * dp(7);
-                    float light = (float) Math.sin(phase + i * 0.6f + j * 0.45f);
-                    paint.setColor(Color.argb((int) ((48 + light * 24) * scale), 255, 255, 255));
-                    canvas.drawCircle(x, y, Math.max(0.75f, dp(1) * 0.65f), paint);
-                }
+            if (surface != null) {
+                surface.release();
+                surface = null;
             }
-            paint.setColor(Color.argb((int) ((25 + pulse * 12) * scale), 255, 255, 255));
-            float x = edge * 0.58f;
-            canvas.drawRect(x, height * 0.04f, x + Math.max(1f, dp(1) * 0.6f), height * 0.19f, paint);
-            canvas.drawRect(x, height * 0.81f, x + Math.max(1f, dp(1) * 0.6f), height * 0.96f, paint);
-            canvas.restore();
+        }
+
+        @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+            activate();
+        }
+
+        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
+            fitVideo();
+        }
+
+        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+            stopVideo();
+            return true;
+        }
+
+        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+            if (prepared && getAlpha() == 0f) setAlpha(VIDEO_OPACITY);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            stopVideo();
+            super.onDetachedFromWindow();
         }
     }
 
     private void present(LinearLayout panel, Runnable cancel) {
-        clearStage();
         if (!alive()) return;
-        stage = new Stage(panel);
         backAction = cancel;
-        activity.setContentView(stage);
+        if (stage == null) {
+            stage = new Stage(panel);
+            activity.setContentView(stage);
+        } else {
+            stage.setPanel(panel);
+        }
+        stage.video.activate();
+    }
+
+    void resume() {
+        resumed = true;
+        if (stage != null) stage.video.activate();
+    }
+
+    void pause() {
+        resumed = false;
+        if (stage != null) stage.video.stopVideo();
     }
 
     boolean handleBack() {
@@ -479,16 +525,18 @@ final class ReleaseUi {
         return true;
     }
 
-    private void clearStage() {
+    void dispose() {
+        pause();
         if (stage != null) {
             stage.removeAllViews();
             stage = null;
         }
-        backAction = null;
+        dismiss();
     }
 
     void dismiss() {
-        clearStage();
+        backAction = null;
+        if (stage != null) stage.content.removeAllViews();
         progressTitle = null;
         progressValue = null;
         progressDetail = null;
