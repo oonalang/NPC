@@ -37,18 +37,15 @@ inline void Build(ImFontAtlas& atlas) {
 inline void DrawEye(ImDrawList* draw, ImRect bounds, ImU32 tint = IM_COL32_WHITE) {
     if (!draw || eyeUv1.x <= eyeUv0.x || bounds.GetWidth() <= 0 || bounds.GetHeight() <= 0) return;
     // Center-crop the horizontal illustration to fit each header without stretching the eye.
-    const float tx=(eyeUv1.x-eyeUv0.x)/eyeWidth*.5f, ty=(eyeUv1.y-eyeUv0.y)/eyeHeight*.5f;
-    ImVec2 uv0(eyeUv0.x+tx,eyeUv0.y+ty),uv1(eyeUv1.x-tx,eyeUv1.y-ty);
+    ImVec2 uv0 = eyeUv0, uv1 = eyeUv1;
     const float sourceAspect = static_cast<float>(eyeWidth) / eyeHeight;
     const float targetAspect = bounds.GetWidth() / bounds.GetHeight();
     if (targetAspect > sourceAspect) {
-        const float span=uv1.y-uv0.y, keep=sourceAspect/targetAspect;
-        const float start=ImClamp(.53f-keep*.5f,0.f,1.f-keep), origin=uv0.y;
-        uv0.y=origin+span*start; uv1.y=origin+span*(start+keep);
+        const float crop = (1.f - sourceAspect / targetAspect) * .5f * (uv1.y - uv0.y);
+        uv0.y += crop; uv1.y -= crop;
     } else {
-        const float span=uv1.x-uv0.x, keep=targetAspect/sourceAspect;
-        const float start=ImClamp(.64f-keep*.5f,0.f,1.f-keep), origin=uv0.x;
-        uv0.x=origin+span*start; uv1.x=origin+span*(start+keep);
+        const float crop = (1.f - targetAspect / sourceAspect) * .5f * (uv1.x - uv0.x);
+        uv0.x += crop; uv1.x -= crop;
     }
     draw->AddImage(ImGui::GetIO().Fonts->TexID, bounds.Min, bounds.Max, uv0, uv1, tint);
 }
