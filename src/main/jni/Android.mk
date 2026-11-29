@@ -77,6 +77,7 @@ LOCAL_CPPFLAGS         += -Wno-error=c++11-narrowing -fms-extensions -fno-rtti -
 
 LOCAL_LDFLAGS          += -Wl,--gc-sections,--strip-all,--exclude-libs,ALL,-z,relro,-z,now,-z,noexecstack
 LOCAL_LDFLAGS          += -Wl,--version-script,$(LOCAL_PATH)/Security/exports.map -llog
+LOCAL_LDFLAGS          += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
 LOCAL_ARM_MODE         := arm
 LOCAL_LDLIBS           := -llog -landroid -lEGL -lGLESv3 -lGLESv2 -lGLESv1_CM -lz
 
