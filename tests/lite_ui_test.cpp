@@ -84,6 +84,45 @@ void Tap(ImVec2 point) {
     io.AddMouseButtonEvent(0,true); Frame();
     io.AddMouseButtonEvent(0,false); Frame(); Frame();
 }
+void ValidateIslands() {
+    auto* header=Find("SHAI##header");
+    auto* sidebar=Find("SHAI##sidebar");
+    auto* content=Find("SHAI##menu");
+    assert(header && sidebar && content && !Find("##footer"));
+    int roots=0;
+    for(const auto* window:GImGui->Windows)
+        if(window->Active && !window->Hidden && !window->IsFallbackWindow &&
+            !(window->Flags&(ImGuiWindowFlags_ChildWindow|ImGuiWindowFlags_Popup))) ++roots;
+    assert(roots==3);
+    const auto layout=lite_ui::MenuLayout(state,ImGui::GetIO().DisplaySize);
+    const auto position=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
+    assert(ImLengthSqr(header->Pos-position)<=2.f);
+    assert(std::fabs(header->Size.x-layout.size.x)<=1.f);
+    assert(sidebar->Pos.y>=header->Pos.y+header->Size.y+1.f);
+    assert(content->Pos.x>=sidebar->Pos.x+sidebar->Size.x+1.f);
+    assert(std::fabs(sidebar->Pos.y-content->Pos.y)<=1.f);
+    assert(std::fabs(sidebar->Size.y-content->Size.y)<=1.f);
+    for(const auto* window:{header,sidebar,content}) {
+        assert(window->ParentWindow==nullptr && (window->Flags&ImGuiWindowFlags_NoBackground));
+        assert(window->Flags&ImGuiWindowFlags_NoMove);
+        assert(window->Pos.x>=0 && window->Pos.y>=0);
+        assert(window->Pos.x+window->Size.x<=ImGui::GetIO().DisplaySize.x+1.f);
+        assert(window->Pos.y+window->Size.y<=ImGui::GetIO().DisplaySize.y+1.f);
+    }
+}
+void ValidatePalette() {
+    const auto previous=Comic::GetTheme();
+    Comic::SetAccent(previous.swatches[1]);lite_ui::Theme();
+    const auto& theme=Comic::GetTheme();const auto& style=ImGui::GetStyle();
+    assert(lite_colors::Accent==theme.accent && lite_colors::Primary==theme.accent);
+    assert(lite_colors::AccentDark==theme.accent_dark && lite_colors::BindItemBg==theme.accent_soft);
+    assert(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_ButtonHovered])==theme.accent);
+    assert(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_ButtonActive])==Comic::Detail::Mix(theme.accent,theme.cream,.16f));
+    assert(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_HeaderActive])==theme.accent_dark);
+    assert(ImGui::ColorConvertFloat4ToU32(style.Colors[ImGuiCol_ScrollbarGrabActive])==theme.accent);
+    Comic::GetTheme()=previous;lite_ui::Theme();
+    std::puts("Live accent: native control colors, pressed states, selections and scrollbar activation derive from the chosen swatch");
+}
 void ValidateLayouts() {
     auto& io = ImGui::GetIO();
     view.ready = view.authorized = true;
@@ -95,13 +134,10 @@ void ValidateLayouts() {
             for (int tab = 0; tab < 7; ++tab) {
                 state.tab = static_cast<lite_ui::Tab>(tab);
                 Frame(); Frame();
-                auto* root = Find("SHAINIME##menu");
-                assert(root && root->Pos.x >= 0 && root->Pos.y >= 0);
-                assert(root->Pos.x + root->Size.x <= size.x && root->Pos.y + root->Size.y <= size.y);
-                assert(root->Flags & ImGuiWindowFlags_NoMove);
+                ValidateIslands();
                 assert(!Find("ESP PREVIEW"));
                 for (const auto* child : GImGui->Windows) if (child->Active && child->ParentWindow &&
-                    std::strstr(child->Name,"SHAINIME##menu/"))
+                    std::strstr(child->Name,"SHAI##menu/"))
                     assert(std::fabs(child->CalcFontSize()-17.f*lite_widgets::scale)<.1f);
             }
         }
@@ -111,8 +147,34 @@ void ValidateLayouts() {
     state.music = true; Frame(); assert(musicCalls == 1);
     state.tab = lite_ui::Tab::Esp; Frame(); assert(musicCalls == 1);
     state.minimized = true; Frame(); assert(musicCalls == 1 && Find("##lite_restore"));
+    assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
     state = {};
-    std::puts("All seven native pages fit six viewports at three scales; optional music is lazy and the preview is absent");
+    std::puts("All seven native pages fit six viewports at three scales with exactly three detached roots and no footer; optional music is lazy");
+}
+void ValidateNavigation() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    state={};view.ready=view.authorized=view.interactive=true;view.startup={};
+    Frame();Frame();
+    for(int index=0;index<7;++index) {
+        auto* navigation=Find("/##navigation_");assert(navigation);
+        const auto point=navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(index*56.f+26.f)*lite_widgets::scale);
+        Tap(point);
+        assert(static_cast<int>(state.tab)==index && state.section==0 && !state.placement.Tracking());
+        ValidateIslands();
+    }
+    auto* content=Find("SHAI##menu");assert(content);
+    const auto section=content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale;
+    Tap(section);assert(state.section==1 && Find("/configs_"));
+    auto* navigation=Find("/##navigation_");assert(navigation);
+    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
+    assert(state.section==0 && Find("/menu_"));
+    auto* header=Find("SHAI##header");assert(header);
+    Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
+    assert(state.minimized && Find("##lite_restore"));
+    assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
+    state={};io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);Frame();Frame();
+    std::puts("Navigation: all seven touch categories, section selection/reset and header minimize control preserve native state and restoration entry point");
 }
 std::uint64_t DrawHash() {
     std::uint64_t result=1469598103934665603ull;
@@ -177,7 +239,7 @@ void ValidateStartup() {
     for (bool pending : {false,true}) {
         view.pending = pending;
         Frame(); Frame();
-        const auto* login = Find("SHAINIME##login");
+        const auto* login = Find("SHAI##login");
         assert(login);
         const auto center = login->Pos + login->Size*.5f;
         assert(ImLengthSqr(center-io.DisplaySize*.5f) < 1.f);
@@ -187,9 +249,9 @@ void ValidateStartup() {
         }
     }
     view.authorized = true; view.pending = false; view.preparation = 2.f/3.f;
-    Frame(); assert(!Find("SHAINIME##menu"));
+    Frame(); assert(!Find("SHAI##menu"));
     assert(previousMusic == musicCalls && previousSkins == skinCalls);
-    view.ready = true; Frame(); assert(Find("SHAINIME##menu"));
+    view.ready = true; Frame(); assert(Find("SHAI##menu"));
     std::puts("Login stays centered, pending controls stay blocked, and menu callbacks wait for feature preparation");
 }
 ImRect checkRect, sliderRect, buttonRect, inputRect, comboRect, choiceRect;
@@ -203,9 +265,9 @@ ImGuiWindow* scrollWindow = nullptr;
 char text[32] = "";
 void ControlsFrame() {
     ImGui::NewFrame(); custom::UpdateTouchScroll(); lite_ui::Theme(); lite_widgets::scale = 1;
-    ImGui::SetNextWindowPos({20,20}); ImGui::SetNextWindowSize({380,280});
+    ImGui::SetNextWindowPos({20,20}); ImGui::SetNextWindowSize({380,500});
     ImGui::Begin("Control fixture",nullptr,ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
-    ImGui::BeginChild("Pan controls",{340,200},false,ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
+    ImGui::BeginChild("Pan controls",{340,420},false,ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
     scrollWindow = ImGui::GetCurrentWindow();
     lite_widgets::Checkbox("Checkbox",&checked); checkRect = GImGui->LastItemData.Rect;
     lite_widgets::SliderFloat("Slider",&slider,0,1,"%.2f"); sliderRect = GImGui->LastItemData.Rect;
@@ -364,12 +426,13 @@ void ValidateDiagnostics() {
     for(float width:{180.f,230.f,330.f}) for(float scale:{.85f,1.f,1.35f}) {
         auto* panel=DiagnosticFrame(width,scale,1016);assert(panel);
         panel=DiagnosticFrame(width,scale,1016);
-        assert(panel->Flags&ImGuiWindowFlags_NoScrollbar);
+        assert(!(panel->Flags&ImGuiWindowFlags_NoScrollWithMouse));
         ImGui::SetScrollY(panel,panel->ScrollMax.y+panel->Size.y);
         for(int settle=0;settle<90;++settle) panel=DiagnosticFrame(width,scale,1016);
-        if(std::fabs(panel->Scroll.y-panel->ScrollMax.y)>=1.f)
+        if(std::fabs(panel->Scroll.y-panel->ScrollMax.y)>1.01f)
             std::fprintf(stderr,"Diagnostic scroll width %.1f scale %.2f: %.3f / %.3f\n",width,scale,panel->Scroll.y,panel->ScrollMax.y);
-        assert(std::fabs(panel->Scroll.y-panel->ScrollMax.y)<1.f);
+        // ImGui rounds scroll positions to pixels while content height may remain fractional.
+        assert(std::fabs(panel->Scroll.y-panel->ScrollMax.y)<=1.01f);
         assert(diagnosticTextRect.Max.y<=panel->InnerRect.Max.y+1.f);
         DiagnosticFrame(width,scale,3000);DiagnosticFrame(width,scale,999);
         DiagnosticFrame(width,scale,1016,PhantomTrigger::DecisionStatus::Firing);
@@ -474,13 +537,13 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidateLayouts(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
-    ValidateBlur();ValidateSidebarReference();
-    io.DisplaySize = {1280,720}; state = {}; view.ready = true;
+    ValidateBlur();ValidatePanelSeparation();
+    io.DisplaySize = {1280,720}; state = {}; view.ready = true; view.fps = 60;
     const char* names[]{"home","esp","aim","trigger","memory","skins","settings"};
-    for (int tab=0;tab<7;++tab) { state.tab=static_cast<lite_ui::Tab>(tab); PrepareSidebar(); Frame(); Frame(); Screenshot(output/(std::string(names[tab])+".ppm"),true); }
+    for (int tab=0;tab<7;++tab) { state.tab=static_cast<lite_ui::Tab>(tab); PrepareSidebar(); for(int settle=0;settle<12;++settle) Frame(); Screenshot(output/(std::string(names[tab])+".ppm"),true); }
     DiagnosticFrame(330,1,1016);DiagnosticFrame(330,1,1016);Screenshot(output/"trigger-diagnostic.ppm");
     DiagnosticFrame(180,1,1016);auto* diagnostic=DiagnosticFrame(180,1,1016);
     ImGui::SetScrollY(diagnostic,diagnostic->ScrollMax.y+diagnostic->Size.y);
@@ -494,10 +557,10 @@ int main(int argc, char** argv) {
     for(int settle=0;settle<50;++settle) KeyboardFrame();Screenshot(output/"keyboard-portrait.ppm",true);
     keyboardOpen=false;KeyboardFrame();
     io.DisplaySize={1280,720};state={};state.tab=lite_ui::Tab::Settings;state.zoom=.85f;
-    PrepareSidebar();Frame();Frame();Screenshot(output/"menu-size-small.ppm",true);
-    state.zoom=1.f;PrepareSidebar();Frame();Frame();Screenshot(output/"menu-size-full.ppm",true);
+    PrepareSidebar();for(int settle=0;settle<12;++settle) Frame();Screenshot(output/"menu-size-small.ppm",true);
+    state.zoom=1.f;PrepareSidebar();for(int settle=0;settle<12;++settle) Frame();Screenshot(output/"menu-size-full.ppm",true);
     state.minimized=true;PrepareSidebar();Frame();Frame();Screenshot(output/"restore.ppm",true);state.minimized=false;
-    state = {}; state.tab = lite_ui::Tab::Memory; io.DisplaySize = {360,780}; PrepareSidebar(); Frame(); Frame(); Screenshot(output/"portrait.ppm",true);
+    state = {}; state.tab = lite_ui::Tab::Memory; io.DisplaySize = {360,780}; PrepareSidebar(); for(int settle=0;settle<12;++settle) Frame(); Screenshot(output/"portrait.ppm",true);
     state = {}; io.DisplaySize = {960,540}; view.ready = view.authorized = false; view.sidebarTexture=allowedTexture=nullptr; Frame(); Frame(); Screenshot(output/"login.ppm");
     view.pending = true; Frame(); Screenshot(output/"authenticating.ppm");
     view.authorized = true; view.pending = false; view.preparation = 2.f/3.f; Frame(); Screenshot(output/"loading.ppm");

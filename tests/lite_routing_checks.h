@@ -32,6 +32,27 @@ void ValidateRouting() {
         router.Filter(0,0,{},Phase::Ended);
         assert(router.Filter(1,3,{.5f,.5f},Phase::Began)==0);
     }
+    const auto header=Find("SHAI##header"),sidebar=Find("SHAI##sidebar"),content=Find("SHAI##menu");
+    assert(header && sidebar && content);
+    router.Publish(lite_routing::VisibleRegions());
+    for(const auto* island:{header,sidebar,content}) {
+        const auto cutPoint=island->Pos+ImVec2(1,1);
+        router.Filter(0,0,{},Phase::Ended);
+        assert(router.Filter(1,5,{cutPoint.x/io.DisplaySize.x,cutPoint.y/io.DisplaySize.y},Phase::Began)==1);
+        router.Filter(0,0,{},Phase::Ended);
+        const auto inside=island->Pos+island->Size*.5f;
+        assert(router.Filter(1,5,{inside.x/io.DisplaySize.x,inside.y/io.DisplaySize.y},Phase::Began)==0);
+    }
+    const ImVec2 gutterPoints[] = {
+        {header->Pos.x+header->Size.x*.5f,(header->Pos.y+header->Size.y+content->Pos.y)*.5f},
+        {(sidebar->Pos.x+sidebar->Size.x+content->Pos.x)*.5f,content->Pos.y+content->Size.y*.5f}
+    };
+    router.Publish(lite_routing::VisibleRegions());
+    for(const auto point:gutterPoints) {
+        router.Filter(0,0,{},Phase::Ended);
+        assert(router.Filter(1,4,{point.x/io.DisplaySize.x,point.y/io.DisplaySize.y},Phase::Began)==1);
+        assert(router.Filter(1,4,{.5f,.5f},Phase::Moved)==1);
+    }
     router.Filter(0,0,{},Phase::Ended);
     state.tab=lite_ui::Tab::Esp;Config={};Frame();Frame();router.Publish(lite_routing::VisibleRegions());
     auto* players=Find("/players_");assert(players);
@@ -59,24 +80,28 @@ void ValidateMenuDrag() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     const bool trickle=io.ConfigInputTrickleEventQueue;lite_touch::Input::Configure(io);
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);state={};view.ready=view.authorized=view.interactive=true;view.startup={};
-    Frame();Frame();auto* root=Find("SHAINIME##menu");assert(root);
-    const auto original=root->Pos;
+    Frame();Frame();auto* root=Find("SHAI##menu");auto* header=Find("SHAI##header");
+    auto* sidebar=Find("SHAI##sidebar");assert(root && header && sidebar);
+    const auto original=header->Pos,contentOffset=root->Pos-header->Pos,sideOffset=sidebar->Pos-header->Pos;
     const auto start=original+ImVec2(35,35);
     io.AddMousePosEvent(start.x,start.y);io.AddMouseButtonEvent(0,true);Frame();
     io.AddMousePosEvent(start.x+80,start.y+20);Frame();
-    assert(root->Pos.x>=original.x+78 && root->Pos.x<=original.x+81);
-    assert(root->Pos.y>=0 && root->Pos.y+root->Size.y<=io.DisplaySize.y);
-    io.AddMousePosEvent(-500,-500);Frame();assert(root->Pos.x==0 && root->Pos.y==0);
+    assert(header->Pos.x>=original.x+78 && header->Pos.x<=original.x+81);
+    assert(ImLengthSqr(root->Pos-header->Pos-contentOffset)<2.f);
+    assert(ImLengthSqr(sidebar->Pos-header->Pos-sideOffset)<2.f);
+    const auto layout=lite_ui::MenuLayout(state,io.DisplaySize);
+    assert(header->Pos.y>=0 && header->Pos.y+layout.size.y<=io.DisplaySize.y+1.f);
+    io.AddMousePosEvent(-500,-500);Frame();assert(header->Pos.x==0 && header->Pos.y==0);
     io.AddMouseButtonEvent(0,false);Frame();Frame();assert(!state.placement.Tracking());
-    const auto settled=root->Pos;
-    Tap(settled+ImVec2(35,35));assert(ImLengthSqr(root->Pos-settled)<1);
-    const auto body=settled+ImVec2(root->Size.x*.75f,root->Size.y*.5f);
+    const auto settled=header->Pos,contentSettled=root->Pos;
+    Tap(settled+ImVec2(35,35));assert(ImLengthSqr(header->Pos-settled)<1);
+    const auto body=contentSettled+ImVec2(root->Size.x*.75f,root->Size.y*.5f);
     io.AddMousePosEvent(body.x,body.y);io.AddMouseButtonEvent(0,true);Frame();
     io.AddMousePosEvent(body.x-60,body.y-60);Frame();
-    io.AddMouseButtonEvent(0,false);Frame();Frame();assert(ImLengthSqr(root->Pos-settled)<1);
+    io.AddMouseButtonEvent(0,false);Frame();Frame();assert(ImLengthSqr(header->Pos-settled)<1);
     io.DisplaySize={640,360};Frame();Frame();
-    assert(root->Pos.x>=0 && root->Pos.y>=0 && root->Pos.x+root->Size.x<=640 && root->Pos.y+root->Size.y<=360);
+    ValidateIslands();
     io.ConfigInputTrickleEventQueue=trickle;io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
     io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);state={};Frame();
-    std::puts("Menu dragging: title-only movement, screen clamping, persistent placement, resize bounds and content-scroll separation passed");
+    std::puts("Menu dragging: header-only group movement, invariant island offsets, screen clamping, persistent placement, resize bounds and content-scroll separation passed");
 }

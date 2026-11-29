@@ -2,6 +2,8 @@
 #include "../ImGui/imgui.h"
 #include <cstddef>
 #include "SakugaArt.h"
+#include "ComicAssets.h"
+#include "ComicWidgets.h"
 
 extern "C" {
 extern const unsigned char lite_body_start[], lite_body_end[];
@@ -15,6 +17,8 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
                   const void* title, std::size_t titleSize,
                   const void* icons, std::size_t iconsSize) {
     sakuga_art::Register(atlas);
+    comic_assets::Register(atlas);
+    atlas.TexDesiredWidth = 1024;
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
     config.OversampleH = config.OversampleV = 1;
@@ -26,12 +30,15 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
     config.MergeMode = true;
     atlas.AddFontFromMemoryTTF(const_cast<void*>(icons), static_cast<int>(iconsSize), 17.f,&config,iconRanges);
     config.MergeMode = false;
-    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(title), static_cast<int>(titleSize), 30.f,
+    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(title), static_cast<int>(titleSize), 48.f,
         &config, atlas.GetGlyphRangesDefault());
+    Comic::GetTheme().body_font = regular;
+    Comic::GetTheme().comic_font = heading;
     return {regular, heading};
 }
 inline void Build(ImFontAtlas& atlas) {
     atlas.Build();
     sakuga_art::Build(atlas);
+    comic_assets::Build(atlas);
 }
 }

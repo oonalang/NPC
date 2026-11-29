@@ -80,8 +80,9 @@ void ValidatePolledTouch() {
     poll(inside-ImVec2(0,600),Phase::Ended); empty();
     assert(comboOpen && choice==0 && popup->Scroll.y>500);
     const auto parentScroll=scrollWindow->Scroll.y;
-    poll(inside,Phase::Began); poll(inside-ImVec2(0,900),Phase::Moved);
-    poll(inside-ImVec2(0,900),Phase::Ended); empty();
+    const float remainingTravel=popup->ScrollMax.y+200.f;
+    poll(inside,Phase::Began); poll(inside-ImVec2(0,remainingTravel),Phase::Moved);
+    poll(inside-ImVec2(0,remainingTravel),Phase::Ended); empty();
     assert(comboOpen && popup->Scroll.y==popup->ScrollMax.y && scrollWindow->Scroll.y==parentScroll);
     assert(popup->InnerRect.Contains(lastChoiceRect.GetCenter()));
     const auto last=lastChoiceRect.GetCenter(); poll(last,Phase::Began); poll(last+ImVec2(4,-6),Phase::Ended); empty();
