@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.Intent;
+import android.content.DialogInterface;
+import android.util.Log;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -33,6 +35,7 @@ public class MainActivity extends Activity {
         "com.activision.callofduty.shooter.CODMainActivity"
     };
 
+    private static final String TAG = "EthnirLauncher";
     public boolean hasLaunched = false;
     private boolean loading;
     private ProgressDialog progressDialog;
@@ -41,6 +44,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         if (hasLaunched) return;
         hasLaunched = true;
+        Log.i(TAG, "Catalog launcher started; SDK=" + Build.VERSION.SDK_INT);
         showCatalog();
     }
 
@@ -53,9 +57,22 @@ public class MainActivity extends Activity {
     private void showFailure(String title, String message) {
         if (isFinishing()) return;
         new AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setPositiveButton("Retry", (dialog, which) -> showCatalog())
-            .setNegativeButton("Close", (dialog, which) -> finish())
-            .setOnCancelListener(dialog -> finish()).show();
+            .setPositiveButton("Retry", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) { showCatalog(); }
+            })
+            .setNegativeButton("Close", closeListener())
+            .setOnCancelListener(cancelListener()).show();
+    }
+
+    private DialogInterface.OnClickListener closeListener() {
+        return new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface dialog, int which) { finish(); }
+        };
+    }
+    private DialogInterface.OnCancelListener cancelListener() {
+        return new DialogInterface.OnCancelListener() {
+            @Override public void onCancel(DialogInterface dialog) { finish(); }
+        };
     }
 
     private ProgressDialog progress(String message, boolean horizontal) {
@@ -74,7 +91,7 @@ public class MainActivity extends Activity {
             try { return OnlineRelease.catalog(); }
             catch (Exception failure) { error = OnlineRelease.describe(failure); return null; }
         }
-        @Override protected void onPostExecute(List<OnlineRelease> releases) {
+        @Override protected void onPostExecute(final List<OnlineRelease> releases) {
             progressDialog.dismiss();
             loading = false;
             if (isFinishing()) return;
@@ -98,15 +115,18 @@ public class MainActivity extends Activity {
                     return row;
                 }
             };
-            new AlertDialog.Builder(MainActivity.this).setTitle("Select edition").setAdapter(adapter, (dialog, which) -> {
-                if (loading) return;
-                OnlineRelease selected=releases.get(which);
-                if (!selected.active()) { showCatalog(); return; }
-                loading=true;
-                new FileDownloadTask(selected).execute();
-            }).setNeutralButton("Refresh", (dialog, which) -> showCatalog())
-              .setNegativeButton("Close", (dialog, which) -> finish())
-              .setOnCancelListener(dialog -> finish()).show();
+            new AlertDialog.Builder(MainActivity.this).setTitle("Select edition").setAdapter(adapter, new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) {
+                    if (loading) return;
+                    OnlineRelease selected=releases.get(which);
+                    if (!selected.active()) { showCatalog(); return; }
+                    loading=true;
+                    new FileDownloadTask(selected).execute();
+                }
+            }).setNeutralButton("Refresh", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) { showCatalog(); }
+            }).setNegativeButton("Close", closeListener())
+              .setOnCancelListener(cancelListener()).show();
         }
     }
 
@@ -192,14 +212,24 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(MainActivity.this)) {
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName())));
                 }
+                Log.i(TAG, "Loading verified edition " + release.edition);
                 System.load(library.getAbsolutePath());
+                Log.i(TAG, "Native load returned; starting activity");
                 startActivity(new Intent(MainActivity.this,Class.forName(game)));
-            } catch (Exception | LinkageError failure) {
-                new AlertDialog.Builder(MainActivity.this).setTitle("Unable to launch")
-                    .setMessage("The selected build could not be started. Close the launcher and restart before choosing another edition.")
-                    .setPositiveButton("Close",(dialog,which)->finish())
-                    .setOnCancelListener(dialog->finish()).show();
+            } catch (Exception failure) {
+                launchFailure(failure);
+            } catch (LinkageError failure) {
+                launchFailure(failure);
             }
+        }
+        private void launchFailure(Throwable failure) {
+            Log.e(TAG, "Launch failed", failure);
+            String detail = failure.getMessage();
+            new AlertDialog.Builder(MainActivity.this).setTitle("Unable to launch")
+                .setMessage(failure.getClass().getSimpleName() + (detail == null ? "" : ": " + detail)
+                    + "\nClose and restart before choosing another edition.")
+                .setPositiveButton("Close", closeListener())
+                .setOnCancelListener(cancelListener()).show();
         }
     }
 }

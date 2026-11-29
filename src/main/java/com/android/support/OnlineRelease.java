@@ -68,7 +68,8 @@ final class OnlineRelease {
             int status=connection.getResponseCode();
             if(status!=200) throw new HttpFailure(status);
             return connection;
-        } catch(IOException | RuntimeException error) { connection.disconnect(); throw error; }
+        } catch(IOException error) { connection.disconnect(); throw error; }
+        catch(RuntimeException error) { connection.disconnect(); throw error; }
     }
 
     private static final class HttpFailure extends IOException {
@@ -127,8 +128,12 @@ final class OnlineRelease {
     static List<OnlineRelease> catalog() throws IOException,GeneralSecurityException,JSONException {
         HttpsURLConnection connection=open(API+"?action=catalog");
         byte[] bytes;
-        try { bytes=bounded(connection.getInputStream(),32768); }
-        finally { connection.disconnect(); }
+        try {
+            String type=connection.getContentType();
+            if(type==null || !type.toLowerCase(java.util.Locale.US).startsWith("application/json"))
+                throw new IOException("Expected catalog JSON; server returned "+type);
+            bytes=bounded(connection.getInputStream(),32768);
+        } finally { connection.disconnect(); }
         JSONObject catalog=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
         JSONArray entries=catalog.getJSONArray("releases");
         if(catalog.getInt("schema")!=1 || entries.length()>3) throw new GeneralSecurityException("Catalog schema");
@@ -192,6 +197,8 @@ final class OnlineRelease {
         if(error instanceof SSLException) return "The phone rejected the release server's TLS certificate.";
         if(error instanceof GeneralSecurityException) return "Build signature or contents could not be verified. Check the signing key and re-upload the release.";
         if(error instanceof JSONException) return "The release server returned an invalid catalog.";
+        if(error instanceof IOException && error.getMessage()!=null)
+            return "Unable to retrieve the release: "+error.getMessage();
         return "Unable to retrieve the release. Check the server and connection.";
     }
 }
