@@ -2,14 +2,11 @@ package com.android.support;
 
 import android.app.Activity;
 import android.app.ActionBar;
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
-import android.graphics.Matrix;
-import android.graphics.SurfaceTexture;
-import android.media.MediaPlayer;
-import android.view.Surface;
-import android.view.TextureView;
+import android.graphics.Path;
 import android.os.Build;
-import android.util.Log;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -31,16 +28,9 @@ import java.util.List;
 import java.util.Locale;
 
 final class ReleaseUi {
-    private static final String BACKGROUND_VIDEO = "https://i.imgur.com/bmOzoOQ.mp4";
     private static final int BG = 0xff000000;
-    private static final int VIDEO_SCRIM = 0x59000000;
-    private static final int SURFACE = 0x66121212;
-    private static final int BORDER = 0x607f7f7f;
-    private static final int PRIMARY = 0xe8ffffff;
-    private static final Typeface DISPLAY = Typeface.create("sans-serif-condensed-medium", Typeface.NORMAL);
-    private static final Typeface WORDMARK = Typeface.create("sans-serif-black", Typeface.NORMAL);
-    private static final Typeface BODY = Typeface.create("sans-serif", Typeface.NORMAL);
-    private static final Typeface DIGITS = Typeface.create("monospace", Typeface.NORMAL);
+    private static final int SURFACE = 0xff080808;
+    private static final int BORDER = 0xff656565;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
@@ -51,7 +41,6 @@ final class ReleaseUi {
 
     private final Activity activity;
     private Stage stage;
-    private boolean resumed;
     private Runnable backAction;
     private TextView progressTitle, progressValue, progressDetail;
     private Track progressTrack;
@@ -60,7 +49,6 @@ final class ReleaseUi {
         this.activity = activity;
         Window window = activity.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(BG));
-        window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         window.setStatusBarColor(BG);
@@ -82,15 +70,14 @@ final class ReleaseUi {
     private GradientDrawable surface(int fill, int stroke) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
-        shape.setCornerRadius(dp(12));
-        if (stroke != 0) shape.setStroke(Math.max(1, dp(1)), stroke);
+        if (stroke != 0) shape.setStroke(dp(1), stroke);
         return shape;
     }
 
     private StateListDrawable clickableSurface(int fill, int stroke, int pressed) {
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[] {android.R.attr.state_pressed}, surface(pressed, 0xc0ffffff));
-        state.addState(new int[] {android.R.attr.state_focused}, surface(fill, 0xc0ffffff));
+        state.addState(new int[] {android.R.attr.state_pressed}, surface(pressed, WHITE));
+        state.addState(new int[] {android.R.attr.state_focused}, surface(fill, WHITE));
         state.addState(new int[] {}, surface(fill, stroke));
         return state;
     }
@@ -113,7 +100,7 @@ final class ReleaseUi {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setTypeface(medium ? DISPLAY : BODY);
+        view.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         view.setIncludeFontPadding(false);
         return view;
     }
@@ -142,9 +129,8 @@ final class ReleaseUi {
         LinearLayout panel = column();
         panel.setPadding(0, dp(20), 0, dp(20));
         LinearLayout header = row();
-        TextView brand = text("SHAI.", 27, WHITE, true);
-        brand.setTypeface(WORDMARK);
-        brand.setLetterSpacing(0.18f);
+        TextView brand = text("SHAI.", 25, WHITE, true);
+        brand.setLetterSpacing(0.22f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
         line(panel, 15);
@@ -152,9 +138,7 @@ final class ReleaseUi {
     }
 
     private void heading(LinearLayout panel, String title, String subtitle) {
-        TextView headline = text(title, 28, WHITE, true);
-        headline.setLetterSpacing(0.015f);
-        add(panel, headline, 18);
+        add(panel, text(title, 25, WHITE, true), 18);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView description = text(subtitle, 13, MUTED, false);
             description.setLineSpacing(dp(3), 1f);
@@ -168,7 +152,7 @@ final class ReleaseUi {
         view.setText(title);
         view.setTextSize(13);
         view.setTextColor(primary ? BG : WHITE);
-        view.setTypeface(DISPLAY);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         view.setLetterSpacing(0.04f);
         view.setMinWidth(0);
         view.setMinimumWidth(0);
@@ -176,9 +160,8 @@ final class ReleaseUi {
         view.setMinimumHeight(dp(48));
         view.setPadding(dp(12), dp(10), dp(12), dp(10));
         view.setStateListAnimator(null);
-        view.setBackgroundTintList(null);
-        view.setBackground(clickableSurface(primary ? PRIMARY : 0x55121212,
-            primary ? 0x80ffffff : BORDER, primary ? 0xf5ffffff : 0x99242424));
+        view.setBackground(clickableSurface(primary ? WHITE : BG,
+            primary ? WHITE : BORDER, primary ? 0xffd5d5d5 : 0xff242424));
         view.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View ignored) { action.run(); }
         });
@@ -208,15 +191,13 @@ final class ReleaseUi {
         LinearLayout item = row();
         item.setMinimumHeight(dp(66));
         item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setBackground(active ? clickableSurface(SURFACE, 0x907f7f7f, 0x99202020)
-            : surface(0x44121212, BORDER));
+        item.setBackground(active ? clickableSurface(SURFACE, 0xff8a8a8a, 0xff202020)
+            : surface(BG, BORDER));
 
         TextView number = label(editionNumber(release), DIM);
-        number.setTypeface(DIGITS);
         item.addView(number, new LinearLayout.LayoutParams(dp(30), -2));
 
-        TextView name = text(release.label, 16, active ? WHITE : MUTED, true);
-        name.setLetterSpacing(0.035f);
+        TextView name = text(release.label, 15, active ? WHITE : MUTED, true);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
         nameParams.rightMargin = dp(8);
         item.addView(name, nameParams);
@@ -275,7 +256,6 @@ final class ReleaseUi {
         progressTitle = text(title, 18, WHITE, true);
         add(panel, progressTitle, 10);
         progressValue = text("—", 46, WHITE, true);
-        progressValue.setTypeface(DIGITS);
         add(panel, progressValue, 14);
         progressTrack = new Track();
         LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(-1, dp(3));
@@ -300,7 +280,7 @@ final class ReleaseUi {
     }
 
     private final class Track extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = new Paint();
         private int value;
 
         Track() {
@@ -315,10 +295,9 @@ final class ReleaseUi {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             paint.setColor(BORDER);
-            float radius = getHeight() * 0.5f;
-            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, paint);
-            paint.setColor(PRIMARY);
-            if (value > 0) canvas.drawRoundRect(0, 0, getWidth() * value / 100f, getHeight(), radius, radius, paint);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
+            paint.setColor(WHITE);
+            canvas.drawRect(0, 0, getWidth() * value / 100f, getHeight(), paint);
         }
     }
 
@@ -332,32 +311,20 @@ final class ReleaseUi {
 
     private final class Stage extends FrameLayout {
         private final ScrollView content;
-        private final VideoBackground video;
 
         Stage(LinearLayout panel) {
             super(activity);
             setBackgroundColor(BG);
             setFitsSystemWindows(true);
-            View shade = new View(activity);
-            shade.setBackgroundColor(BG);
-            shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            shade.setClickable(false);
-            video = new VideoBackground(shade);
-            video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(video, new FrameLayout.LayoutParams(-1, -1));
-            addView(shade, new FrameLayout.LayoutParams(-1, -1));
+            EdgeMotion motion = new EdgeMotion();
+            motion.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(motion, new FrameLayout.LayoutParams(-1, -1));
             content = new ScrollView(activity);
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
             content.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            setPanel(panel);
-            addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        }
-
-        void setPanel(LinearLayout panel) {
-            content.removeAllViews();
             content.addView(panel, new ScrollView.LayoutParams(-1, -2));
-            content.scrollTo(0, 0);
+            addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -368,171 +335,100 @@ final class ReleaseUi {
         }
     }
 
-    private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
-        private MediaPlayer player;
-        private Surface surface;
-        private boolean prepared;
-        private boolean failed;
-        private int videoWidth, videoHeight;
-        private final View shade;
-        private final Runnable prepareTimeout = new Runnable() {
-            @Override public void run() {
-                if (player != null && shade.getTag() == null) {
-                    Log.w("SHAI.Video", "Timed out waiting for the first video frame");
-                    fail();
-                }
-            }
-        };
+    private final class EdgeMotion extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final long origin = SystemClock.uptimeMillis();
+        private final boolean animated = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
 
-        VideoBackground(View shade) {
+        EdgeMotion() {
             super(activity);
-            this.shade = shade;
-            setOpaque(true);
             setFocusable(false);
             setClickable(false);
-            setSurfaceTextureListener(this);
         }
 
-        void activate() {
-            if (!resumed || failed || player != null || !isAvailable()) return;
-            try {
-                surface = new Surface(getSurfaceTexture());
-                final MediaPlayer next = new MediaPlayer();
-                player = next;
-                next.setSurface(surface);
-                next.setDataSource(BACKGROUND_VIDEO);
-                next.setLooping(true);
-                next.setVolume(0f, 0f);
-                next.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-                    @Override public void onPrepared(MediaPlayer current) {
-                        if (player != current) return;
-                        prepared = true;
-                        videoWidth = current.getVideoWidth();
-                        videoHeight = current.getVideoHeight();
-                        fitVideo();
-                        try {
-                            current.setVolume(0f, 0f);
-                            if (resumed) current.start();
-                        } catch (RuntimeException error) { fail(); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int width = getWidth();
+            int height = getHeight();
+            float edge = Math.max(0f, (width - contentWidth(width, height)) * 0.5f - dp(5));
+            if (height <= 0 || edge < dp(22)) return;
+            float phase = animated ? ((SystemClock.uptimeMillis() - origin) % 18000L) / 18000f * 6.2831855f : 0f;
+            drawEdge(canvas, edge, height, phase, false);
+            canvas.save();
+            canvas.translate(width, 0);
+            canvas.scale(-1f, 1f);
+            drawEdge(canvas, edge, height, phase + 2.1f, true);
+            canvas.restore();
+            if (animated && isShown() && getWindowVisibility() == View.VISIBLE) postInvalidateDelayed(33L);
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == View.VISIBLE) invalidate();
+        }
+
+        private void drawEdge(Canvas canvas, float edge, float height, float phase, boolean mirrored) {
+            canvas.save();
+            canvas.clipRect(0, 0, edge, height);
+            float scale = Math.min(1f, edge / dp(85));
+            for (int band = 0; band < 2; band++) {
+                float center = height * (band == 0 ? 0.28f : 0.76f);
+                float direction = (band == 0 ? 1f : -1f) * (mirrored ? -1f : 1f);
+                for (int n = 0; n < 15; n++) {
+                    float spread = (n - 7) / 7f;
+                    float drift = (float) Math.sin(phase + band * 1.8f + spread * 0.25f) * height * 0.035f;
+                    path.reset();
+                    for (int step = 0; step <= 28; step++) {
+                        float x = step / 28f;
+                        float envelope = 1f - x;
+                        float curve = (float) Math.sin(x * 2.5f + phase * 0.24f + band * 0.8f);
+                        float y = center + drift + direction * (x * height * 0.21f + curve * envelope * height * 0.055f)
+                            + spread * envelope * height * 0.11f;
+                        if (step == 0) path.moveTo(0, y);
+                        else path.lineTo(edge * x, y);
                     }
-                });
-                next.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
-                    @Override public void onVideoSizeChanged(MediaPlayer current, int width, int height) {
-                        if (player != current) return;
-                        videoWidth = width;
-                        videoHeight = height;
-                        fitVideo();
-                    }
-                });
-                next.setOnInfoListener(new MediaPlayer.OnInfoListener() {
-                    @Override public boolean onInfo(MediaPlayer current, int what, int extra) {
-                        if (player == current && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                            reveal();
-                        }
-                        return false;
-                    }
-                });
-                next.setOnErrorListener(new MediaPlayer.OnErrorListener() {
-                    @Override public boolean onError(MediaPlayer current, int what, int extra) {
-                        if (player == current) {
-                            Log.w("SHAI.Video", "Playback error: " + what + "/" + extra);
-                            fail();
-                        }
-                        return true;
-                    }
-                });
-                next.prepareAsync();
-                postDelayed(prepareTimeout, 15000L);
-            } catch (Exception error) {
-                Log.w("SHAI.Video", "Unable to prepare background video", error);
-                fail();
+                    float focus = 1f - Math.abs(spread);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Math.max(0.65f, dp(1) * (n == 7 ? 1.05f : 0.42f)));
+                    paint.setColor(Color.argb((int) ((n == 7 ? 175 : 16 + focus * 64) * scale), 255, 255, 255));
+                    canvas.drawPath(path, paint);
+                }
             }
-        }
-
-        private void reveal() {
-            if (!prepared || player == null || shade.getTag() != null) return;
-            shade.setTag(Boolean.TRUE);
-            shade.setBackgroundColor(VIDEO_SCRIM);
-            removeCallbacks(prepareTimeout);
-        }
-
-        private void fitVideo() {
-            if (videoWidth <= 0 || videoHeight <= 0 || getWidth() <= 0 || getHeight() <= 0) return;
-            float scale = Math.max(getWidth() / (float) videoWidth, getHeight() / (float) videoHeight);
-            Matrix transform = new Matrix();
-            transform.setScale(videoWidth * scale / getWidth(), videoHeight * scale / getHeight(),
-                getWidth() * 0.5f, getHeight() * 0.5f);
-            setTransform(transform);
-        }
-
-        private void fail() {
-            failed = true;
-            stopVideo();
-        }
-
-        void stopVideo() {
-            removeCallbacks(prepareTimeout);
-            shade.setTag(null);
-            shade.setBackgroundColor(BG);
-            prepared = false;
-            MediaPlayer previous = player;
-            player = null;
-            if (previous != null) {
-                previous.setOnPreparedListener(null);
-                previous.setOnVideoSizeChangedListener(null);
-                previous.setOnErrorListener(null);
-                previous.setOnInfoListener(null);
-                previous.release();
+            paint.setStyle(Paint.Style.FILL);
+            float spacing = Math.max(dp(5), edge / 21f);
+            float pulse = (float) Math.sin(phase * 2f);
+            for (int i = 0; i < 18; i++) {
+                float taper = 1f - Math.abs(i - 8.5f) / 9f;
+                float rhythm = (float) Math.abs(Math.sin(i * 1.23f + phase * 2f));
+                float bar = (dp(2) + dp(17) * taper * rhythm) * scale;
+                float x = dp(4) + i * spacing;
+                paint.setColor(Color.argb((int) ((24 + taper * 135) * scale), 255, 255, 255));
+                canvas.drawRect(x, height * 0.5f - bar, x + Math.max(1f, dp(1) * 0.6f), height * 0.5f + bar, paint);
             }
-            if (surface != null) {
-                surface.release();
-                surface = null;
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 4; j++) {
+                    float x = edge * 0.42f + j * dp(7);
+                    float y = height * (mirrored ? 0.12f : 0.88f) + i * dp(7);
+                    float light = (float) Math.sin(phase + i * 0.6f + j * 0.45f);
+                    paint.setColor(Color.argb((int) ((75 + light * 32) * scale), 255, 255, 255));
+                    canvas.drawCircle(x, y, Math.max(0.75f, dp(1) * 0.65f), paint);
+                }
             }
-        }
-
-        @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-            activate();
-        }
-
-        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
-            fitVideo();
-        }
-
-        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-            stopVideo();
-            return true;
-        }
-
-        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
-            if (prepared) reveal();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            stopVideo();
-            super.onDetachedFromWindow();
+            paint.setColor(Color.argb((int) ((40 + pulse * 18) * scale), 255, 255, 255));
+            float x = edge * 0.58f;
+            canvas.drawRect(x, height * 0.04f, x + Math.max(1f, dp(1) * 0.6f), height * 0.19f, paint);
+            canvas.drawRect(x, height * 0.81f, x + Math.max(1f, dp(1) * 0.6f), height * 0.96f, paint);
+            canvas.restore();
         }
     }
 
     private void present(LinearLayout panel, Runnable cancel) {
+        clearStage();
         if (!alive()) return;
+        stage = new Stage(panel);
         backAction = cancel;
-        if (stage == null) {
-            stage = new Stage(panel);
-            activity.setContentView(stage);
-        } else {
-            stage.setPanel(panel);
-        }
-        stage.video.activate();
-    }
-
-    void resume() {
-        resumed = true;
-        if (stage != null) stage.video.activate();
-    }
-
-    void pause() {
-        resumed = false;
-        if (stage != null) stage.video.stopVideo();
+        activity.setContentView(stage);
     }
 
     boolean handleBack() {
@@ -541,18 +437,16 @@ final class ReleaseUi {
         return true;
     }
 
-    void dispose() {
-        pause();
+    private void clearStage() {
         if (stage != null) {
             stage.removeAllViews();
             stage = null;
         }
-        dismiss();
+        backAction = null;
     }
 
     void dismiss() {
-        backAction = null;
-        if (stage != null) stage.content.removeAllViews();
+        clearStage();
         progressTitle = null;
         progressValue = null;
         progressDetail = null;
