@@ -69,6 +69,16 @@ public class MainActivity extends Activity {
         if (ui == null || !ui.handleBack()) super.onBackPressed();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (ui != null) ui.setResumed(true);
+    }
+
+    @Override protected void onPause() {
+        if (ui != null) ui.setResumed(false);
+        super.onPause();
+    }
+
     @Override protected void onDestroy() {
         if (ui != null) ui.dismiss();
         super.onDestroy();
