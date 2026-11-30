@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (ui != null) ui.dismiss();
+        if (ui != null) ui.dispose();
         super.onDestroy();
     }
 
