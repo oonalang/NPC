@@ -89,6 +89,15 @@ ImGuiWindow* Popup() {
     return nullptr;
 }
 void Checks() {
+    const auto& theme = Comic::GetTheme();
+    for (bool hovered : {false, true}) {
+        for (bool focused : {false, true}) {
+            assert(Comic::SelectableFill(true, hovered, focused) == theme.accent);
+            assert(Comic::SelectableFill(false, hovered, focused) != theme.accent);
+        }
+    }
+    assert(Comic::SelectableFill(false, false, false) == theme.bg_control);
+    assert(Comic::SelectableFill(false, false, true) != theme.bg_control);
     Advance();
     Tap(state.radio.GetCenter()); assert(state.radioValue == 1 && state.radioChanges == 1);
     Tap(state.radio.GetCenter()); assert(state.radioChanges == 1);

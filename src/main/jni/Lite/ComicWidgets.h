@@ -613,6 +613,12 @@ inline void EndCombo() {
     ImGui::PopStyleVar(6);
 }
 
+inline ImU32 SelectableFill(bool selected, bool hovered, bool focused) {
+    const auto& theme = GetTheme();
+    if (selected) return theme.accent;
+    return hovered || focused ? Detail::Mix(theme.bg_control, theme.cream, .10f) : theme.bg_control;
+}
+
 inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags = 0,
                        ImVec2 size = {0, 0}, float textInset = 30.f) {
     using namespace Detail;
@@ -628,19 +634,20 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, 0);
     const bool pressed = Tap(ImGui::Selectable(label, selected, flags | ImGuiSelectableFlags_DontClosePopups, size));
     ImGui::PopStyleColor(4);
-    const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    const bool hovered = ImGui::IsItemHovered();
+    const bool focused = ImGui::IsItemFocused();
     const bool down = ImGui::IsItemActive();
     if (ImGui::IsItemVisible()) {
         auto* draw = ImGui::GetWindowDrawList();
         const ImGuiID id = GImGui->LastItemData.ID;
         const auto& theme = GetTheme();
-        const ImU32 fill = AnimateColor(id, 10, hot || down ? theme.accent : theme.bg_control);
+        const ImU32 fill = AnimateColor(id, 10, SelectableFill(selected, hovered || down, focused));
         ImRect row(Add(start, {Px(2), Px(3)}), Add(start, {size.x - Px(2), size.y - Px(4)}));
         row = Shift(row, 0, down ? Px(1) : 0);
         Slanted(draw, row, Darken(fill, down ? .24f : 0.f));
         if (selected) draw->AddLine({row.Min.x + Px(11), row.Min.y + Px(7)},
-            {row.Min.x + Px(7), row.Max.y - Px(7)}, Color(hot ? theme.cream : theme.accent), Px(3));
-        if (hot || down) for (int line = 0; line < 3; ++line)
+            {row.Min.x + Px(7), row.Max.y - Px(7)}, Color(theme.cream), Px(3));
+        if (hovered || down) for (int line = 0; line < 3; ++line)
             draw->AddLine({row.Min.x + Px(17 + line * 3.f), row.Min.y + Px(8)},
                 {row.Min.x + Px(10 + line * 3.f), row.Max.y - Px(8)}, Color(theme.cream, .65f), Px(1));
         Text(draw, {{row.Min.x + Px(textInset), row.Min.y}, {row.Max.x - Px(12), row.Max.y}},
