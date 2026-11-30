@@ -300,11 +300,6 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     draw->AddRect(r.Min+ImVec2(.8f,.8f)*s,r.Max-ImVec2(.8f,.8f)*s,Fade(lite_colors::Ink),0,0,1.5f*s);
     const float brandWidth=ImMin(213.f*s,r.GetWidth()*.48f);
     Brand(draw,{p+ImVec2(22,13)*s,{p.x+brandWidth,p.y+layout.header-13.f*s}},lite_colors::Ink);
-    const float divider=p.x+brandWidth+6.f*s;
-    if(r.Max.x-divider>190.f*s){
-        draw->AddLine({divider,p.y+17.f*s},{divider,p.y+layout.header-17.f*s},Fade(lite_colors::Divider),1.f*s);
-        Comic::Detail::ItalicTitle(draw,{{divider+16.f*s,p.y+10.f*s},{r.Max.x-112.f*s,r.Max.y-10.f*s}},"SHAISIM",lite_colors::Ink,19);
-    }
     const ImRect themeButton({r.Max.x-101.f*s,p.y+12.f*s},{r.Max.x-57.f*s,r.Max.y-12.f*s});
     ImGui::SetCursorScreenPos(themeButton.Min);
     const bool dark=state.darkTheme;
@@ -514,19 +509,19 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const ImVec2 contentEnd=contentPos+contentSize;
         mainDraw->AddRectFilled(contentPos,contentEnd,Fade(lite_colors::Bg));
         mainDraw->AddRect(contentPos+ImVec2(0,0)*scale,contentEnd-ImVec2(.8f,.8f)*scale,Fade(lite_colors::Ink),0,0,1.5f*scale);
-        if(!layout.narrow)Brand(mainDraw,{{contentEnd.x-365.f*scale,contentEnd.y-83.f*scale},contentEnd-ImVec2(14,9)*scale},Comic::Detail::Mix(lite_colors::Bg,lite_colors::Ink,.13f),true);
+        if(!layout.narrow)Brand(mainDraw,{{contentEnd.x-365.f*scale,contentEnd.y-83.f*scale},contentEnd-ImVec2(14,9)*scale},Comic::Detail::Mix(lite_colors::Bg,lite_colors::Ink,.18f),true);
         ImGui::SetCursorScreenPos(contentPos+ImVec2(15,9)*scale);
         Header(state,layout);
         ImGui::SetCursorScreenPos(contentPos+ImVec2(15,51)*scale);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
-        ImGui::BeginChild("##content",{ImMax(1.f,contentSize.x-30.f*scale),ImMax(1.f,contentSize.y-(layout.narrow?67.f:142.f)*scale)},false,
+        ImGui::BeginChild("##content",{ImMax(1.f,contentSize.x-30.f*scale),ImMax(1.f,contentSize.y-66.f*scale)},false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
         const float cardHeight=ImMax(1.f,ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
         const bool skinLibrary=skins && state.section==2;
         const float topHeight=cardHeight;
-        const auto fit=[&](float desired){return ImMin(topHeight,ImMax(1.f,desired*scale));};
+        const auto fit=[&](float desired){return layout.narrow && state.tab==Tab::Home?ImMin(topHeight,ImMax(1.f,desired*scale)):topHeight;};
         const float sideHeight=ImMin(topHeight,232.f*scale);
         const float cardGap=12.f*scale;
         const bool showSession=state.tab==Tab::Home;

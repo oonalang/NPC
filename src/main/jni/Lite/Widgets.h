@@ -103,7 +103,7 @@ inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0
     const float cut=ImMin(17.f*scale,ImMin(panel.GetWidth(),panel.GetHeight())*.15f);
     const ImVec2 points[]={{panel.Min.x,panel.Min.y},{panel.Max.x,panel.Min.y},{panel.Max.x,panel.Max.y-cut},
         {panel.Max.x-cut,panel.Max.y},{panel.Min.x,panel.Max.y}};
-    draw->AddConvexPolyFilled(points,5,Fade(lite_colors::Card));
+    draw->AddConvexPolyFilled(points,5,ImGui::GetColorU32(lite_colors::Card,.88f));
     draw->AddPolyline(points,5,Fade(lite_colors::Ink),ImDrawFlags_Closed,1.5f*scale);
     draw->PopClipRect();
     const char* header = title ? title : name;
