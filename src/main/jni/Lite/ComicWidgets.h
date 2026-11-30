@@ -259,13 +259,14 @@ inline void Text(ImDrawList* draw, ImRect rect, const char* label, ImU32 color,
     if (rect.GetWidth() <= 0.f || rect.GetHeight() <= 0.f) return;
     ImFont* font = bold ? Bold() : Body();
     const float fontSize = Px(size);
-    const auto measured = Measure(label, fontSize, font);
+    const char* end = TextEnd(label);
+    const auto measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label, end);
     const ImVec2 pos(rect.Min.x + (center ? ImMax(0.f, (rect.GetWidth() - measured.x) * .5f) : 0.f),
         rect.Min.y + (rect.GetHeight() - measured.y) * .5f);
     const ImVec4 clip(rect.Min.x, rect.Min.y, rect.Max.x, rect.Max.y);
-    draw->AddText(font, fontSize, pos, Color(color), label, TextEnd(label), 0.f, &clip);
+    draw->AddText(font, fontSize, pos, Color(color), label, end, 0.f, &clip);
     if (bold && !GetTheme().bold_font)
-        draw->AddText(font, fontSize, Add(pos, {Px(.4f), 0}), Color(color), label, TextEnd(label), 0.f, &clip);
+        draw->AddText(font, fontSize, Add(pos, {Px(.4f), 0}), Color(color), label, end, 0.f, &clip);
 }
 inline float LetterWidth(const char* text, float size, ImFont* font, float spacing) {
     float width = 0;
@@ -290,7 +291,7 @@ inline void Lettering(ImDrawList* draw, ImRect rect, const char* label, float si
     const float fit = ImMin(1.f, rect.GetWidth() / ImMax(1.f, width + (italic ? fontSize * .15f : 0.f)));
     fontSize *= fit;
     spacing *= fit;
-    width = LetterWidth(label, fontSize, font, spacing);
+    if (fit != 1.f) width = LetterWidth(label, fontSize, font, spacing);
     ImVec2 pos(rect.Min.x + (rect.GetWidth() - width) * .5f,
         rect.Min.y + (rect.GetHeight() - fontSize) * .5f);
     draw->PushClipRect(rect.Min, rect.Max, true);

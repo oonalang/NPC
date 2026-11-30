@@ -26,7 +26,7 @@ inline void HeaderLettering(ImDrawList* draw, ImRect rect, const char* label, fl
     const float fit = ImMin(1.f, rect.GetWidth() / ImMax(1.f, width + (italic ? fontSize * .15f : 0.f)));
     fontSize *= fit;
     spacing *= fit;
-    width = LetterWidth(label, fontSize, font, spacing);
+    if (fit != 1.f) width = LetterWidth(label, fontSize, font, spacing);
     ImVec2 pos(rect.Min.x + (rect.GetWidth() - width) * .5f,
         rect.Min.y + (rect.GetHeight() - fontSize) * .5f);
     draw->PushClipRect(rect.Min, rect.Max, true);

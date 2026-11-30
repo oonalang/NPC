@@ -39,6 +39,9 @@
 #include "CaptureOverlay/HideRecord.h"
 #include "Lite/Fonts.h"
 #include "Lite/Menu.h"
+#if defined(SHAICOM_UI_PROFILE) && SHAICOM_UI_PROFILE
+#include "Lite/FrameMetrics.h"
+#endif
 #include "Lite/NativeBackend.h"
 #include "Lite/FrostedSidebar.h"
 #include "Lite/TouchInput.h"
@@ -256,7 +259,12 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     io.DisplaySize={screenWidth,screenHeight};
     const auto now=std::chrono::steady_clock::now();
     static auto previous=now;
-    io.DeltaTime=ImClamp(std::chrono::duration<float>(now-previous).count(),.0001f,.1f);
+    const float frameSeconds=std::chrono::duration<float>(now-previous).count();
+    io.DeltaTime=ImClamp(frameSeconds,.0001f,.1f);
+#if defined(SHAICOM_UI_PROFILE) && SHAICOM_UI_PROFILE
+    static lite_metrics::Window<> frameIntervals, menuCpu;
+    frameIntervals.Push(double(frameSeconds)*1000.0);
+#endif
     previous=now;
     PollLiteTouch(io);
     ImGui_ImplOpenGL3_NewFrame();
@@ -322,19 +330,37 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const float seconds=std::chrono::duration<float>(now-sampledAt).count();
     if(seconds>=1.f) {fps=frames/seconds;frames=0;sampledAt=now;}
     sakuga::Configure(reducedMotion,fps);
-    char expiry[48]="No active license";
+    static char expiry[48]="No active license";
+    static time_t displayedUntil=0;
     const auto until=static_cast<time_t>(license::LicenseUntil());
-    if(until>0) {std::tm date{};if(gmtime_r(&until,&date)) std::strftime(expiry,sizeof(expiry),"%Y-%m-%d %H:%M UTC",&date);}
+    if(until!=displayedUntil) {
+        std::strcpy(expiry,"No active license");
+        if(until>0) {std::tm date{};if(gmtime_r(&until,&date)) std::strftime(expiry,sizeof(expiry),"%Y-%m-%d %H:%M UTC",&date);}
+        displayedUntil=until;
+    }
     lite_ui::View view;
     view.authorized=authorized;view.pending=g_LoginPending;view.ready=ready;
     view.interactive=presentation.interactive;view.startup=presentation;
-    lite_ui::PreparePlacement(g_LiteState,view);
     view.preparation=stage/3.f;view.fps=fps;
     view.uptime=static_cast<std::uint64_t>(std::chrono::duration<double>(now-appStartTime).count());
     view.error=err.c_str();view.expiry=expiry;
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
+    #if defined(SHAICOM_UI_PROFILE) && SHAICOM_UI_PROFILE
+    const auto menuStarted=std::chrono::steady_clock::now();
+    #endif
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
+    #if defined(SHAICOM_UI_PROFILE) && SHAICOM_UI_PROFILE
+    menuCpu.Push(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-menuStarted).count());
+    static auto lastProfile=now;
+    if(now-lastProfile>=std::chrono::seconds(5)) {
+        lastProfile=now;
+        const auto interval=frameIntervals.Read(), menu=menuCpu.Read();
+        __android_log_print(ANDROID_LOG_INFO,"SHAICOM_UI_PROFILE",
+            "samples=%u frame_mean=%.3fms frame_p95=%.3fms frame_p99=%.3fms menu_mean=%.3fms menu_p95=%.3fms menu_p99=%.3fms",
+            static_cast<unsigned>(interval.count),interval.mean,interval.p95,interval.p99,menu.mean,menu.p95,menu.p99);
+    }
+    #endif
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
         if(LoadTextFromFile()&&logintext[0]) {std::snprintf(s,sizeof(s),"%s",logintext);err.clear();}

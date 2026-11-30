@@ -72,6 +72,9 @@ LOCAL_CPPFLAGS         := -Wno-error=format-security -fvisibility=hidden -ffunct
 LOCAL_CPPFLAGS         += -fstack-protector-strong -D_FORTIFY_SOURCE=2
 LOCAL_CPPFLAGS         += -Wno-error=c++11-narrowing -fms-extensions -fno-rtti -fno-exceptions -fpermissive
 LOCAL_CPPFLAGS         += -DETHNIR_LITE=1
+ifeq ($(SHAICOM_UI_PROFILE),1)
+LOCAL_CPPFLAGS         += -DSHAICOM_UI_PROFILE=1
+endif
 LOCAL_ASFLAGS          += -DLITE_BODY_FILE='"$(LOCAL_PATH)/Assets/lite-body.ttf"'
 LOCAL_ASFLAGS          += -DLITE_ICONS_FILE='"$(LOCAL_PATH)/Assets/lite-icons.ttf"'
 LOCAL_ASFLAGS          += -DLITE_TITLE_FILE='"$(LOCAL_PATH)/Assets/lite-title.otf"'

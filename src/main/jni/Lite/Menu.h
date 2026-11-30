@@ -360,7 +360,7 @@ inline void EspColors(const char* label, float* line, float* box, float* name, f
     }
 }
 
-inline void PreparePlacement(State& state,const View& view) {
+inline Layout PreparePlacement(State& state,const View& view) {
     const auto& io=ImGui::GetIO();
     const auto limits=Fit(io.DisplaySize);
     state.zoom=ImClamp(std::isfinite(state.zoom)?state.zoom:1.f,.85f,limits.maximumZoom);
@@ -374,14 +374,14 @@ inline void PreparePlacement(State& state,const View& view) {
     state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized && !state.restore.Captures(),
         io.DisplaySize,layout.size,header,io.MousePos,io.MouseClicked[0],io.MouseDown[0],ImMax(7.f,7.f*layout.scale));
     if(state.placement.Tracking()) custom::CancelTouchScroll();
+    return layout;
 }
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
     if (!view.ready) sakuga::ClearEffects();
     Theme();
-    PreparePlacement(state,view);
-    const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
+    const auto layout = PreparePlacement(state,view);
     lite_widgets::scale = layout.scale;
     sakuga::scale = layout.scale;
     sakuga::opacity = ImClamp(view.startup.reveal, 0.f, 1.f);

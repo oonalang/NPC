@@ -116,10 +116,12 @@ inline Effect effects[effectSlots];
 inline Effect& Add(Kind kind, float x, float y, float life, float delay = 0.f, ImGuiID owner = 0, bool behind = false) {
     static Effect rejected;
     int active = 0;
-    for (const auto& effect : effects) if (effect.life > 0.f) ++active;
-    if (active >= (lean ? 16 : 26)) { rejected = Effect{}; rejected.life = 0.f; return rejected; }
     Effect* slot = nullptr;
-    for (auto& effect : effects) if (effect.life <= 0.f) { slot = &effect; break; }
+    for (auto& effect : effects) {
+        if (effect.life > 0.f) ++active;
+        else if (!slot && effect.life <= 0.f) slot = &effect;
+    }
+    if (active >= (lean ? 16 : 26)) { rejected = Effect{}; rejected.life = 0.f; return rejected; }
     if (!slot) {
         slot = &effects[0];
         for (auto& effect : effects) if (effect.born + effect.delay < slot->born + slot->delay) slot = &effect;
