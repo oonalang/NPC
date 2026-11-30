@@ -26,6 +26,7 @@ struct Theme {
         IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
         IM_COL32(242, 208, 138, 255)
     };
+    ImU32 track=IM_COL32(182,179,173,255), divider=IM_COL32(207,203,197,255);
     float scale = 1.f;
     float transition_seconds = .12f;
     bool animate = true;
@@ -166,7 +167,7 @@ inline ImRect PressPose(ImRect rect, ImGuiID id, bool held) {
 }
 inline void Impact(ImDrawList* draw, ImRect rect, ImGuiID id, bool trigger = false) {
     if (trigger) ImpactStart(id);
-    if (GetTheme().bg_panel == IM_COL32(250,245,238,255)) return;
+    if (GetTheme().bg_panel == IM_COL32(250,245,238,255) || GetTheme().bg_panel == IM_COL32(24,25,27,255)) return;
     const float t = ImpactPhase(id);
     if (t >= 1.f || rect.GetWidth() < Px(8) || rect.GetHeight() < Px(8)) return;
     const float travel = Ease(t);
@@ -324,12 +325,37 @@ inline void Focus(ImDrawList* draw, ImRect rect, ImGuiID id) {
     }
 }
 inline void Edited(ImGuiID id) { ImGui::MarkItemEdited(id); }
+inline void ItalicTitle(ImDrawList* draw,ImRect rect,const char* text,ImU32 color,float size,bool center=false) {
+    if(rect.GetWidth()<=0 || rect.GetHeight()<=0 || !text)return;
+    char upper[96]; unsigned count=0;
+    const char* end=TextEnd(text);
+    for(const char* p=text;p<end&&count+1<sizeof(upper);++p)
+        upper[count++]=(*p>='a'&&*p<='z')?char(*p-'a'+'A'):*p;
+    upper[count]=0;
+    ImFont* font=Bold();
+    float h=ImMin(Px(size),rect.GetHeight()*.94f);
+    const auto measured=Measure(upper,h,font);
+    h*=ImMin(1.f,rect.GetWidth()/ImMax(1.f,measured.x+h*.27f));
+    if(h<1.f)return;
+    const auto extent=Measure(upper,h,font);
+    const ImVec2 pos(rect.Min.x+(center?ImMax(0.f,(rect.GetWidth()-extent.x-h*.24f)*.5f):0.f),rect.GetCenter().y-extent.y*.5f);
+    draw->PushClipRect(rect.Min,rect.Max,true);
+    const int first=draw->VtxBuffer.Size;
+    draw->AddText(font,h,pos,Color(color),upper);
+    if(!GetTheme().bold_font) {
+        draw->AddText(font,h,Add(pos,{Px(.55f),0}),Color(color),upper);
+        draw->AddText(font,h,Add(pos,{Px(1.1f),0}),Color(color),upper);
+    }
+    for(int i=first;i<draw->VtxBuffer.Size;++i)
+        draw->VtxBuffer[i].pos.x+=(pos.y+h-draw->VtxBuffer[i].pos.y)*.23f;
+    draw->PopClipRect();
+}
 inline void Caption(ImDrawList* draw, ImVec2 pos, const char* text, float width) {
     const ImRect slash(Add(pos,{Px(2),Px(5)}),Add(pos,{Px(15),Px(23)}));
     const ImVec2 p[]={{slash.Min.x+Px(7),slash.Min.y},{slash.Max.x,slash.Min.y},
         {slash.Max.x-Px(7),slash.Max.y},{slash.Min.x,slash.Max.y}};
     draw->AddConvexPolyFilled(p,4,Color(GetTheme().outline));
-    Text(draw,{Add(pos,{Px(22),0}),Add(pos,{width,Px(29)})},text,GetTheme().text,20,true);
+    ItalicTitle(draw,{Add(pos,{Px(22),0}),Add(pos,{width,Px(29)})},text,GetTheme().text,24);
 }
 }
 
@@ -469,7 +495,7 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     Text(draw, {rect.Min,{rect.Max.x-valueWidth-Px(4),rect.Min.y+Px(24)}},label,theme.text,16,true);
     Text(draw, {{rect.Max.x-valueWidth,rect.Min.y},{rect.Max.x,rect.Min.y+Px(24)}},buffer,theme.text,16,true);
     const ImRect track({left,y-Px(3.5f)},{right,y+Px(3.5f)});
-    draw->AddRectFilled(track.Min,track.Max,Color(IM_COL32(182,179,173,255)),Px(3.5f));
+    draw->AddRectFilled(track.Min,track.Max,Color(theme.track),Px(3.5f));
     const float knobX=left+(right-left)*Animate(id,10,amount,active);
     if(knobX>left) {
         draw->PushClipRect(track.Min,{knobX,track.Max.y},true);
@@ -505,14 +531,14 @@ inline bool ComicToggle(const char* label, bool* value) {
     const ImRect track({origin.x+width-tw,origin.y+Px(7)},{origin.x+width,origin.y+Px(7)+th});
     const ImVec2 shape[]={{track.Min.x+skew,track.Min.y},{track.Max.x,track.Min.y},
         {track.Max.x-skew,track.Max.y},{track.Min.x,track.Max.y}};
-    const ImU32 fill=AnimateColor(id,20,on?theme.accent:IM_COL32(182,179,173,255));
+    const ImU32 fill=AnimateColor(id,20,on?theme.accent:theme.track);
     draw->AddConvexPolyFilled(shape,4,Color(Darken(fill,held?.12f:0.f)));
     const float kw=tw*.29f,kx=track.Min.x+skew+Px(2)+(tw-2*skew-kw-Px(4))*position;
     const ImVec2 knob[]={{kx+skew*.6f,track.Min.y+Px(3)},{kx+kw+skew*.6f,track.Min.y+Px(3)},
         {kx+kw,track.Max.y-Px(3)},{kx,track.Max.y-Px(3)}};
     draw->AddConvexPolyFilled(knob,4,Color(theme.cream));
     Text(draw,{origin,{track.Min.x-Px(6),origin.y+Px(36)}},label,theme.text,16,true);
-    draw->AddLine({origin.x,origin.y+Px(35)},{origin.x+width,origin.y+Px(35)},Color(IM_COL32(207,203,197,255)),Px(1));
+    draw->AddLine({origin.x,origin.y+Px(35)},{origin.x+width,origin.y+Px(35)},Color(theme.divider),Px(1));
     Focus(draw,track,id);
     ImGui::EndDisabled();
     return changed;
@@ -524,7 +550,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
     const ImGuiID id = ImGui::GetID(label);
     const ImGuiID popupID = ImHashStr("##ComicPopup", 0, id);
-    const float width = ImMax(1.f, ImMin(ImGui::GetContentRegionAvail().x, ImGui::CalcItemWidth()));
+    const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
     const ImVec2 start = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(!enabled);
     const bool pressed = Tap(ImGui::InvisibleButton(label, {width, Px(42)}));
@@ -558,7 +584,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
         const float dy=Px(3.5f)*(1.f-2.f*rotation);
         const ImVec2 arrow[]={{center.x-Px(5),center.y-dy},{center.x,center.y+dy},{center.x+Px(5),center.y-dy}};
         draw->AddPolyline(arrow,3,Color(fg),0,Px(2));
-        draw->AddLine({start.x,start.y+Px(41)},{start.x+width,start.y+Px(41)},Color(IM_COL32(207,203,197,255)),Px(1));
+        draw->AddLine({start.x,start.y+Px(41)},{start.x+width,start.y+Px(41)},Color(theme.divider),Px(1));
         Focus(draw,button,id);
     }
     ImGui::EndDisabled();
@@ -652,7 +678,7 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
                 const ImVec2 c(row.Max.x-Px(12),row.GetCenter().y);
                 const ImVec2 tick[]={{c.x-Px(5),c.y},{c.x-Px(1),c.y+Px(4)},{c.x+Px(6),c.y-Px(4)}};
                 draw->AddPolyline(tick,3,Color(theme.cream),0,Px(2));
-            } else draw->AddLine({row.Min.x,row.Max.y},{row.Max.x,row.Max.y},Color(IM_COL32(207,203,197,255)),Px(1));
+            } else draw->AddLine({row.Min.x,row.Max.y},{row.Max.x,row.Max.y},Color(theme.divider),Px(1));
         }
     }
     if (pressed) {

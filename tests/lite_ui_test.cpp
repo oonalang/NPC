@@ -567,8 +567,30 @@ int main(int argc, char** argv) {
 #endif
     view.skins = Skins; view.music = Music; view.expiry = "2030-01-01 00:00 UTC"; view.plan = "Premium";
 #ifdef LITE_GPU_TEST
+    const char* preview=std::getenv("SHAISIM_PREVIEW_ONLY");
     const char* capture=std::getenv("LITE_CAPTURE_STARTUP");
-    if (capture && std::strcmp(capture,"1")==0) {
+    if(preview && std::strcmp(preview,"1")==0) {
+        assert(argc>=3);
+        const std::filesystem::path output=argv[2];
+        std::filesystem::create_directories(output);
+        io.DisplaySize={1280,720};state={};view.ready=view.authorized=true;view.fps=60;
+        const char* names[]{"home","visuals","aim","trigger","misc","skin","settings"};
+        for(int theme=0;theme<2;++theme) {
+            state.darkTheme=theme!=0;
+            io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);
+            for(int tab=0;tab<7;++tab){
+                state.tab=static_cast<lite_ui::Tab>(tab);
+                int count=0;lite_ui::Sections(state.tab,count);
+                for(int section=0;section<count;++section){
+                    state.section=section;
+                    PrepareSidebar();
+                    for(int i=0;i<16;++i)Frame();
+                    Screenshot(output/(std::string(theme?"dark-":"light-")+names[tab]+"-"+std::to_string(section)+".ppm"));
+                }
+            }
+        }
+        std::puts("SHAISIM preview frames captured in both themes");
+    } else if (capture && std::strcmp(capture,"1")==0) {
         assert(argc>=3); CaptureStartup(argv[2]);
     } else
 #endif

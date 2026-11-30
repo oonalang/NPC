@@ -77,15 +77,17 @@ inline bool Button(const char* label, ImVec2 size) {
 inline void InfoRow(const char* label, const char* value, ImU32 color) {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
-    const float rowHeight = 30.f * scale;
+    const float rowHeight = 26.f * scale;
     ImGui::Dummy({width, rowHeight});
     if (!ImGui::IsItemVisible()) return;
     auto* draw = ImGui::GetWindowDrawList();
-    const float split = pos.x + ImMin(width * .45f, 100.f * scale);
+    const float split = pos.x + ImMin(width * .34f, 90.f * scale);
     Comic::Detail::Text(draw, {pos, {split, pos.y + rowHeight}}, label, lite_colors::TextDim, 14);
     const auto measured = Comic::Detail::Measure(value, 14.f * scale);
-    const float textX = ImMax(split + 4.f * scale, pos.x + width - measured.x);
-    Comic::Detail::Text(draw, {{textX, pos.y}, {pos.x + width, pos.y + rowHeight}}, value, color, 14, true);
+    const float room=ImMax(1.f,pos.x+width-split-4.f*scale);
+    const float fontSize=14.f*ImMin(1.f,room/ImMax(1.f,measured.x+scale));
+    const float textX=ImMax(split+4.f*scale,pos.x+width-measured.x*(fontSize/14.f)-scale);
+    Comic::Detail::Text(draw,{{textX,pos.y},{pos.x+width,pos.y+rowHeight}},value,color,fontSize,true);
     draw->AddLine({pos.x, pos.y + rowHeight}, {pos.x + width, pos.y + rowHeight}, Fade(lite_colors::Divider), scale);
 }
 inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0, const char* title = nullptr) {

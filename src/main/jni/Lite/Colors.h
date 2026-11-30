@@ -1,7 +1,7 @@
 #pragma once
 #include "../ImGui/imgui.h"
 namespace lite_colors {
-    inline constexpr ImU32 Ink = IM_COL32(19,19,19,255);
+    inline ImU32 Ink = IM_COL32(19,19,19,255);
     inline ImU32 Bg = IM_COL32(250,245,238,255);
     inline ImU32 Rail = IM_COL32(250,245,238,255);
     inline ImU32 Card = IM_COL32(250,245,238,255);
@@ -58,4 +58,69 @@ namespace lite_colors {
     inline ImU32 BindItemBg = IM_COL32(235,231,224,255);
     inline ImU32 BindItemText = IM_COL32(19,19,19,255);
     inline ImU32 TabSeparator = IM_COL32(207,203,197,255);
+    inline void Apply(bool dark) {
+        const ImU32 bg=dark?IM_COL32(24,25,27,255):IM_COL32(250,245,238,255);
+        const ImU32 fg=dark?IM_COL32(244,240,232,255):IM_COL32(19,19,19,255);
+        const ImU32 dim=dark?IM_COL32(170,169,166,255):IM_COL32(105,102,98,255);
+        const ImU32 track=dark?IM_COL32(82,84,88,255):IM_COL32(182,179,173,255);
+        const ImU32 line=dark?IM_COL32(65,66,69,255):IM_COL32(207,203,197,255);
+        const ImU32 soft=dark?IM_COL32(40,41,44,255):IM_COL32(235,231,224,255);
+        Ink=fg;
+        Bg=bg;
+        Rail=bg;
+        Card=bg;
+        CardBorder=fg;
+        TitleBg=bg;
+        Text=fg;
+        TextBright=fg;
+        TextDim=dim;
+        TextBind=fg;
+        Section=bg;
+        Accent=fg;
+        AccentHover=fg;
+        AccentDown=fg;
+        AccentDark=fg;
+        AccentInk=fg;
+        Primary=fg;
+        Soft=bg;
+        ToggleOff=track;
+        CbBg=bg;
+        CbBorder=track;
+        CbBorderHov=fg;
+        SliderTrack=track;
+        DropdownBg=bg;
+        DropdownBord=fg;
+        Divider=line;
+        TabBg=bg;
+        ColHdr=fg;
+        ColHdrLine=fg;
+        SectionBg=bg;
+        SectionBorder=fg;
+        MenuBg=bg;
+        MenuTitleGradTop=bg;
+        MenuTitleGradBot=bg;
+        MenuTitleText=fg;
+        BoxBorder=fg;
+        BoxInnerBorder=bg;
+        SideStrip=fg;
+        ListBg=bg;
+        ScrollbarTrack=soft;
+        ScrollbarGrab=track;
+        ScrollbarGrabHover=dim;
+        ScrollbarGrabActive=fg;
+        InputBg=bg;
+        ButtonBgTop=bg;
+        ButtonBgBot=bg;
+        BindBg=bg;
+        ButtonHeldTop=fg;
+        ButtonHeldBot=fg;
+        ButtonBorder=fg;
+        DropdownGradTop=soft;
+        DropdownGradBot=bg;
+        CheckboxBg=bg;
+        SliderValueBg=bg;
+        BindItemBg=soft;
+        BindItemText=fg;
+        TabSeparator=line;
+    }
 }

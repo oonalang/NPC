@@ -27,6 +27,7 @@ struct State {
     bool sizing = false;
     int skinCategory = 0;
     int accentIndex = 0;
+    bool darkTheme = false;
     float visibility = 1.f;
     int visibilityFrame = -1;
     lite_restore::Swipe restore;
@@ -138,6 +139,17 @@ inline void Input(const char* label, char* buffer, std::size_t capacity, ImGuiIn
     ImGui::PopID();
 }
 
+inline void ApplyAppearance(const State& state) {
+    lite_colors::Apply(state.darkTheme);
+    auto& t=Comic::GetTheme();
+    t.bg_panel=lite_colors::Bg;t.bg_control=lite_colors::Card;
+    t.outline=t.text=lite_colors::Ink;t.cream=lite_colors::Section;
+    t.text_dim=lite_colors::TextDim;t.track=lite_colors::SliderTrack;t.divider=lite_colors::Divider;
+    t.swatches[0]=lite_colors::Ink;
+    t.accent=t.swatches[ImClamp(state.accentIndex,0,4)];
+    t.accent_dark=Comic::Detail::Mix(t.accent,t.bg_panel,.15f);
+    t.accent_soft=Comic::Detail::Mix(t.bg_panel,t.accent,.12f);
+}
 inline void Theme() {
     const auto& comic=Comic::GetTheme();
     lite_colors::Accent=lite_colors::Primary=lite_colors::CbBorderHov=comic.accent;
@@ -250,32 +262,35 @@ inline float Header(State& state, const Layout&) {
         ImRect r(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
         Comic::Detail::Slanted(draw,r,active?lite_colors::Accent:lite_colors::Section,false);
         r.Expand(ImVec2(-9.f*s,0));
-        Comic::Detail::Text(draw,r,labels[index],active?lite_colors::Section:lite_colors::Ink,14,true,true);
+        Comic::Detail::ItalicTitle(draw,r,labels[index],active?lite_colors::Section:lite_colors::Ink,17,true);
         ImGui::PopID();
     }
     return 40.f*s;
 }
 
-inline void Brand(ImDrawList* draw,ImRect r,ImU32 color) {
+inline void Brand(ImDrawList* draw,ImRect r,ImU32 color,bool alignRight=false) {
     if(r.GetWidth()<=0||r.GetHeight()<=0)return;
-    auto* font=Comic::Detail::Bold();
-    const float h=ImMin(r.GetHeight()*.74f,r.GetWidth()/4.6f);
-    if(h<1.f)return;
-    const float y=r.GetCenter().y-h*.5f;
-    const float x=r.Min.x+h*.11f;
-    for(int i=0;i<2;++i) {
-        const float a=x+i*h*.39f;
-        const ImVec2 p[]={{a+h*.48f,y},{a+h*.80f,y},{a+h*.32f,y+h},{a,y+h}};
+    constexpr float width=146.f,height=32.f,slant=.32f;
+    const float unit=ImMin(r.GetWidth()/width,r.GetHeight()/height);
+    if(unit<=0)return;
+    const ImVec2 o(alignRight?r.Max.x-width*unit:r.Min.x,r.GetCenter().y-height*unit*.5f);
+    const auto point=[&](float x,float y){return o+ImVec2(x+(height-y)*slant,y)*unit;};
+    const auto quad=[&](float x,float y,float w,float h){
+        const ImVec2 p[]={point(x,y),point(x+w,y),point(x+w,y+h),point(x,y+h)};
         draw->AddConvexPolyFilled(p,4,Fade(color));
-    }
-    const ImVec2 pos(x+h*1.32f,y-h*.10f);
-    const int first=draw->VtxBuffer.Size;
-    draw->PushClipRect(r.Min,r.Max,true);
-    draw->AddText(font,h*1.20f,pos,Fade(color),"SHAI");
-    for(int i=first;i<draw->VtxBuffer.Size;++i)draw->VtxBuffer[i].pos.x+=(y+h-draw->VtxBuffer[i].pos.y)*.19f;
-    draw->PopClipRect();
+    };
+    const auto poly=[&](ImVec2 a,ImVec2 b,ImVec2 c,ImVec2 d){
+        const ImVec2 p[]={point(a.x,a.y),point(b.x,b.y),point(c.x,c.y),point(d.x,d.y)};
+        draw->AddConvexPolyFilled(p,4,Fade(color));
+    };
+    quad(0,0,8,32);quad(12,0,8,32);
+    quad(29,0,25,7);quad(29,7,8,5);quad(29,12,25,7);
+    quad(46,19,8,6);quad(29,25,25,7);quad(29,22,8,3);
+    quad(60,0,8,32);quad(78,0,8,32);quad(68,12,10,7);
+    poly({91,32},{101,0},{109,0},{99,32});
+    poly({101,0},{109,0},{122,32},{113,32});
+    quad(99,20,15,6);quad(129,0,9,32);
 }
-
 inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     auto* draw=ImGui::GetWindowDrawList();
     const ImVec2 p=ImGui::GetWindowPos();
@@ -283,16 +298,36 @@ inline void FloatingHeader(State& state,const View&,const Layout& layout) {
     const float s=layout.scale;
     draw->AddRectFilled(r.Min,r.Max,Fade(lite_colors::Bg));
     draw->AddRect(r.Min+ImVec2(.8f,.8f)*s,r.Max-ImVec2(.8f,.8f)*s,Fade(lite_colors::Ink),0,0,1.5f*s);
-    const float brandWidth=ImMin(210.f*s,r.GetWidth()*.39f);
-    Brand(draw,{p+ImVec2(24,5)*s,{p.x+brandWidth,p.y+layout.header-7.f*s}},lite_colors::Ink);
-    const float divider=p.x+brandWidth+5.f*s;
-    draw->AddLine({divider,p.y+17.f*s},{divider,p.y+layout.header-17.f*s},Fade(lite_colors::Divider),1.f*s);
-    Comic::Detail::Text(draw,{{divider+20.f*s,p.y+10.f*s},{r.Max.x-52.f*s,p.y+34.f*s}},"M O D  F R A M E W O R K",lite_colors::Ink,13,true);
-    Comic::Detail::Text(draw,{{divider+20.f*s,p.y+34.f*s},{r.Max.x-52.f*s,p.y+55.f*s}},"SHAISIM",lite_colors::Ink,11,true);
+    const float brandWidth=ImMin(213.f*s,r.GetWidth()*.48f);
+    Brand(draw,{p+ImVec2(22,13)*s,{p.x+brandWidth,p.y+layout.header-13.f*s}},lite_colors::Ink);
+    const float divider=p.x+brandWidth+6.f*s;
+    if(r.Max.x-divider>190.f*s){
+        draw->AddLine({divider,p.y+17.f*s},{divider,p.y+layout.header-17.f*s},Fade(lite_colors::Divider),1.f*s);
+        Comic::Detail::ItalicTitle(draw,{{divider+16.f*s,p.y+10.f*s},{r.Max.x-112.f*s,r.Max.y-10.f*s}},"SHAISIM",lite_colors::Ink,19);
+    }
+    const ImRect themeButton({r.Max.x-101.f*s,p.y+12.f*s},{r.Max.x-57.f*s,r.Max.y-12.f*s});
+    ImGui::SetCursorScreenPos(themeButton.Min);
+    const bool dark=state.darkTheme;
+    if(lite_widgets::Tap(ImGui::InvisibleButton("##theme_lite",themeButton.GetSize())))state.darkTheme=!dark;
+    const ImVec2 center=themeButton.GetCenter();
+    const ImU32 fg=Fade(lite_colors::Ink);
+    if(dark){
+        draw->AddCircle(center,7.f*s,fg,24,1.6f*s);
+        for(int i=0;i<8;++i){
+            const float a=i*IM_PI*.25f;
+            const ImVec2 n(std::cos(a),std::sin(a));
+            draw->AddLine(center+n*(10.f*s),center+n*(13.f*s),fg,1.5f*s);
+        }
+    }else{
+        draw->AddCircleFilled(center,10.f*s,fg,32);
+        draw->AddCircleFilled(center+ImVec2(4,-4)*s,9.f*s,Fade(lite_colors::Bg),32);
+    }
+    if(ImGui::IsItemHovered()&&ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
+        ImGui::SetTooltip("%s",dark?"Light mode":"Dark mode");
     const ImRect hide({r.Max.x-51.f*s,p.y+12.f*s},{r.Max.x-12.f*s,r.Max.y-12.f*s});
     ImGui::SetCursorScreenPos(hide.Min);
     if(lite_widgets::Tap(ImGui::InvisibleButton("##hide_lite",hide.GetSize()))){state.minimized=true;keyboard=false;}
-    draw->AddLine(hide.GetCenter()-ImVec2(11,0)*s,hide.GetCenter()+ImVec2(11,0)*s,Fade(lite_colors::Ink),2.5f*s);
+    draw->AddLine(hide.GetCenter()-ImVec2(11,0)*s,hide.GetCenter()+ImVec2(11,0)*s,fg,2.5f*s);
 }
 
 inline void StatusPanel(const View& view) {
@@ -339,7 +374,7 @@ inline void PreparePlacement(State& state,const View& view) {
     const auto layout=MenuLayout(state,io.DisplaySize);
     const auto pos=state.placement.Position(io.DisplaySize,layout.size);
     const ImRect header(pos+ImVec2(12,8)*layout.scale,
-        pos+ImVec2(layout.size.x-64.f*layout.scale,layout.header-8.f*layout.scale));
+        pos+ImVec2(layout.size.x-116.f*layout.scale,layout.header-8.f*layout.scale));
     state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized && !state.restore.Captures(),
         io.DisplaySize,layout.size,header,io.MousePos,io.MouseClicked[0],io.MouseDown[0],ImMax(7.f,7.f*layout.scale));
     if(state.placement.Tracking()) custom::CancelTouchScroll();
@@ -348,6 +383,7 @@ inline void PreparePlacement(State& state,const View& view) {
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
     if (!view.ready) sakuga::ClearEffects();
+    ApplyAppearance(state);
     Theme();
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
@@ -478,22 +514,23 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const ImVec2 contentEnd=contentPos+contentSize;
         mainDraw->AddRectFilled(contentPos,contentEnd,Fade(lite_colors::Bg));
         mainDraw->AddRect(contentPos+ImVec2(0,0)*scale,contentEnd-ImVec2(.8f,.8f)*scale,Fade(lite_colors::Ink),0,0,1.5f*scale);
-        if(!layout.narrow)Brand(mainDraw,{{contentEnd.x-294.f*scale,contentEnd.y-67.f*scale},contentEnd-ImVec2(10,8)*scale},IM_COL32(219,215,209,255));
+        if(!layout.narrow)Brand(mainDraw,{{contentEnd.x-365.f*scale,contentEnd.y-83.f*scale},contentEnd-ImVec2(14,9)*scale},Comic::Detail::Mix(lite_colors::Bg,lite_colors::Ink,.13f),true);
         ImGui::SetCursorScreenPos(contentPos+ImVec2(15,9)*scale);
         Header(state,layout);
         ImGui::SetCursorScreenPos(contentPos+ImVec2(15,51)*scale);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0,0});
-        ImGui::BeginChild("##content",{ImMax(1.f,contentSize.x-30.f*scale),ImMax(1.f,contentSize.y-67.f*scale)},false,
+        ImGui::BeginChild("##content",{ImMax(1.f,contentSize.x-30.f*scale),ImMax(1.f,contentSize.y-(layout.narrow?67.f:142.f)*scale)},false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
         const float cardHeight=ImMax(1.f,ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
         const bool skinLibrary=skins && state.section==2;
         const float topHeight=cardHeight;
-        const auto fit=[&](float){return topHeight;};
-        const float sideHeight=ImMin(topHeight,182.f*scale);
+        const auto fit=[&](float desired){return ImMin(topHeight,ImMax(1.f,desired*scale));};
+        const float sideHeight=ImMin(topHeight,232.f*scale);
         const float cardGap=12.f*scale;
-        const int columns=layout.narrow || skinLibrary?1:2;
+        const bool showSession=state.tab==Tab::Home;
+        const int columns=layout.narrow || !showSession?1:2;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Controls",ImGuiTableColumnFlags_WidthStretch,1.15f);
@@ -641,12 +678,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (!skinLibrary && columns > 1) {
+            if (showSession && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
                 if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view);
                 lite_widgets::EndPanel();
-            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view); });
+            } else if(showSession) Panel("status", "Session", sideHeight, [&] { StatusPanel(view); });
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
