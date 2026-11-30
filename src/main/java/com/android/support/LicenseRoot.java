@@ -1,0 +1,7 @@
+package com.android.support;
+
+final class LicenseRoot {
+    static final String PUBLIC_KEY = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAwmSzEeuIUyJc7hYjBvHMES6kGsBSbHwKjekrS6nTcxctNic/0a9fIg7yHxMtjbEiCvDHFGsTRXx0EJn8s/P/LN1s/Zlm+mpDXQtzHOgfnMri4LDXA4/zB7E2xKtG/VpGvoWUJ7KisP5JcRjQc0Hp9iUmsuRiVu6B4W3sVxpHkCaYV0ZTAILL33emaeOMgcxLZ44nqD5CNPu+a67if41/pVbZ+hyCK074OwUGJFAgQNmP8axScfA3qyg63nqZpjee7dPBEOO9M+nMLdb510RqlO8eewwTStW5MSHIg6vFKVenNw8QTV9Udm0OF0uqvfsIrlvYc8TsNUSwOi4TkkkHL2RBM1TJayjmZHZRlNmoLuUDbsHaERsqjWrXmq/HEbeTdwJvkhL5czOy/LgV+hNqrw64inZtOKTDZopvHzTXX5sUYeeDGomrnC/HmuWI07vYtCxR+dQI0iRKHJT8GoCQ5MlquD3hwFxbExwYXZZigdLbEC7UWDodEmvfHcW0cCv7AgMBAAE=";
+    static final String KEY_ID = "0852889cfc586045360d90b2576a0e1553419397fa20580eb42d4312de0b419f";
+    private LicenseRoot() {}
+}
