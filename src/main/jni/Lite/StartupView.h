@@ -62,7 +62,7 @@ inline void Header(ImFont*, bool pending) {
         if(name.GetWidth()>15.f) {
             Comic::Detail::HeaderSlanted(draw,name,lite_colors::Ink);
             ImRect label=name;label.Expand(ImVec2(-5,0));
-            lite_comic::HeaderTitle(draw,label,"SHAICOM",19,lite_colors::Accent);
+            lite_comic::HeaderTitle(draw,label,"SHAISIM",19,lite_colors::Section);
         }
         draw->PopClipRect();
     }
@@ -78,7 +78,7 @@ inline bool Secondary(const char* label, ImVec2 size) {
     const ImRect plate(lo+shift,lo+size+shift);
     Comic::Detail::HeaderSlanted(draw,plate,held?lite_colors::AccentDark:hovered?lite_colors::Accent:lite_colors::Section);
     ImRect text=plate;text.Expand(ImVec2(-12,-2));
-    lite_comic::HeaderTitle(draw,text,label,17,held?lite_colors::Section:lite_colors::Ink);
+    lite_comic::HeaderTitle(draw,text,label,17,held||hovered?lite_colors::Section:lite_colors::Ink);
     return pressed;
 }
 inline bool Primary(const char* label, bool pending, bool, ImVec2 size) {
@@ -118,9 +118,9 @@ inline void Loading(ImFont* titleFont, float progress, const Frame& frame) {
     const auto pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     const auto center = pos + size * .5f;
     Mark({center.x, center.y - 57.f}, frame);
-    Centered(titleFont, 32, {center.x, center.y + 1.f}, "SHAI", lite_widgets::Fade(lite_colors::Section));
+    Centered(titleFont, 32, {center.x, center.y + 1.f}, "SHAI", lite_widgets::Fade(lite_colors::TextBright));
     Centered(nullptr, 13, {center.x, center.y + 43.f},
-        frame.finish > 0 ? "You're all set" : "Preparing SHAICOM", lite_widgets::Fade(lite_colors::TextDim));
+        frame.finish > 0 ? "You're all set" : "Preparing SHAISIM", lite_widgets::Fade(lite_colors::TextDim));
     auto* draw = ImGui::GetWindowDrawList();
     const float width = ImMin(168.f, size.x - 64.f);
     const ImVec2 lo(center.x - width * .5f, center.y + 94.f), hi = lo + ImVec2(width, 7.f);

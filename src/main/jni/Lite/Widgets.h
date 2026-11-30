@@ -96,14 +96,21 @@ inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0
     SetFontScale();
     auto* window = ImGui::GetCurrentWindow();
     auto* draw = window->DrawList;
+    const ImRect panel(window->Pos,window->Pos+window->Size);
+    draw->PushClipRect(window->OuterRectClipped.Min,window->OuterRectClipped.Max,false);
+    const float cut=ImMin(17.f*scale,ImMin(panel.GetWidth(),panel.GetHeight())*.15f);
+    const ImVec2 points[]={{panel.Min.x,panel.Min.y},{panel.Max.x,panel.Min.y},{panel.Max.x,panel.Max.y-cut},
+        {panel.Max.x-cut,panel.Max.y},{panel.Min.x,panel.Max.y}};
+    draw->AddConvexPolyFilled(points,5,Fade(lite_colors::Card));
+    draw->AddPolyline(points,5,Fade(lite_colors::Ink),ImDrawFlags_Closed,1.5f*scale);
+    draw->PopClipRect();
     const char* header = title ? title : name;
     if (*header && ImGui::FindRenderedTextEnd(header) > header) {
         const auto origin = ImGui::GetCursorScreenPos();
         const float available = ImGui::GetContentRegionAvail().x;
-        const float width = ImMin(available, ImMax(105.f * scale,
-            Comic::Detail::LetterWidth(header, 19.f * scale, Comic::Detail::Bold(), .7f * scale) + 30.f * scale));
-        Comic::Detail::Caption(draw, origin, header, width);
-        ImGui::Dummy({0, 38.f * scale});
+        Comic::Detail::Caption(draw,origin,header,available);
+        draw->AddLine(origin+ImVec2(0,31)*scale,origin+ImVec2(available,31*scale),Fade(lite_colors::Ink),1.3f*scale);
+        ImGui::Dummy({0,37.f*scale});
     }
     return visible;
 }
