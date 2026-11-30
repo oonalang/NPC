@@ -7,6 +7,7 @@
 #include "SlideFatigue.h"
 #include "Pickup.h"
 #include "Hitbox.h"
+#include "RedWallhack.h"
 #include <cstring>
 #include "../../BlueprintTierFilter.h"
 #include <string>
@@ -333,31 +334,6 @@ inline float get_UnequipTime(void* instance) {
         }
     }
     return orig_get_UnequipTime(instance);
-}
-
-//-- Red Wallhack
-bool (*orig_IsInEM3Eye)(void *instance);
-bool get_IsInEM3Eye(void *instance) {
-    if (instance != NULL) {
-        if (Config.ExtraMenu.RedWallhack) {
-            return true;
-        }
-    }
-    return orig_IsInEM3Eye(instance);
-}
-
-float (*orig_GetAccDistance)(void *instance);
-float GetAccDistance(void *instance) {
-    if (instance != NULL) {
-        if (Config.ExtraMenu.RedWallhack) {
-            float range = Config.ExtraMenu.RedWallhackRange;
-            if (!(range == range)) range = 50.0f;
-            if (range < 5.0f) range = 5.0f;
-            if (range > 200.0f) range = 200.0f;
-            return range;
-        }
-    }
-    return orig_GetAccDistance(instance);
 }
 
 //-- Skip Tutorial
@@ -1047,10 +1023,6 @@ inline void InitializeAllHooks() {
 
     //-- Quick Switch
     LICENSE_HOOK_LIB("libunity.so", "0x54760F0", get_EquipTime, orig_get_EquipTime);
-
-    //-- Red Wallhack
-    LICENSE_HOOK_LIB("libunity.so", "0xA0B6018", get_IsInEM3Eye, orig_IsInEM3Eye);
-    LICENSE_HOOK_LIB("libunity.so", "0xB1A2814", GetAccDistance, orig_GetAccDistance);
 
     //-- Skip Tutorial
     LICENSE_HOOK_LIB("libunity.so", "0xCCC3240", IsTutorialEnabled, orig_IsTutorialEnabled);

@@ -265,10 +265,12 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     slide_fatigue::Publish(Config.ExtraMenu.NoSlideFatigue);
     pickup::Publish(Config.ExtraMenu.FastPickup,Config.ExtraMenu.PickupRange);
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
+    red_wallhack::Publish(Config.ExtraMenu.RedWallhack,Config.ExtraMenu.RedWallhackRange);
     frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,
         Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
     static auto lastProbe=now;
-    if(Config.ExtraMenu.Hit&&hitbox::NeedsProbe()&&now-lastProbe>=std::chrono::seconds(1)) {
+    if(((Config.ExtraMenu.Hit&&hitbox::NeedsProbe()) || red_wallhack::NeedsProbe()) &&
+        now-lastProbe>=std::chrono::seconds(1)) {
         lastProbe=now;Init_Thread2();
     }
     if(!g_LiteTriedKey&&VM) {
@@ -397,8 +399,11 @@ void Init_Thread2()
             frame_rate::Install(base,install);
             slide_fatigue::Install(base,install);
             pickup::Install(base,install);
-            hitbox::Install(base,install);
-            if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&hitbox::available.load()) break;
+            if(hitbox::Read().enabled) hitbox::Install(base,install);
+            if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
+            if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
+                (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
+                !red_wallhack::NeedsProbe()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;

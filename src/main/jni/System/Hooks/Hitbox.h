@@ -6,6 +6,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
+#if defined(__linux__) || defined(__ANDROID__)
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <unistd.h>
+#endif
 
 namespace hitbox {
 inline constexpr float minimumScale = 1.f, maximumScale = 5.f, defaultScale = 1.f;
@@ -99,34 +105,68 @@ public:
     ~TraceScope() { currentTrace = previous_; }
 };
 
-template<class Original>
-bool TraceWeapon(TraceContext context, Original original) {
+template<class Original, class Recheck>
+bool TraceWeapon(TraceContext context, Original original, Recheck recheck) {
     if (currentTrace || !context.count || context.count > maximumColliders ||
         NormalizeScale(context.scale) <= 1.f) return original();
     const float expandedScale = NormalizeScale(context.scale);
     context.scale = 1.f;
     TraceScope scope(context);
     if (original()) return true;
+    if (!recheck()) return false;
     context.scale = expandedScale;
     return original();
 }
 
+template<class Original>
+bool TraceWeapon(TraceContext context, Original original) {
+    return TraceWeapon(context, original, [] { return true; });
+}
+inline bool ReadBytes(const void* object, std::size_t offset, void* output, std::size_t bytes) noexcept {
+    const auto address = reinterpret_cast<std::uintptr_t>(object);
+    constexpr auto limit = std::numeric_limits<std::uintptr_t>::max();
+    if (!address || !output || !bytes || offset > limit - address ||
+        bytes - 1 > limit - address - offset) return false;
+#if (defined(__linux__) || defined(__ANDROID__)) && defined(SYS_process_vm_readv)
+    struct iovec local{output, bytes};
+    struct iovec remote{reinterpret_cast<void*>(address + offset), bytes};
+    return ::syscall(SYS_process_vm_readv, ::getpid(), &local, 1ul, &remote, 1ul, 0ul)
+        == static_cast<long>(bytes);
+#elif defined(__ANDROID__) && defined(__NR_process_vm_readv)
+    struct iovec local{output, bytes};
+    struct iovec remote{reinterpret_cast<void*>(address + offset), bytes};
+    return ::syscall(__NR_process_vm_readv, ::getpid(), &local, 1ul, &remote, 1ul, 0ul)
+        == static_cast<long>(bytes);
+#else
+    return false;
+#endif
+}
+template<class Value> bool TryField(const void* object, std::size_t offset, Value& value) noexcept {
+    Value copy{};
+    if (!ReadBytes(object, offset, &copy, sizeof(copy))) return false;
+    value = copy;
+    return true;
+}
 template<class Value> Value Field(const void* object, std::size_t offset) noexcept {
     Value value{};
-    if (object) std::memcpy(&value, static_cast<const unsigned char*>(object) + offset, sizeof(value));
+    TryField(object, offset, value);
     return value;
 }
 inline bool CopyList(const void* list, const void** output, std::size_t capacity, std::size_t& count) noexcept {
     count = 0;
     if (!list || !output || !capacity) return false;
-    const int size = Field<int>(list, 0x18);
-    const auto* items = Field<const void*>(list, 0x10);
-    if (size <= 0 || std::size_t(size) > capacity || !items) return false;
-    const auto length = Field<std::uint64_t>(items, 0x18);
-    if (length < std::uint64_t(size) || length > 4096) return false;
-    for (int i = 0; i < size; ++i)
-        output[i] = Field<const void*>(items, 0x20 + std::size_t(i) * sizeof(void*));
-    count = std::size_t(size);
+    struct Header { const void* items; std::int32_t size; std::uint32_t revision; };
+    static_assert(sizeof(Header) == 16);
+    Header before{}, after{};
+    if (!TryField(list, 0x10, before) || !before.items || before.size <= 0 ||
+        std::size_t(before.size) > capacity || before.size > 4096) return false;
+    std::uint64_t length = 0;
+    if (!TryField(before.items, 0x18, length) || length < std::uint64_t(before.size) ||
+        length > 4096) return false;
+    if (!ReadBytes(before.items, 0x20, output, std::size_t(before.size) * sizeof(void*)) ||
+        !TryField(list, 0x10, after) || before.items != after.items ||
+        before.size != after.size || before.revision != after.revision) return false;
+    count = std::size_t(before.size);
     return true;
 }
 

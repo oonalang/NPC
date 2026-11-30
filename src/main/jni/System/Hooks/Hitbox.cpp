@@ -25,18 +25,23 @@ AvatarCapsule originalAvatarObb = nullptr;
 AabbRay originalAabb = nullptr;
 Getter localPawn = nullptr, matchGame = nullptr;
 
-bool Enemy(void* instance, void* target) noexcept {
-    if (!localPawn || !matchGame) return false;
+struct MatchIdentity { const void* local = nullptr; const void* match = nullptr; };
+bool Enemy(void* instance, void* target, MatchIdentity& identity) noexcept {
+    if (!instance || !target || !localPawn || !matchGame) return false;
     const auto* local = localPawn(nullptr, nullptr);
     if (!local || target == local || Field<void*>(instance, 0x28) != local ||
         Field<unsigned char>(local, 0x550) != 1) return false;
     const auto* match = matchGame(nullptr, nullptr);
+    if (!match || (identity.local && identity.local != local) ||
+        (identity.match && identity.match != match)) return false;
     std::array<const void*, 512> enemies{};
     std::size_t count = 0;
     if (!CopyList(Field<void*>(match, 0x178), enemies.data(), enemies.size(), count) ||
         std::find(enemies.begin(), enemies.begin() + count, target) == enemies.begin() + count)
         return false;
-    return Field<unsigned char>(target, 0x550) == 1;
+    if (Field<unsigned char>(target, 0x550) != 1) return false;
+    identity = {local, match};
+    return true;
 }
 
 bool Weapon(WeaponTrace original, void* instance, int type, void* target, void* collider,
@@ -44,14 +49,23 @@ bool Weapon(WeaponTrace original, void* instance, int type, void* target, void* 
     if (!original) return false;
     const auto invoke = [&] { return original(instance, type, target, collider, start, direction, impact, info); };
     const auto options = Read();
+    MatchIdentity identity;
     if (!license::Allows(license::Capability::Features) || currentTrace || !available.load(std::memory_order_acquire) || !options.enabled ||
-        options.scale <= 1.f || !instance || !target || !impact || type != 1 || !Enemy(instance, target))
+        options.scale <= 1.f || !instance || !target || !impact || type != 1 || !Enemy(instance, target, identity))
         return invoke();
     TraceContext context;
     context.scale = options.scale;
     if (!CopyList(Field<void*>(target, 0xa8), context.colliders.data(), context.colliders.size(), context.count))
         return invoke();
-    return TraceWeapon(context, invoke);
+    return TraceWeapon(context, invoke, [&] {
+        const auto current = Read();
+        if (!current.enabled || current.scale != options.scale ||
+            !license::Allows(license::Capability::Features) || !Enemy(instance, target, identity)) return false;
+        TraceContext fresh;
+        if (!CopyList(Field<void*>(target, 0xa8), fresh.colliders.data(), fresh.colliders.size(), fresh.count) ||
+            fresh.count != context.count) return false;
+        return std::equal(fresh.colliders.begin(), fresh.colliders.begin() + fresh.count, context.colliders.begin());
+    });
 }
 
 bool Base(void* instance, int type, void* target, void* collider,

@@ -146,6 +146,11 @@ static void ListsAndSettings() {
     put(list,0x18,2);put(items,0x18,std::uint64_t{1});assert(!CopyList(list.data(),output.data(),output.size(),count));
     put(items,0x18,std::uint64_t{4097});assert(!CopyList(list.data(),output.data(),output.size(),count));
     assert(!CopyList(nullptr,output.data(),2,count)&&count==0);
+    assert(!CopyList(reinterpret_cast<void*>(1),output.data(),2,count)&&count==0);
+    assert(Field<int>(reinterpret_cast<void*>(1),0x18)==0);
+    put(list,0x10,reinterpret_cast<const void*>(1));
+    assert(!CopyList(list.data(),output.data(),2,count)&&count==0);
+    assert(!CopyList(reinterpret_cast<void*>(UINTPTR_MAX-4),output.data(),2,count)&&count==0);
     for(float value:{-10.f,0.f,1.f,1.25f,5.f,999.f,NAN,INFINITY,-INFINITY}) {
         Publish(true,value);const auto options=Read();
         assert(options.enabled&&Near(options.scale,NormalizeScale(value)));

@@ -8,6 +8,7 @@
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "../System/Hooks/FrameRate.h"
+#include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
 #include <cstdint>
@@ -565,8 +566,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     else Panel("extras", "Extra", fit(240), [&] {
                         lite_widgets::Checkbox("Yellow Wallhack",&Config.ExtraMenu.WallHack);
                         lite_widgets::Checkbox("Red Wallhack",&Config.ExtraMenu.RedWallhack);
-                        if (Config.ExtraMenu.RedWallhack)
+                        if (Config.ExtraMenu.RedWallhack) {
                             lite_widgets::SliderFloat("Red range",&Config.ExtraMenu.RedWallhackRange,5.f,200.f,"%.0f");
+                            if (red_wallhack::status.load() != red_wallhack::Status::Ready)
+                                ImGui::TextDisabled("%s", red_wallhack::StatusText());
+                        }
                     });
                     break;
                 case Tab::Aim:
