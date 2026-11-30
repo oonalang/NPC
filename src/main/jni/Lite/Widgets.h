@@ -59,7 +59,9 @@ inline bool Button(const char* label, ImVec2 size) {
     const bool held = ImGui::IsItemActive();
     auto* draw = ImGui::GetWindowDrawList();
     const auto id = GImGui->LastItemData.ID;
-    const ImRect rect = Comic::Detail::Shift({ImGui::GetItemRectMin(), ImGui::GetItemRectMax()}, 0, held ? scale : 0);
+    if (clicked) Comic::Detail::ImpactStart(id);
+    const ImRect rect = Comic::Detail::PressPose(
+        Comic::Detail::Shift({ImGui::GetItemRectMin(), ImGui::GetItemRectMax()}, 0, held ? scale : 0),id,held);
     const auto& theme = Comic::GetTheme();
     const ImU32 color = Comic::Detail::AnimateColor(id, 10,
         ImGui::IsItemHovered() || held ? theme.accent_soft : theme.bg_control);
@@ -67,7 +69,7 @@ inline bool Button(const char* label, ImVec2 size) {
         ImGui::IsItemHovered() || held ? theme.accent : 0);
     Comic::Detail::Lettering(draw, {rect.Min + ImVec2(8, 0) * scale, rect.Max - ImVec2(8, 0) * scale},
         label, 16, theme.text);
-    Comic::Detail::Impact(draw, rect, id, clicked);
+    Comic::Detail::Impact(draw, rect, id);
     Comic::Detail::Focus(draw, rect, id);
     if (clicked) ImGui::MarkItemEdited(id);
     return clicked;

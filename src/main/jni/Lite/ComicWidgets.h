@@ -158,25 +158,79 @@ inline void ImpactStart(ImGuiID id) {
     Storage().SetFloat(Key(id, 1900), static_cast<float>(ImGui::GetTime()));
     Storage().SetInt(Key(id, 1901), 1);
 }
+inline float ImpactPhase(ImGuiID id) {
+    if (!GetTheme().animate || !Storage().GetInt(Key(id, 1901))) return 1.f;
+    return Clamp((static_cast<float>(ImGui::GetTime()) - Storage().GetFloat(Key(id, 1900))) / .36f, 0.f, 1.f);
+}
+inline ImRect PressPose(ImRect rect, ImGuiID id, bool held) {
+    if (!GetTheme().animate) return rect;
+    const float compression = Animate(id, 1800, held ? 1.f : 0.f);
+    const float t = ImpactPhase(id);
+    const float bounce = t < 1.f ? std::sin(t * IM_PI * 3.f) * (1.f - t) : 0.f;
+    const ImVec2 center = rect.GetCenter();
+    const float x = 1.f + compression * .025f + bounce * .025f;
+    const float y = 1.f - compression * .17f + bounce * .09f;
+    const ImVec2 half(rect.GetWidth() * .5f * x, rect.GetHeight() * .5f * y);
+    return {{center.x - half.x, center.y - half.y}, {center.x + half.x, center.y + half.y}};
+}
 inline void Impact(ImDrawList* draw, ImRect rect, ImGuiID id, bool trigger = false) {
     if (trigger) ImpactStart(id);
-    if (!GetTheme().animate || !Storage().GetInt(Key(id, 1901))) return;
-    const float t = (static_cast<float>(ImGui::GetTime()) - Storage().GetFloat(Key(id, 1900))) / .28f;
-    if (t < 0.f || t >= 1.f) return;
-    const float travel = Ease(t), alpha = 1.f - t;
-    rect.Expand(-Px(2));
-    if (rect.GetWidth() < Px(8) || rect.GetHeight() < Px(8)) return;
-    draw->PushClipRect(rect.Min, rect.Max, true);
-    const float pitch=ImMin(Px(5),rect.GetWidth()*.055f);
-    const float rowPitch=ImMin(Px(5),rect.GetHeight()*.18f);
-    for(int row=0;row<3;++row) for(int column=0;column<5;++column) {
-        if(column>row+2) continue;
-        const float x=rect.Max.x-Px(4)-(column+.35f*(row&1))*pitch-travel*Px(7);
-        const float y=rect.Max.y-Px(4)-(2-row)*rowPitch;
-        const float strength=1.f-column*.12f;
-        const float radius=Px(.65f+strength*.65f)*(1.f+.25f*std::sin(IM_PI*t));
-        draw->AddCircleFilled({x,y},radius,Color(GetTheme().accent,alpha*strength),8);
+    const float t = ImpactPhase(id);
+    if (t >= 1.f || rect.GetWidth() < Px(8) || rect.GetHeight() < Px(8)) return;
+    const float travel = Ease(t);
+    const float alpha = (1.f - t) * (1.f - t);
+    const auto& theme = GetTheme();
+    ImRect bounds = rect;
+    bounds.Expand(Px(12));
+    draw->PushClipRect(bounds.Min, bounds.Max, true);
+    const float h = rect.GetHeight();
+    const float span = ImMin(Px(24), h * .46f);
+    const ImVec2 center = rect.GetCenter();
+    for (int side = 0; side < 2; ++side) {
+        const float dir = side ? 1.f : -1.f;
+        const float edge = side ? rect.Max.x : rect.Min.x;
+        for (int i = 0; i < 4; ++i) {
+            const float rise = (i - 1.5f) * h * .23f;
+            const float x = edge + dir * (Px(2) + travel * Px(10));
+            const float y = center.y + rise;
+            const float length = span * (.58f + .12f * i);
+            const ImVec2 tip(x + dir * length, y + rise * .42f);
+            const ImVec2 p(x - dir * Px(6), y - Px(2.5f) * (1.f - t));
+            const ImVec2 q(x - dir * Px(3), y + Px(2.5f) * (1.f - t));
+            draw->AddTriangleFilled(p, tip, q, Color(theme.outline, alpha));
+            draw->AddTriangleFilled({x - dir * Px(3), y - Px(1.3f)}, tip,
+                {x, y + Px(1.3f)}, Color(i & 1 ? theme.accent : theme.cream, alpha));
+        }
     }
+    draw->PopClipRect();
+    draw->PushClipRect(rect.Min, rect.Max, true);
+    const float sweep = rect.Min.x - span + (rect.GetWidth() + span * 2.f) * travel;
+    if (t < .78f) {
+        const ImVec2 streak[] = {{sweep, rect.Min.y}, {sweep + span, rect.Min.y},
+            {sweep - span * .35f, rect.Max.y}, {sweep - span * 1.35f, rect.Max.y}};
+        draw->AddConvexPolyFilled(streak, 4, Color(theme.cream, alpha * .27f));
+    }
+    const float pitch = ImMin(Px(5), rect.GetWidth() * .055f);
+    const float rowPitch = ImMin(Px(5), h * .18f);
+    for (int row = 0; row < 3; ++row) for (int column = 0; column < 5; ++column) {
+        if (column > row + 2) continue;
+        const float x = rect.Max.x - Px(4) - (column + .35f * (row & 1)) * pitch - travel * Px(12);
+        const float y = rect.Max.y - Px(4) - (2 - row) * rowPitch;
+        const float strength = 1.f - column * .12f;
+        draw->AddCircleFilled({x,y}, Px(.8f + strength * .9f) * (1.f + .5f * std::sin(IM_PI*t)),
+            Color(theme.accent, alpha * strength), 8);
+    }
+    const float spark = ImMin(Px(7), h * .22f) * (1.f - t);
+    const ImVec2 p(rect.Max.x - span * .7f, rect.Min.y + h * .25f);
+    const ImVec2 star[] = {{p.x,p.y-spark},{p.x+spark*.23f,p.y-spark*.23f},
+        {p.x+spark,p.y},{p.x+spark*.23f,p.y+spark*.23f},{p.x,p.y+spark},
+        {p.x-spark*.23f,p.y+spark*.23f},{p.x-spark,p.y},{p.x-spark*.23f,p.y-spark*.23f}};
+    draw->AddTriangleFilled(star[0], star[1], star[7], Color(theme.cream, alpha));
+    draw->AddTriangleFilled(star[2], star[3], star[1], Color(theme.cream, alpha));
+    draw->AddTriangleFilled(star[4], star[5], star[3], Color(theme.cream, alpha));
+    draw->AddTriangleFilled(star[6], star[7], star[5], Color(theme.cream, alpha));
+    const ImVec2 core[] = {star[1], star[3], star[5], star[7]};
+    draw->AddConvexPolyFilled(core, 4, Color(theme.cream, alpha));
     draw->PopClipRect();
 }
 inline void Slanted(ImDrawList* draw, ImRect rect, ImU32 fill, bool shadow = true) {
@@ -432,8 +486,18 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     draw->AddRect(track.Min, track.Max, Color(theme.outline), Px(7), 0, Px(2));
     draw->AddLine({track.Min.x + Px(6), track.Min.y + Px(2)},
         {track.Max.x - Px(6), track.Min.y + Px(2)}, Color(theme.cream, .35f), Px(1));
-    const float radius = Px(14) * Animate(id, 30, active ? 1.1f : 1.f);
+    const float radius = Px(14) * Animate(id, 30, active ? 1.17f : 1.f);
     const ImVec2 center(knobX, y);
+    if (theme.animate && active) {
+        const float pulse = .5f + .5f * std::sin(static_cast<float>(ImGui::GetTime()) * 22.f);
+        for (int i = 0; i < 3; ++i) {
+            const float offset = Px(7.f + i * 5.f);
+            const float startX = center.x - radius - offset;
+            const float endX = center.x - radius - Px(3);
+            const float lineY = center.y - Px(7.f) + i * Px(7.f);
+            draw->AddLine({startX, lineY + Px(2)}, {endX, lineY}, Color(theme.cream, .26f + pulse * .35f), Px(1.5f));
+        }
+    }
     draw->AddCircleFilled(Add(center, {Px(2), Px(2)}), radius, Color(IM_COL32(0, 0, 0, 153)), 40);
     draw->AddCircleFilled(center, radius, Color(Darken(theme.cream, active ? .1f : 0.f)), 40);
     draw->AddCircle(center, radius, Color(theme.outline), 40, Px(3));
@@ -471,8 +535,11 @@ inline bool ComicToggle(const char* label, bool* value) {
     if (changed) { *value = !*value; Edited(id); }
     const bool on = value && *value;
     if (!ImGui::IsItemVisible()) { ImGui::EndDisabled(); return changed; }
+    if (changed) ImpactStart(id);
     const float position = Animate(id, 10, on ? 1.f : 0.f);
-    const float squash = 1.f + .15f * std::sin(IM_PI * position);
+    const float phase = ImpactPhase(id);
+    const float rebound = phase < 1.f ? std::sin(phase * IM_PI * 3.f) * (1.f - phase) : 0.f;
+    const float squash = ImMax(.8f, 1.f + .30f * std::sin(IM_PI * position) + rebound * .18f);
     const ImVec2 origin = Add(ImGui::GetItemRectMin(), {0, held ? Px(1) : 0});
     const ImRect track(Add(origin, {0, Px(8)}), Add(origin, {Px(58), Px(36)}));
     const auto& theme = GetTheme();
@@ -495,7 +562,7 @@ inline bool ComicToggle(const char* label, bool* value) {
         draw->AddPolyline(check, 3, Color(theme.outline, position), 0, Px(1.8f));
     }
     Text(draw, {Add(origin, {Px(72), 0}), Add(origin, {width, Px(44)})}, label, theme.text);
-    Impact(draw, track, id, changed);
+    Impact(draw, track, id);
     Focus(draw, track, id);
     ImGui::EndDisabled();
     return changed;
@@ -643,7 +710,8 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
         const auto& theme = GetTheme();
         const ImU32 fill = AnimateColor(id, 10, SelectableFill(selected, hovered || down, focused));
         ImRect row(Add(start, {Px(2), Px(3)}), Add(start, {size.x - Px(2), size.y - Px(4)}));
-        row = Shift(row, 0, down ? Px(1) : 0);
+        if (pressed) ImpactStart(id);
+        row = PressPose(Shift(row, 0, down ? Px(1) : 0), id, down);
         Slanted(draw, row, Darken(fill, down ? .24f : 0.f));
         if (selected) draw->AddLine({row.Min.x + Px(11), row.Min.y + Px(7)},
             {row.Min.x + Px(7), row.Max.y - Px(7)}, Color(theme.cream), Px(3));
@@ -652,6 +720,7 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
                 {row.Min.x + Px(10 + line * 3.f), row.Max.y - Px(8)}, Color(theme.cream, .65f), Px(1));
         Text(draw, {{row.Min.x + Px(textInset), row.Min.y}, {row.Max.x - Px(12), row.Max.y}},
             label, theme.cream, 16, selected);
+        Impact(draw, row, id);
     }
     if (pressed) {
         auto* window = ImGui::GetCurrentWindow();
@@ -726,7 +795,7 @@ struct AppearanceState {
     float ui_scale = 1.f;
     int motion = 0;
     bool floating_windows = true, show_fps = true, compact_layout = false;
-    bool enable_vfx = true, animate_ui = true, blur_background = false;
+    bool enable_vfx = true, blur_background = false;
 };
 
 inline void DemoAppearance(AppearanceState& state) {
@@ -791,7 +860,6 @@ inline void DemoAppearance(AppearanceState& state) {
     ComicToggle("Compact layout", &state.compact_layout);
     if (columns) ImGui::SetCursorScreenPos({sliderPos.x, options.y});
     ComicToggle("Enable VFX", &state.enable_vfx);
-    if (ComicToggle("Animate UI", &state.animate_ui)) GetTheme().animate = state.animate_ui;
     ComicToggle("Blur background", &state.blur_background);
     ImGui::SetCursorScreenPos({first.x, options.y + Px(columns ? 150.f : 300.f)});
     ImGui::Dummy({width, Px(4)});

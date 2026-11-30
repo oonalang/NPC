@@ -261,9 +261,12 @@ void ValidateInteractionEffects() {
     for(int i=0;i<14;++i) Frame();assert(state.visibility==0 && Find("##lite_restore"));
     state.minimized=false;Frame();assert(state.visibility>0 && state.visibility<1 && Find("SHAI##menu"));
     for(int i=0;i<14;++i) Frame();assert(state.visibility==1);
-    state.animateUi=false;state.minimized=true;Frame();assert(state.visibility==0 && Find("##lite_restore"));
-    state={};Frame();Frame();
-    std::puts("Header drawing is clipped inside its bounds; minimize/restore animate actual windows and animation-off settles immediately");
+    assert(Comic::GetTheme().animate);
+    view.startup.reducedMotion=true;state.minimized=true;Frame();
+    assert(!Comic::GetTheme().animate && state.visibility==0 && Find("##lite_restore"));
+    view.startup.reducedMotion=false;state={};Frame();Frame();
+    assert(Comic::GetTheme().animate);
+    std::puts("Header clipping, animated minimize/restore, default motion and reduced-motion fallback passed");
 }
 void ValidateStartup() {
     state = {};

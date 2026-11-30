@@ -27,7 +27,6 @@ struct State {
     bool sizing = false;
     int skinCategory = 0;
     int accentIndex = 0;
-    bool animateUi = true;
     float visibility = 1.f;
     int visibilityFrame = -1;
     lite_restore::Swipe restore;
@@ -215,8 +214,10 @@ inline void Rail(State& state, const View&) {
         if (pressed) { state.tab=tab;state.section=0;keyboard=false; }
         const bool selected=state.tab==tab;
         const float shift=held?scale:0.f;
-        const ImRect rect(origin+ImVec2(1,index*56.f*scale+3.f*scale+shift),
-            origin+ImVec2(width-1,index*56.f*scale+51.f*scale+shift));
+        if (pressed) Comic::Detail::ImpactStart(id);
+        const ImRect rect=Comic::Detail::PressPose(
+            ImRect(origin+ImVec2(1,index*56.f*scale+3.f*scale+shift),
+            origin+ImVec2(width-1,index*56.f*scale+51.f*scale+shift)),id,held);
         const ImU32 target=selected?lite_colors::Accent:lite_colors::Card;
         const auto fill=Comic::Detail::AnimateColor(id,100,target);
         Comic::Detail::Slanted(draw,rect,Comic::Detail::Darken(fill,held?.24f:0.f));
@@ -229,7 +230,7 @@ inline void Rail(State& state, const View&) {
         const auto measured=ImGui::GetFont()->CalcTextSizeA(size,FLT_MAX,0,icons[index]);
         draw->AddText(ImGui::GetFont(),size,rect.GetCenter()-measured*.5f,
             Fade(selected?lite_colors::Section:lite_colors::TextDim),icons[index]);
-        Comic::Detail::Impact(draw,rect,id,pressed);
+        Comic::Detail::Impact(draw,rect,id);
         Comic::Detail::Focus(draw,rect,id);
         if(ImGui::IsItemHovered() && ImGui::GetIO().MouseSource!=ImGuiMouseSource_TouchScreen)
             ImGui::SetTooltip("%s",pages[index].title);
@@ -255,12 +256,14 @@ inline float Header(State& state, const Layout&) {
         if(pressed){state.section=index;keyboard=false;}
         const bool active=state.section==index;
         const bool held=ImGui::IsItemActive();
-        ImRect rect(lo+ImVec2(0,held?scale:0),lo+ImVec2(pitch-4.f*scale,40.f*scale+(held?scale:0)));
+        if (pressed) Comic::Detail::ImpactStart(id);
+        ImRect rect=Comic::Detail::PressPose(ImRect(lo+ImVec2(0,held?scale:0),
+            lo+ImVec2(pitch-4.f*scale,40.f*scale+(held?scale:0))),id,held);
         lite_comic::TabPlate(draw,rect,active,ImGui::IsItemHovered(),held,scale);
         rect.Expand(ImVec2(-11.f*scale,-3.f*scale));
         if(active)lite_comic::OutlinedTitle(draw,rect,labels[index],26,lite_colors::Section,scale);
         else lite_comic::HeaderTitle(draw,rect,labels[index],26,lite_colors::Ink);
-        Comic::Detail::Impact(draw,rect,id,pressed);
+        Comic::Detail::Impact(draw,rect,id);
         Comic::Detail::Focus(draw,rect,id);
         ImGui::PopID();
     }
@@ -383,7 +386,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     sakuga::opacity = ImClamp(view.startup.reveal, 0.f, 1.f);
     c::scale = lite_widgets::scale;
     Comic::GetTheme().scale=layout.scale;
-    Comic::GetTheme().animate=state.animateUi && !view.startup.reducedMotion;
+    Comic::GetTheme().animate=!view.startup.reducedMotion;
     Comic::GetTheme().comic_font=view.titleFont;
     const auto& pointer=ImGui::GetIO();
     const auto restore=lite_restore::Fit(pointer.DisplaySize,layout.scale);
@@ -629,7 +632,6 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         if(!ImGui::GetIO().MouseDown[0]) state.sizing=false;
                         if (lite_widgets::Checkbox("Handcam Mode",&state.handcam) && state.handcam)
                             EnableHandcam(state);
-                        lite_widgets::Checkbox("Animate UI",&state.animateUi);
                         ImGui::TextUnformatted("Accent color");
                         for(int index=0;index<5;++index) {
                             ImGui::PushID(index);
