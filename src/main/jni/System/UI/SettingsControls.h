@@ -18,11 +18,6 @@ inline void Draw() {
     if(options.Active()&&!frame_rate::available.load()) ImGui::TextDisabled("Waiting for compatible FPS hooks");
 #endif
     ImGui::Separator();
-    bool effects=ui_sounds::Enabled();
-    if(custom::Checkbox("Creamy UI sounds",&effects)) ui_sounds::SetEnabled(effects);
-    float volume=ui_sounds::Gain()*100.f;
-    if(custom::SliderFloat("Effects volume",&volume,0.f,100.f,"%.0f%%")) ui_sounds::SetGain(volume*.01f);
-    ImGui::Separator();
     if(custom::Button("RESET GUEST",{ImMax(1.f,ImGui::GetContentRegionAvail().x),50.f})) Config.ExtraMenu.ResetGuest=true;
 }
 }

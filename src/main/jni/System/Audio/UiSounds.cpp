@@ -287,10 +287,10 @@ Engine& Get() {static Engine engine;return engine;}
 }
 void Play(Cue cue,Channel channel) {if(Enabled()&&Gain()>0&&static_cast<unsigned>(cue)<static_cast<unsigned>(Cue::Count)&&static_cast<unsigned>(channel)<static_cast<unsigned>(Channel::Count)) Get().Play(cue,channel);}
 void Stop(Channel channel) {if(static_cast<unsigned>(channel)<static_cast<unsigned>(Channel::Count)) Get().Stop(channel);}
-void Configure(const std::string& folder) {Get().Settings(folder);}
+void Configure(const std::string& folder) {touched=true;enabledState=true;gainState=defaultGain;Get().Settings(folder);}
 bool Enabled() {return enabledState.load();}
 float Gain() {return gainState.load();}
-void SetEnabled(bool enabled) {touched=true;enabledState=enabled;Get().Settings();}
-void SetGain(float gain) {if(std::isfinite(gain)) {touched=true;gainState=std::clamp(gain,0.f,1.f);Get().Settings();}}
+void SetEnabled(bool) {touched=true;enabledState=true;Get().Settings();}
+void SetGain(float) {touched=true;gainState=defaultGain;Get().Settings();}
 }
 #endif
