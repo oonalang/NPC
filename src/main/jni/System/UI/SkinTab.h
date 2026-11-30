@@ -416,6 +416,13 @@ inline void SelectSnowboardSkin(int skinId)
     activeVehicleSkinConfs[skinId] = selectedSkin;
 }
 
+static const TargetChar* SelectedTargetCharacter() {
+    if (g_selectedTargetCharIndex < 0 ||
+        static_cast<std::size_t>(g_selectedTargetCharIndex) >= g_targetCharacters.size())
+        return nullptr;
+    return &g_targetCharacters[g_selectedTargetCharIndex];
+}
+
 inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = false) {
 
     // --- Camo States ---
@@ -465,6 +472,7 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
         if (custom::Page(skinSubTab == 5, "Camo", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 5;
         ImGui::SameLine();
         if (custom::Page(skinSubTab == 6, "Snowboard", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 6;
+        ImGui::PopStyleVar();
         if (subTabFont) ImGui::PopFont();
     }
 
@@ -610,25 +618,26 @@ case 0:
                     !RoleConfConfigInstance.empty() &&
                     !RolePackConfConfigInstance.empty()) {
 
-                    auto& target = g_targetCharacters[g_selectedTargetCharIndex];
+                    const auto* target = SelectedTargetCharacter();
+                    if (!target) return;
 
-                    int selTraitor1P = (target.name == "Charly")
+                    int selTraitor1P = (target->name == "Charly")
                                        ? 710001101
-                                       : target.traitor1p;
+                                       : target->traitor1p;
 
-                    int selTraitor3P = (target.name == "Charly")
+                    int selTraitor3P = (target->name == "Charly")
                                        ? 710001102
-                                       : target.traitor3p;
+                                       : target->traitor3p;
 
-                    int selItemID = (target.name == "Charly")
+                    int selItemID = (target->name == "Charly")
                                     ? 100301208
-                                    : target.itemID;
+                                    : target->itemID;
 
-                    int selRoleID = (target.name == "Charly")
+                    int selRoleID = (target->name == "Charly")
                                     ? 100301208
-                                    : target.roleID;
+                                    : target->roleID;
 
-                    int selPackID = target.rolepackID;
+                    int selPackID = target->rolepackID;
 
                     for (auto charModel : CharacterModelConfigInstance) {
 
@@ -747,9 +756,12 @@ case 1:
 
         SkinCheckbox(w.watchname.c_str(), &sBool[w.watchname], [&]() {
 
-            int sT1P = (g_targetCharacters[g_selectedTargetCharIndex].name == "Charly")
+            const auto* target = SelectedTargetCharacter();
+            if (!target) return;
+
+            int sT1P = (target->name == "Charly")
                        ? 710001101
-                       : g_targetCharacters[g_selectedTargetCharIndex].traitor1p;
+                       : target->traitor1p;
 
             for (auto m : CharacterModelConfigInstance) {
 
@@ -1105,6 +1117,10 @@ case 3:
             RenderVirtualKeyboard("##VirtualKeyboard", searchQuery, IM_ARRAYSIZE(searchQuery), &showKeyboard);
         }
     }
+
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::EndChild();
 }
 
 inline void RenderTab4Content() {
