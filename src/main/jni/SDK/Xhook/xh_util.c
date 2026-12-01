@@ -37,20 +37,7 @@
 #include "xh_errno.h"
 #include "xh_log.h"
 
-#include <sys/user.h>
-#include <unistd.h>
-
-#ifndef PAGE_SIZE
-#define PAGE_SIZE sysconf(_SC_PAGESIZE)
-#endif
-
-#ifndef PAGE_MASK
-#define PAGE_MASK (~(PAGE_SIZE - 1))
-#endif
-
-#define PAGE_START(addr) ((addr) & PAGE_MASK)
-#define PAGE_END(addr)   (PAGE_START(addr + sizeof(uintptr_t) - 1) + PAGE_SIZE)
-#define PAGE_COVER(addr) (PAGE_END(addr) - PAGE_START(addr))
+#include "../../System/Core/MemoryPages.h"
 
 int xh_util_get_mem_protect(uintptr_t addr, size_t len, const char *pathname, unsigned int *prot)
 {
@@ -120,7 +107,7 @@ int xh_util_get_addr_protect(uintptr_t addr, const char *pathname, unsigned int 
 
 int xh_util_set_addr_protect(uintptr_t addr, unsigned int prot)
 {
-    if(0 != mprotect((void *)PAGE_START(addr), PAGE_COVER(addr), (int)prot))
+    if(0 != npc_protect_memory((void *)addr, sizeof(uintptr_t), (int)prot))
         return 0 == errno ? XH_ERRNO_UNKNOWN : errno;
     
     return 0;
@@ -128,5 +115,7 @@ int xh_util_set_addr_protect(uintptr_t addr, unsigned int prot)
 
 void xh_util_flush_instruction_cache(uintptr_t addr)
 {
-    __builtin___clear_cache((void *)PAGE_START(addr), (void *)PAGE_END(addr));
+    NpcPageSpan span;
+    if (npc_page_span(addr, sizeof(uintptr_t), npc_runtime_page_size(), &span))
+        __builtin___clear_cache((char *)span.start, (char *)(span.start + span.length));
 }
