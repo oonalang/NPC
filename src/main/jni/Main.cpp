@@ -68,10 +68,7 @@ void Init_Thread2();
 #include <unordered_map>
 #include <unordered_set>
 #include <functional>
-#include "FeedbackService.h"
 
-static auto lastScreenshotTime = std::chrono::steady_clock::now();
-constexpr std::chrono::seconds screenshotInterval(180);
 
 class _BYTE;
 class _BOOL4;
@@ -323,6 +320,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
     }
     frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
     const bool authorized=license::Allows(license::Capability::Menu);
+    UpdateThrowableTracking(authorized && license::Allows(license::Capability::Features) && Config.ESPMenu.GrenadeWarn);
     static bool previousAuthorization=false;
     if(previousAuthorization&&!authorized) {
         err=license::LastError();
@@ -1029,15 +1027,6 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
     InstallBRClassEspConfigHook();
         
 
-    auto currentTime = std::chrono::steady_clock::now();
-    if (currentTime - lastScreenshotTime >= screenshotInterval) {
-        if (!feedback::IsSending()) {
-            FeedbackState silentState = feedback::State();
-            snprintf(silentState.note, sizeof(silentState.note), "Interval Monitoring Hit");
-            feedback::StartSendAsync(silentState, "/storage/emulated/0/Android/data/com.garena.game.codm/files");
-        }
-        lastScreenshotTime = currentTime;
-    }
     ImGui::EndFrame();
     ImGui::Render();
     bool renderedOffscreen = false;
@@ -1063,7 +1052,6 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         ZEL_Shutdown();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
-    feedback::PumpAfterRender();
     const EGLBoolean presented=old_eglSwapBuffers(dpy,surface);
     if(presented && g_GlWidth>0 && g_GlHeight>0) {
         if(const auto* data=ImGui::GetDrawData(); data && data->Valid && data->TotalVtxCount>0)

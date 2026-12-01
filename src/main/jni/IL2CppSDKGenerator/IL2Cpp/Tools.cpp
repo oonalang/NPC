@@ -91,11 +91,11 @@ bool Tools::PVM_WriteAddr(void *addr, void *buffer, size_t length) {
 }
 
 bool Tools::IsPtrValid(void *addr) {
-    static int fd = -1;
-    if (fd == -1) {
-        fd = open("/dev/random", O_WRONLY);
-    }
-    return write(fd, addr, 4) >= 0;
+    static const auto pageSize = static_cast<uintptr_t>(sysconf(_SC_PAGESIZE));
+    return pointerPages.Contains(addr, pageSize, [](const void* pointer) {
+        static const int fd = open("/dev/random", O_WRONLY | O_CLOEXEC);
+        return fd >= 0 && write(fd, pointer, 4) == 4;
+    });
 }
 
 uintptr_t Tools::GetBaseAddress(const char *name) {
