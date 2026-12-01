@@ -22,12 +22,13 @@ public class MainActivity extends Activity {
         final long pageSize = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
         final boolean process64 = Build.VERSION.SDK_INT >= 23 ? android.os.Process.is64Bit()
             : System.getProperty("os.arch", "").contains("64");
-        android.util.Log.i("EthnirLauncher", "Native preflight: SDK=" + Build.VERSION.SDK_INT
+        android.util.Log.i(TAG, "Native preflight: SDK=" + Build.VERSION.SDK_INT
             + " page_size=" + pageSize + " process64=" + process64
             + " ABIs=" + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
         NativeLibrary.requireCompatible(library, pageSize, process64, Build.SUPPORTED_ABIS);
     }
 
+    private static final String TAG = "EthnirLauncher";
     public static String libname = "libZANEV1.so";
     public String GameActivity = "com.tencent.tmgp.cod.CODMainActivity";
     public boolean hasLaunched = false;
@@ -41,7 +42,7 @@ public class MainActivity extends Activity {
         hasLaunched = true;
         progressDialog = new ProgressDialog(this);
         progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-        progressDialog.setMessage("Checking SHAI panel...");
+        progressDialog.setMessage("Checking published Lite release…");
         progressDialog.setCancelable(false);
         if (!loading) {
             loading = true;
@@ -67,17 +68,18 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (release == null) {
-                    throw new IOException("No 64-bit CODMGR Lite edition is published in the SHAI panel");
+                    throw new IOException("The Lite edition is not published on ethnir.x10.mx");
                 }
-                if (!release.active()) throw new IOException("Lite edition is under maintenance");
+                if (!release.active()) throw new IOException("The Lite edition is " + release.statusLabel().toLowerCase(java.util.Locale.US) + ". Refresh when it is active.");
                 release.requireCurrentActive();
-                if (release.hasVerifiableMetadata() && release.matches(library)) return true;
+                if (release.matches(library)) return true;
                 if (pending.exists() && !pending.delete()) throw new IOException("Cannot prepare download");
 
                 HttpsURLConnection binary = OnlineRelease.open(release.downloadUrl);
                 try {
                     try (InputStream input = binary.getInputStream();
                          FileOutputStream output = new FileOutputStream(pending)) {
+                        if (!pending.setReadOnly()) throw new IOException("Cannot protect download");
                         byte[] buffer = new byte[16384];
                         long count = 0;
                         int read;
@@ -95,8 +97,6 @@ public class MainActivity extends Activity {
                 }
                 if (!release.matches(pending))
                     throw new GeneralSecurityException("Library integrity or ABI mismatch");
-                if (!pending.setReadOnly())
-                    throw new IOException("Cannot protect downloaded library");
                 release.requireCurrentActive();
                 if (!pending.renameTo(library))
                     throw new IOException("Cannot install verified library");
@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
             if (progressDialog == null || isFinishing() || isDestroyed()) return;
             progressDialog.setMax(100);
             progressDialog.setProgress(values[0]);
-            progressDialog.setMessage("Downloading SHAI Lite...");
+            progressDialog.setMessage("Downloading verified Lite release…");
         }
 
         @Override protected void onPostExecute(Boolean result) {
@@ -125,7 +125,9 @@ public class MainActivity extends Activity {
                     throw new GeneralSecurityException(error);
                 String game=GameActivityResolver.resolve(MainActivity.this, GameActivity);
                 verifyNativeRuntime(library);
+                android.util.Log.i(TAG, "Loading verified edition " + release.edition);
                 System.load(library.getAbsolutePath());
+                android.util.Log.i(TAG, "Native load returned. Starting game activity.");
                 startActivity(new Intent().setClassName(MainActivity.this, game));
                 return;
             } catch (Exception | LinkageError failure) {
