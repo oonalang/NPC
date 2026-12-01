@@ -501,13 +501,26 @@ MemoryPatch::createWithHex("libanogs.so", 0x455A80, "00 00 80 D2 C0 03 5F D6").M
 MemoryPatch::createWithHex("libanogs.so", 0x48CF20, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x497244, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x501210, "00 00 80 D2 C0 03 5F D6").Modify();
-    auto swapBuffers = ((uintptr_t)DobbySymbolResolver(OBFUSCATE("libunity.so"), OBFUSCATE("eglSwapBuffers")));
-    KittyMemory::ProtectAddr((void *)swapBuffers, sizeof(swapBuffers), PROT_READ | PROT_WRITE | PROT_EXEC);
+    // xhook patches the import slot; no executable page remapping is required.
     xhook_enable_debug(0);
-    xhook_register(OBFUSCATE(".*libunity\\.so$"), OBFUSCATE("eglSwapBuffers"), (void*)hook_eglSwapBuffers, (void**)&old_eglSwapBuffers);
-    if (xhook_refresh(0) == 0) {
-        xhook_clear();
-                                
+    const int registration = xhook_register(OBFUSCATE(".*libunity\\.so$"),
+        OBFUSCATE("eglSwapBuffers"), reinterpret_cast<void*>(hook_eglSwapBuffers),
+        reinterpret_cast<void**>(&old_eglSwapBuffers));
+    const int refreshed = registration == 0 ? xhook_refresh(0) : -1;
+    if (registration == 0) xhook_clear();
+    if (registration == 0 && refreshed == 0 && old_eglSwapBuffers) {
+        LOGI("ImGui EGL import hook installed");
+    } else if (old_eglSwapBuffers) {
+        LOGE("EGL import hook reported an error (register=%d, refresh=%d)", registration, refreshed);
+    } else {
+        // Unity may resolve EGL directly on newer Android releases.
+        void* egl = DobbySymbolResolver(OBFUSCATE("libEGL.so"), OBFUSCATE("eglSwapBuffers"));
+        if (egl && DobbyHook(egl, reinterpret_cast<void*>(hook_eglSwapBuffers),
+                reinterpret_cast<void**>(&old_eglSwapBuffers)) == 0 && old_eglSwapBuffers) {
+            LOGI("ImGui EGL direct hook installed");
+        } else {
+            LOGE("ImGui EGL hook unavailable (register=%d, refresh=%d)", registration, refreshed);
+        }
     }
 }
 
