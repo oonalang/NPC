@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
             try {
                 release.requireCurrentActive();
                 library=new File(getFilesDir(),release.name);
-                if (release.matches(library)) return true;
+                if (release.hasVerifiableMetadata() && release.matches(library)) return true;
                 pending=new File(getFilesDir(),release.name+".new");
                 if (pending.exists() && !pending.delete()) throw new IOException("Cannot prepare download");
                 HttpsURLConnection binary=OnlineRelease.open(release.downloadUrl);
