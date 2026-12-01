@@ -1,8 +1,12 @@
+#pragma once
 #include <map>
+#include "../../System/Core/FrameCache.h"
 #include <jni.h>
 #include "IL2CppSDKGenerator/Dobby/dobby.h"
 
 namespace Tools {
+    inline thread_local npc_perf::ReadablePages pointerPages;
+    using PointerReadFrame = npc_perf::FrameScope<npc_perf::ReadablePages>;
     // Function declarations
     void Hook(void *target, void *replace, void **backup);
     bool Read(void *addr, void *buffer, size_t length);

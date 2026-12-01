@@ -36,21 +36,25 @@ public:
 
 class Camera : public Component {
 public:
-    static Camera *get_main() {
-        auto _Camera__get_main = (Camera *(*)()) (Class_Camera_get_main);
-        return _Camera__get_main();
+    static npc_perf::FrameValue<Camera*>& FrameCache() {
+        static thread_local npc_perf::FrameValue<Camera*> cache;
+        return cache;
     }
 
-    static Vector3 WorldToScreenPoint(Camera *main, Vector3 position) {
-        if (main) {
-            auto _Camera__WorldToScreenPoint = (Vector3 (*)(Camera *, Vector3)) (Class_Camera_WorldToScreenPoint);
-            return _Camera__WorldToScreenPoint(main, position);
-        }
-        return {0, 0, 0};
+    static Camera *get_main() {
+        return FrameCache().Get([] {
+            auto getMain = reinterpret_cast<Camera *(*)()>(Class_Camera_get_main);
+            return getMain ? getMain() : nullptr;
+        });
+    }
+
+    static Vector3 WorldToScreenPoint(Camera *camera, Vector3 position) {
+        auto project = reinterpret_cast<Vector3 (*)(Camera *, Vector3)>(Class_Camera_WorldToScreenPoint);
+        return camera && project ? project(camera, position) : Vector3::zero();
     }
 
     Vector3 WorldToScreenPoint(Vector3 position) {
-        return WorldToScreenPoint(Camera::get_main(), position);
+        return WorldToScreenPoint(this, position);
     }
 };
 

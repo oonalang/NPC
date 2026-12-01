@@ -1,6 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -16,7 +20,9 @@ namespace ThrowAlertCfg {
 }
 
 struct ThrowInfo {
-    std::vector<Vector3> path;
+    std::array<Vector3, 80> path;
+    std::size_t pathHead = 0;
+    std::size_t pathCount = 0;
     Vector3 pos;
     float radius;
     int itemId;
@@ -26,6 +32,19 @@ struct ThrowInfo {
 inline void (*orig_WeaponProjectileTick)(void*, float) = nullptr;
 inline std::unordered_map<uintptr_t, ThrowInfo> g_Throws;
 inline uint64_t g_ThrowSeen = 0;
+inline std::mutex g_ThrowsMutex;
+inline std::atomic<bool> g_ThrowTracking{false};
+inline constexpr std::size_t kMaxTrackedThrows = 256;
+
+inline void UpdateThrowableTracking(bool enabled)
+{
+    const bool previous = g_ThrowTracking.exchange(enabled, std::memory_order_relaxed);
+    if (previous && !enabled) {
+        std::lock_guard<std::mutex> lock(g_ThrowsMutex);
+        g_Throws.clear();
+        g_ThrowSeen = 0;
+    }
+}
 
 inline bool ThrowAlertOn()
 {
@@ -46,11 +65,12 @@ inline Vector3 GetThrowPos(void* proj)
 
 inline void TrackThrowable(void* proj)
 {
-    if (!Tools::IsPtrValid(proj))
+    if (!g_ThrowTracking.load(std::memory_order_relaxed) || !Tools::IsPtrValid(proj))
         return;
 
     bool exploded = *(bool*)((uintptr_t)proj + ThrowAlertCfg::Exploded);
     if (exploded) {
+        std::lock_guard<std::mutex> lock(g_ThrowsMutex);
         g_Throws.erase((uintptr_t)proj);
         return;
     }
@@ -58,23 +78,31 @@ inline void TrackThrowable(void* proj)
     float radius = *(float*)((uintptr_t)proj + ThrowAlertCfg::LethalRadius);
     if (radius <= 0.25f)
         radius = *(float*)((uintptr_t)proj + ThrowAlertCfg::DamageRadius);
-    if (radius <= 0.25f || radius > 80.0f)
+    if (!std::isfinite(radius) || radius <= 0.25f || radius > 80.0f)
         return;
 
     Vector3 pos = GetThrowPos(proj);
-    if (pos == Vector3::zero())
+    if (pos == Vector3::zero() || !std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
         return;
 
+    std::lock_guard<std::mutex> lock(g_ThrowsMutex);
+    if (!g_ThrowTracking.load(std::memory_order_relaxed)) return;
+    if (g_Throws.size() >= kMaxTrackedThrows && g_Throws.find((uintptr_t)proj) == g_Throws.end()) {
+        const auto oldest = std::min_element(g_Throws.begin(), g_Throws.end(),
+            [](const auto& a, const auto& b) { return a.second.seen < b.second.seen; });
+        g_Throws.erase(oldest);
+    }
     ThrowInfo& info = g_Throws[(uintptr_t)proj];
     info.pos = pos;
     info.radius = radius;
     info.itemId = *(int*)((uintptr_t)proj + ThrowAlertCfg::ItemId);
     info.seen = ++g_ThrowSeen;
 
-    if (info.path.empty() || Vector3::Distance(info.path.back(), pos) > 0.25f) {
-        if (info.path.size() >= 80)
-            info.path.erase(info.path.begin());
-        info.path.push_back(pos);
+    const auto last = (info.pathHead + info.pathCount + info.path.size() - 1) % info.path.size();
+    if (info.pathCount == 0 || Vector3::Distance(info.path[last], pos) > 0.25f) {
+        info.path[(info.pathHead + info.pathCount) % info.path.size()] = pos;
+        if (info.pathCount < info.path.size()) ++info.pathCount;
+        else info.pathHead = (info.pathHead + 1) % info.path.size();
     }
 }
 
@@ -90,8 +118,7 @@ inline bool ThrowToScreen(Camera* cam, const Vector3& world, int height, ImVec2&
 inline void DrawThrowRadius(ImDrawList* draw, Camera* cam, const Vector3& center, float radius, int height)
 {
     constexpr int segs = 56;
-    std::vector<ImVec2> ring;
-    ring.reserve(segs);
+    std::array<ImVec2, segs> ring;
 
     float r = ImClamp(radius, 1.0f, 18.0f);
     for (int i = 0; i < segs; ++i) {
@@ -99,7 +126,7 @@ inline void DrawThrowRadius(ImDrawList* draw, Camera* cam, const Vector3& center
         ImVec2 p;
         if (!ThrowToScreen(cam, Vector3(center.x + cosf(a) * r, center.y + 0.04f, center.z + sinf(a) * r), height, p))
             return;
-        ring.push_back(p);
+        ring[i] = p;
     }
 
     draw->AddConvexPolyFilled(ring.data(), (int)ring.size(), IM_COL32(255, 72, 56, 28));
@@ -115,22 +142,30 @@ inline void DrawThrowableAlert(ImDrawList* draw, int width, int height, const Ve
     if (!cam)
         return;
 
-    for (auto it = g_Throws.begin(); it != g_Throws.end();) {
-        ThrowInfo& info = it->second;
-        if (g_ThrowSeen > info.seen + 360) {
-            it = g_Throws.erase(it);
-            continue;
-        }
-
-        float dist = Vector3::Distance(localPos, info.pos);
-        if (dist > ThrowAlertCfg::MaxDist) {
+    static thread_local std::vector<ThrowInfo> snapshot;
+    std::size_t snapshotCount = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_ThrowsMutex);
+        for (auto it = g_Throws.begin(); it != g_Throws.end();) {
+            if (g_ThrowSeen > it->second.seen + 360) {
+                it = g_Throws.erase(it);
+                continue;
+            }
+            if (Vector3::Distance(localPos, it->second.pos) <= ThrowAlertCfg::MaxDist) {
+                if (snapshotCount == snapshot.size()) snapshot.emplace_back();
+                snapshot[snapshotCount++] = it->second;
+            }
             ++it;
-            continue;
         }
-
-        for (size_t i = 1; i < info.path.size(); ++i) {
+    }
+    for (std::size_t index = 0; index < snapshotCount; ++index) {
+        const ThrowInfo& info = snapshot[index];
+        const float dist = Vector3::Distance(localPos, info.pos);
+        for (std::size_t i = 1; i < info.pathCount; ++i) {
             ImVec2 a, b;
-            if (ThrowToScreen(cam, info.path[i - 1], height, a) && ThrowToScreen(cam, info.path[i], height, b))
+            const auto& from = info.path[(info.pathHead + i - 1) % info.path.size()];
+            const auto& to = info.path[(info.pathHead + i) % info.path.size()];
+            if (ThrowToScreen(cam, from, height, a) && ThrowToScreen(cam, to, height, b))
                 draw->AddLine(a, b, IM_COL32(255, 255, 255, 210), 2.0f);
         }
 
@@ -146,7 +181,6 @@ inline void DrawThrowableAlert(ImDrawList* draw, int width, int height, const Ve
             }
         }
 
-        ++it;
     }
 }
 

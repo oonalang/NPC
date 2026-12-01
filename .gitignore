@@ -17,3 +17,7 @@ __pycache__/
 *private*.pem
 *private*.key
 *private*.zip
+
+/src/main/jniLibs/
+/artifacts/
+/test-results/
