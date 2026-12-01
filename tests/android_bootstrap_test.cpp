@@ -6,11 +6,13 @@ using jclass = void*;
 using jfieldID = void*;
 constexpr int JNI_OK = 0, JNI_VERSION_1_6 = 0x10006;
 static int javaLookups = 0;
+static int staticFieldLookups = 0;
+static int unityClass;
 struct JNIEnv {
-    jclass FindClass(const char*) { ++javaLookups; return nullptr; }
+    jclass FindClass(const char*) { ++javaLookups; return &unityClass; }
     bool ExceptionCheck() { return false; }
     void ExceptionClear() {}
-    jfieldID GetStaticFieldID(jclass, const char*, const char*) { return nullptr; }
+    jfieldID GetStaticFieldID(jclass, const char*, const char*) { ++staticFieldLookups; return nullptr; }
     void* NewGlobalRef(void* pointer) { return pointer; }
     void DeleteLocalRef(void*) {}
 } environment;
@@ -18,8 +20,7 @@ struct JavaVM {
     int GetEnv(void** env, int) { *env = &environment; return JNI_OK; }
 };
 static JavaVM* g_vm = nullptr;
-[[maybe_unused]] static jclass g_unityPlayerClass = nullptr;
-[[maybe_unused]] static jfieldID g_unityPlayerActivity = nullptr;
+static jclass g_unityPlayerClass = nullptr;
 #include "production-vm.inc"
 
 using EGLBoolean = unsigned;
@@ -46,7 +47,9 @@ static EGLBoolean (*old_eglSwapBuffers)(EGLDisplay, EGLSurface) = &originalSwap;
 int main() {
     JavaVM vm;
     SetANativeActivityVM(&vm);
-    assert(g_vm == &vm && javaLookups == 0);
+    assert(g_vm == &vm && javaLookups == 1 && g_unityPlayerClass == &unityClass && staticFieldLookups == 0);
+    SetANativeActivityVM(&vm);
+    assert(javaLookups == 1 && staticFieldLookups == 0);
     SetANativeActivityVM(nullptr);
     assert(g_vm == nullptr);
     currentContext = EGL_NO_CONTEXT;
@@ -64,5 +67,5 @@ int main() {
     assert(hook_eglSwapBuffers(1, 1) == EGL_TRUE && originalCalls == 4 && renderCalls == 1);
     old_eglSwapBuffers = nullptr;
     assert(hook_eglSwapBuffers(1, 1) == EGL_FALSE && originalCalls == 4 && renderCalls == 1);
-    std::puts("Production startup: no eager Unity lookup; missing/current-display/invalid-size EGL frames forward safely");
+    std::puts("Deferred Unity static field lookup and EGL startup guards passed");
 }
