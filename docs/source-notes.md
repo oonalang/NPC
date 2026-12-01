@@ -60,16 +60,11 @@ Because `startActivity` needs the class inside the same APK, this resolution onl
 
 ## ESP and pickup cost notes
 
-The BR performance work is easier to review with the intent written down:
-
-- The player list and the local pawn are validated once per frame; per-enemy validation is gone.
-- Health is read only when the health element is actually drawn or needed for a filter.
-- Non-finite world positions are dropped before projection, so a torn read cannot poison the draw list.
-- Camera world-to-screen matrices are cached per frame and reused for every enemy, skeleton point and tracer.
-- `Tools::IsPtrValid` caches which mappings are readable instead of probing with a per-call write.
-- Pickup runs its fast path before the general interaction logic so a full lobby of loot does not stall the render loop.
-
-- Pickup runs its fast path before the general interaction logic so a full lobby of loot does not stall the render loop.
+The current shared rendering changes and test commands are documented in
+[the performance guide](performance.md). Global overlays run once per frame;
+counter-only mode avoids geometry. Pointer-page and camera caches expire at
+the end of each overlay frame. Projection still uses the game's native camera
+method; no cached or guessed camera matrices are used.
 
 ## Panel address in the launcher (`MainActivity.java`)
 

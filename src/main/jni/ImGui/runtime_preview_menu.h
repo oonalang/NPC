@@ -8,7 +8,6 @@
 #include "PreviewOrbitUi.h"
 #include "imgui_settings.h"
 #include "../System/Core/SaveConfig.h"
-#include "../System/UI/TextureLoader.h"
 #include "../System/UI/Logo.h"
 #include "../System/UI/SkinTab.h"
 #include "../System/UI/MemoryTab.h"
