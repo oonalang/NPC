@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,9 @@ int __android_log_print(int, const char*, const char*, ...);
     (output/'production-vm.inc').write_text(source[start:source.index('static jobject GetCurrentActivity', start)])
     source = (root/'src/main/jni/Main.cpp').read_text()
     start = source.index('EGLBoolean hook_eglSwapBuffers(')
-    (output/'production-swap-prefix.inc').write_text(source[start:source.index('    if (!g_App)', start)]
+    initialization = re.search(r'if\s*\(\s*!g_App\s*\)\s*\{', source[start:])
+    assert initialization
+    (output/'production-swap-prefix.inc').write_text(source[start:start+initialization.start()]
         + '    ++renderCalls; return EGL_TRUE;\n}\n')
     subprocess.run(['c++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
         '-I'+str(output), str(root/'tests/android_bootstrap_test.cpp'), '-o', str(output/'bootstrap')], check=True)
