@@ -7,6 +7,21 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 final class NativeLibrary {
+    private static boolean loadAttempted;
+    private static String loadedRelease;
+
+    static synchronized void loadOnce(File library, String releaseIdentity) {
+        if (releaseIdentity.equals(loadedRelease)) return;
+        if (loadAttempted) {
+            throw new IllegalStateException(loadedRelease == null
+                ? "Restart the app after the previous native load failed."
+                : "Restart the app before switching editions or loading a new release.");
+        }
+        loadAttempted = true;
+        System.load(library.getAbsolutePath());
+        loadedRelease = releaseIdentity;
+    }
+
     static void requireCompatible(File library, long pageSize, boolean process64, String[] abis) throws IOException {
         boolean arm64 = false;
         if (abis != null) for (String abi : abis) if ("arm64-v8a".equals(abi)) arm64 = true;
