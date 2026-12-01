@@ -1,9 +1,22 @@
-# Android 16 startup compatibility
+# Android launcher and native startup compatibility
 
-The reported failure affects every edition immediately after launcher selection.
-The shared startup path contains reproducible compatibility defects. No device
-crash log was supplied, so these fixes do not establish the sole cause of every
-reported crash.
+The Android 13 crash was reported before the picker opened. The Android 16
+crash was reported after edition selection. The launcher and native changes
+address those separate stages of startup.
+
+## Launcher entry on Android 10–16
+
+Preserve the exported `MAIN`/`LAUNCHER` entry and
+`@android:style/Theme.Material.NoActionBar` theme for
+`com.android.support.MainActivity` in the merged APK. The activity starts with
+a fresh platform theme to clear inherited settings such as `windowNoDisplay`,
+which can crash the app before the picker opens. The initial screen uses a
+system font and a static background. Catalog launchers can play an optional
+panel video on hardware-accelerated windows. Standalone Lite waits for a launch
+tap before downloading its release.
+
+After selection, the verified native release can load once per process.
+Restart the app before switching editions or starting a newly published binary.
 
 ## Changes
 
@@ -35,8 +48,8 @@ The launcher reads the signed catalog at
 `https://ethnir.x10.mx/online-release.php?action=catalog`. The native client
 uses `https://ethnir.x10.mx/connect.php` for license sessions. The standalone
 Lite launchers select the signed Lite entry from the same catalog. The
-SHAICOMOPT launcher reads the optional category and video settings alongside
-the catalog. Display metadata applies to entries with verified downloads.
+catalog launchers read the optional background video from the panel. The
+SHAICOMOPT launcher also shows categories for verified releases.
 
 ## Verification
 
@@ -53,17 +66,28 @@ checks non-initializing activity resolution, and verifies Java ELF/ABI rejection
 with valid and malformed fixtures. It does not execute ARM64 hook instructions
 on the host or replace Android 16 device testing.
 
+The launcher entry test opens the Activity with an inherited no-display theme
+on APIs 29–36. To run it, use JDK 21, an Android SDK `android.jar` (API 29 or
+newer), JUnit 4.13.2, and Robolectric 4.16.1 with its full dependency classpath
+(including `classes.jar` extracted from its AndroidX AARs).
+
+```sh
+bash tests/run-launcher-entry-tests.sh "$ANDROID_JAR" "$ROBOLECTRIC_CLASSPATH"
+```
+
+Set `ROBOLECTRIC_SDK_DIR` to a directory containing the instrumented platform
+jars to run offline. The test exercises first-screen startup with network work
+held in a test queue. Use a device to verify the merged APK and native startup.
+
 ## Delivering the fix
 
-Rebuild the merged launcher APK and each native edition, then publish the new
-libraries through the existing signed release process. Replacing launcher theme
-assets alone does not apply these changes. Updating GitHub source does not update
-the hosted release catalog or installed APKs. The ARM64 editions require a
-compatible 64-bit process; this change does not add 32-bit or x86 native builds.
+Rebuild and install the merged APK to apply the launcher changes. Publish
+native editions built with 16 KiB LOAD segment alignment through the signed
+release process. The ARM64 editions require a compatible 64-bit process.
 
 For a remaining failure, collect the first fatal log and the nearby startup
-markers. The `EthnirLauncher` tag records SDK, page size, process bitness and ABI
-before loading. `MWD-ASTRAL` records native entry, swap-hook status and render
-initialization. Include the phone/container model, Android version and selected
-edition. Loader success, a native build and host tests alone do not confirm an
-Android 16 gameplay run.
+markers (`adb logcat -b crash -d` and `adb logcat -d -s EthnirLauncher`).
+`EthnirLauncher` logs the SDK on entering the Activity and the page size,
+bitness and ABI before native load. `MWD-ASTRAL` logs native entry, swap-hook
+status and render initialization. Include the phone or container model,
+Android version, and whether the picker was visible before the crash.

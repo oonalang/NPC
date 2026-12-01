@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
@@ -32,22 +33,43 @@ public class MainActivity extends Activity {
     public static String libname = "libZANEV1.so";
     public String GameActivity = "com.tencent.tmgp.cod.CODMainActivity";
     public boolean hasLaunched = false;
+    private AlertDialog picker;
     private ProgressDialog progressDialog;
     private boolean loading = false;
 
     @Override
     protected void onCreate(Bundle state) {
+        android.util.Log.i("EthnirLauncher", "Launcher entry. SDK=" + Build.VERSION.SDK_INT);
+        // A merged APK can supply an incompatible theme. Replace its attributes before creating the window.
+        Resources.Theme launcherTheme = getResources().newTheme();
+        launcherTheme.applyStyle(android.R.style.Theme_Material_NoActionBar, true);
+        getTheme().setTo(launcherTheme);
         super.onCreate(state);
         if (hasLaunched) return;
         hasLaunched = true;
+        picker = new AlertDialog.Builder(this)
+            .setTitle("ETHNIR LITE")
+            .setMessage("Select Lite to check and launch the published edition.")
+            .setPositiveButton("Launch Lite", (dialog, which) -> startLite())
+            .setNegativeButton("Close", (dialog, which) -> finish())
+            .setOnCancelListener(dialog -> finish())
+            .show();
+    }
+
+    private void startLite() {
+        if (loading || isFinishing() || isDestroyed()) return;
         progressDialog = new ProgressDialog(this);
         progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
         progressDialog.setMessage("Checking published Lite release…");
         progressDialog.setCancelable(false);
-        if (!loading) {
-            loading = true;
-            new FileDownloadTask().execute();
-        }
+        loading = true;
+        new FileDownloadTask().execute();
+    }
+
+    @Override protected void onDestroy() {
+        if (picker != null) picker.dismiss();
+        if (progressDialog != null) progressDialog.dismiss();
+        super.onDestroy();
     }
 
     private final class FileDownloadTask extends AsyncTask<Void,Integer,Boolean> {
@@ -126,7 +148,7 @@ public class MainActivity extends Activity {
                 String game=GameActivityResolver.resolve(MainActivity.this, GameActivity);
                 verifyNativeRuntime(library);
                 android.util.Log.i(TAG, "Loading verified edition " + release.edition);
-                System.load(library.getAbsolutePath());
+                NativeLibrary.loadOnce(library, release.downloadUrl);
                 android.util.Log.i(TAG, "Native load returned. Starting game activity.");
                 startActivity(new Intent().setClassName(MainActivity.this, game));
                 return;
