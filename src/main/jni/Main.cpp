@@ -71,7 +71,6 @@ void Init_Thread2();
 #include <unordered_map>
 #include <unordered_set>
 #include <functional>
-#include "FeedbackService.h"
 
 class _BYTE;
 class _BOOL4;
@@ -300,6 +299,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         } else if(err=="OK"||err.empty()) err="Authentication failed.";
     }
     const bool authorized=license::Allows(license::Capability::Menu);
+    UpdateThrowableTracking(authorized && license::Allows(license::Capability::Features) && Config.ESPMenu.GrenadeWarn);
     const bool features=license::Allows(license::Capability::Features);
     if(authorized&&features&&g_LiteSetupProgress.load(std::memory_order_acquire)==0) RequestLicensedFeatures();
     const auto stage=g_LiteSetupProgress.load(std::memory_order_acquire);
@@ -404,7 +404,6 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         ZEL_Shutdown();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
-    if(feedback::IsSending()) feedback::PumpAfterRender();
     return old_eglSwapBuffers(dpy,surface);
 }
 size_t hook_strlen(const char *thread)

@@ -433,6 +433,7 @@ inline std::string GetRarityPrefix(int colorID) {
 }
 
 void LoadCharacterSkins() {
+    Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
 
     if (loadCharacter)
         return;
@@ -869,6 +870,7 @@ void LoadCharacterSkins() {
 }
 
 void LoadWeaponSkins() {
+    Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     if (loadskinhack) return;
 
     std::vector<void*> weaponConfs, itemInvs, weaponAssets, weaponFires, weaponExtras, killEffects, mythicArmors, mythicSights, itemRes;
@@ -1152,6 +1154,7 @@ void LoadWeaponSkins() {
 }
 
 void LoadPlaneSkins() {
+    Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     std::vector<void*> dropPlaneSkins;
     {
         std::lock_guard<std::mutex> lock(g_dataMutex);
@@ -1333,6 +1336,7 @@ inline void hook_VehicleSkis_LoadModelComplete(void* instance, int assetID, void
 // ─────────────────────────────────────────────────────────────────────────────
 
 void LoadSnowboardSkins() {
+    Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     std::vector<void*> skinConfs;
     {
         std::lock_guard<std::mutex> lock(g_dataMutex);

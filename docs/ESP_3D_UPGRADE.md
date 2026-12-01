@@ -99,7 +99,7 @@ Representative idle, blink, wave, anticipation, jump, landing, settling, later g
 - `tools/export-wiz-model.py`: garment topology/weights, extended skirt rig, physical descriptors, source motion and v3 output.
 - `src/main/jni/Assets/wiz-model.bin`, `wiz-model.json`, `WIZ_LICENSE.md`: exported rig and preserved attribution.
 - `tests/wiz_model_test.cpp`, `wiz_model_gpu_test.cpp`: physical-response, garment, extended-motion and real rendered-frame checks.
-- `docs/ESP_3D_UPGRADE.md`, `NEXT_STEPS.md`: review notes and remaining device validation.
+- `docs/ESP_3D_UPGRADE.md`: review notes and remaining device validation.
 
 The preview integration preserves gameplay hooks, auth/licensing flow, music, saved ESP fields and menu styling. This delivery separately removes the retired login-policy toggle, its config fields, runtime/profile, installer calls and dedicated tests at the user's request. Agent-added source comments were removed; original comments and artist attribution are retained.
 
