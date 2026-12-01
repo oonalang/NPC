@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
                 }
                 if (!release.matches(pending))
                     throw new GeneralSecurityException("Library integrity or ABI mismatch");
+                if (!pending.setReadOnly())
+                    throw new IOException("Cannot protect downloaded library");
                 release.requireCurrentActive();
                 if (!pending.renameTo(library))
                     throw new IOException("Cannot install verified library");
