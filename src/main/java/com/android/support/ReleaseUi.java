@@ -12,11 +12,6 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.DecelerateInterpolator;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.net.URL;
-import javax.net.ssl.HttpsURLConnection;
 import android.view.Surface;
 import android.view.TextureView;
 import android.util.Log;
@@ -45,20 +40,17 @@ import java.util.Locale;
 final class ReleaseUi {
     private static final int BG = 0xff000000;
     private static final int SURFACE = 0x73080808;
-    private static final String VIDEO_URL = "https://i.imgur.com/bmOzoOQ.mp4";
     private static final int BORDER = 0xff8a8a8a;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
-    private static final int MAX_VIDEO_BYTES = 32 * 1024 * 1024;
-    private static boolean cacheRunning;
-    private static final String CACHE_NAME = "shai-bmOzoOQ-v1.mp4";
 
     interface Selection {
         void choose(OnlineRelease release);
     }
 
     private final Activity activity;
+    private String videoUrl = "";
     private Stage stage;
     private boolean resumed;
     private Runnable backAction;
@@ -142,14 +134,14 @@ final class ReleaseUi {
         parent.addView(view, params);
     }
 
-    private LinearLayout frame() {
+    private LinearLayout frame(boolean useDisplayFont) {
         LinearLayout panel = column();
         int padding = dp(compact() ? 14 : 23);
         panel.setPadding(padding, dp(14), padding, dp(18));
         panel.setBackground(new FrameDrawable(SURFACE, 0xffa0a0a0, FrameDrawable.PANEL));
         LinearLayout header = row();
         TextView brand = text("SHAI.", compact() ? 19 : 24, WHITE, false);
-        brand.setTypeface(LauncherFonts.display(activity));
+        if (useDisplayFont) brand.setTypeface(LauncherFonts.display(activity));
         brand.setLetterSpacing(0.27f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
@@ -268,7 +260,7 @@ final class ReleaseUi {
 
     void showCatalog(List<OnlineRelease> releases, Selection selection,
                      Runnable refresh, Runnable close) {
-        LinearLayout panel = frame();
+        LinearLayout panel = frame(true);
         heading(panel, "Select edition.", "Choose your preferred experience.");
         for (OnlineRelease release : releases) add(panel, edition(release, selection), 10);
         line(panel, 14);
@@ -277,7 +269,7 @@ final class ReleaseUi {
     }
 
     void showError(String title, String message, Runnable retry, Runnable close) {
-        LinearLayout panel = frame();
+        LinearLayout panel = frame(true);
         add(panel, label("RELEASE NOTICE", MUTED), 16);
         heading(panel, title, message);
         line(panel, 18);
@@ -287,7 +279,7 @@ final class ReleaseUi {
     }
 
     void showProgress(String title, String edition, long total) {
-        LinearLayout panel = frame();
+        LinearLayout panel = frame(edition != null);
         add(panel, label(edition == null ? "RELEASE CATALOG" : edition, MUTED), 16);
         progressTitle = text(title, 18, WHITE, true);
         add(panel, progressTitle, 10);
@@ -475,16 +467,13 @@ final class ReleaseUi {
 
     private final class Stage extends FrameLayout {
         private final ScrollView content;
-        private final VideoBackground video;
+        private VideoBackground video;
         private final ImpactLayer impacts;
 
         Stage(LinearLayout panel) {
             super(activity);
             setBackgroundColor(BG);
             setFitsSystemWindows(true);
-            video = new VideoBackground();
-            video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(video, new FrameLayout.LayoutParams(-1, -1));
             View dimmer = new View(activity);
             dimmer.setBackgroundColor(0x33000000);
             dimmer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -501,6 +490,23 @@ final class ReleaseUi {
             impacts = new ImpactLayer();
             impacts.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(impacts, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        void syncVideo() {
+            if (videoUrl.isEmpty()) {
+                if (video != null) {
+                    video.release();
+                    removeView(video);
+                    video = null;
+                }
+                return;
+            }
+            if (video == null && resumed && isHardwareAccelerated()) {
+                video = new VideoBackground();
+                video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                addView(video, 0, new FrameLayout.LayoutParams(-1, -1));
+            }
+            if (video != null) video.syncPlayback();
         }
 
         void setPanel(LinearLayout panel) {
@@ -526,7 +532,7 @@ final class ReleaseUi {
     private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
         private MediaPlayer player;
         private Surface output;
-        private boolean prepared, failed, usingCache, cacheChecked, skipCache;
+        private boolean prepared, failed;
         private int videoWidth, videoHeight;
 
         VideoBackground() {
@@ -538,24 +544,27 @@ final class ReleaseUi {
         }
 
         private void open(SurfaceTexture texture) {
-            if (player != null || failed || !alive() || texture == null) return;
+            if (player != null || failed || !resumed || !alive() || texture == null || videoUrl.isEmpty()) return;
             try {
                 final MediaPlayer media = new MediaPlayer();
                 player = media;
                 output = new Surface(texture);
-                File cached = new File(activity.getCacheDir(), CACHE_NAME);
-                usingCache = !skipCache && cached.isFile() && cached.length() > 16 && cached.length() <= MAX_VIDEO_BYTES;
                 media.setSurface(output);
                 media.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                     @Override public void onPrepared(MediaPlayer ready) {
                         if (player != ready) return;
-                        prepared = true;
-                        ready.setLooping(true);
-                        ready.setVolume(0f, 0f);
-                        videoWidth = ready.getVideoWidth();
-                        videoHeight = ready.getVideoHeight();
-                        crop();
-                        updatePlayback();
+                        try {
+                            ready.setLooping(true);
+                            ready.setVolume(0f, 0f);
+                            videoWidth = ready.getVideoWidth();
+                            videoHeight = ready.getVideoHeight();
+                            prepared = true;
+                            crop();
+                            updatePlayback();
+                        } catch (RuntimeException | LinkageError failure) {
+                            Log.w("ReleaseUi", "Video preparation failed", failure);
+                            recoverVideo();
+                        }
                     }
                 });
                 media.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
@@ -575,25 +584,17 @@ final class ReleaseUi {
                         return true;
                     }
                 });
-                if (usingCache) media.setDataSource(cached.getAbsolutePath());
-                else media.setDataSource(VIDEO_URL);
+                media.setDataSource(videoUrl);
                 media.prepareAsync();
-            } catch (Exception failure) {
+            } catch (Exception | LinkageError failure) {
                 Log.w("ReleaseUi", "Video background unavailable", failure);
                 recoverVideo();
             }
         }
 
         private void recoverVideo() {
-            boolean retry = usingCache;
+            failed = true;
             release();
-            usingCache = false;
-            if (retry) {
-                skipCache = true;
-                new File(activity.getCacheDir(), CACHE_NAME).delete();
-                failed = false;
-                if (isAvailable()) open(getSurfaceTexture());
-            } else failed = true;
         }
 
         private void crop() {
@@ -603,6 +604,11 @@ final class ReleaseUi {
             matrix.setScale(videoWidth * scale / getWidth(), videoHeight * scale / getHeight(),
                 getWidth() * .5f, getHeight() * .5f);
             setTransform(matrix);
+        }
+
+        void syncPlayback() {
+            if (resumed && isShown() && isAvailable()) open(getSurfaceTexture());
+            updatePlayback();
         }
 
         void updatePlayback() {
@@ -621,7 +627,10 @@ final class ReleaseUi {
             MediaPlayer current = player;
             player = null;
             prepared = false;
-            if (current != null) current.release();
+            if (current != null) {
+                try { current.release(); }
+                catch (RuntimeException failure) { Log.w("ReleaseUi", "Video release failed", failure); }
+            }
             if (output != null) { output.release(); output = null; }
         }
 
@@ -635,12 +644,7 @@ final class ReleaseUi {
             release();
             return true;
         }
-        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
-            if (prepared && !usingCache && !cacheChecked) {
-                cacheChecked = true;
-                cacheVideo(activity.getCacheDir());
-            }
-        }
+        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         @Override protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
             if (visibility == View.VISIBLE && isAvailable()) open(getSurfaceTexture());
@@ -652,9 +656,23 @@ final class ReleaseUi {
         }
     }
 
+    void setVideoUrl(String url) {
+        String next = url == null ? "" : url;
+        if (next.equals(videoUrl)) return;
+        videoUrl = next;
+        if (stage != null) {
+            if (stage.video != null) {
+                stage.video.release();
+                stage.removeView(stage.video);
+                stage.video = null;
+            }
+            stage.syncVideo();
+        }
+    }
+
     void setResumed(boolean value) {
         resumed = value;
-        if (stage != null) stage.video.updatePlayback();
+        if (stage != null) stage.syncVideo();
     }
 
     private void bindMotion(final View view) {
@@ -756,58 +774,16 @@ final class ReleaseUi {
         }
     }
 
-    private static synchronized void cacheVideo(final File directory) {
-        final File destination = new File(directory, CACHE_NAME);
-        if (cacheRunning || (destination.isFile() && destination.length() > 16)) return;
-        cacheRunning = true;
-        new Thread(new Runnable() {
-            @Override public void run() {
-                HttpsURLConnection connection = null;
-                File pending = null;
-                try {
-                    pending = File.createTempFile("shai-video-", ".part", directory);
-                    connection = (HttpsURLConnection)new URL(VIDEO_URL).openConnection();
-                    connection.setInstanceFollowRedirects(false);
-                    connection.setConnectTimeout(8000);
-                    connection.setReadTimeout(10000);
-                    connection.setRequestProperty("Accept", "video/mp4");
-                    if (connection.getResponseCode() != 200) return;
-                    long length = connection.getContentLength();
-                    if (length > MAX_VIDEO_BYTES) return;
-                    int count = 0;
-                    byte[] prefix = new byte[12];
-                    byte[] buffer = new byte[16384];
-                    try (InputStream input = connection.getInputStream();
-                         FileOutputStream output = new FileOutputStream(pending)) {
-                        int read;
-                        while ((read = input.read(buffer)) != -1) {
-                            if (read > MAX_VIDEO_BYTES - count) return;
-                            if (count < prefix.length) System.arraycopy(buffer, 0, prefix, count,
-                                Math.min(read, prefix.length - count));
-                            count += read;
-                            output.write(buffer, 0, read);
-                        }
-                    }
-                    if (count < prefix.length || (length >= 0 && length != count)
-                        || prefix[4] != 'f' || prefix[5] != 't' || prefix[6] != 'y' || prefix[7] != 'p') return;
-                    if (!pending.renameTo(destination)) Log.w("ReleaseUi", "Video cache rename failed");
-                } catch (Exception failure) {
-                    Log.w("ReleaseUi", "Video cache unavailable", failure);
-                } finally {
-                    if (connection != null) connection.disconnect();
-                    if (pending != null && pending.exists()) pending.delete();
-                    synchronized (ReleaseUi.class) { cacheRunning = false; }
-                }
-            }
-        }, "SHAI-video-cache").start();
-    }
-
     private void present(LinearLayout panel, Runnable cancel) {
         if (!alive()) return;
         backAction = cancel;
         if (stage == null) {
             stage = new Stage(panel);
             activity.setContentView(stage);
+            Stage current = stage;
+            current.post(() -> {
+                if (stage == current && alive()) current.syncVideo();
+            });
         } else {
             stage.setPanel(panel);
         }
@@ -829,7 +805,7 @@ final class ReleaseUi {
 
     private void clearStage() {
         if (stage != null) {
-            stage.video.release();
+            if (stage.video != null) stage.video.release();
             stage.removeAllViews();
             stage = null;
         }
