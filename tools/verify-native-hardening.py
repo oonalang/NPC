@@ -13,6 +13,8 @@ if struct.unpack_from('<HH',data,16)!=(3,183):raise SystemExit('Expected an ARM6
 phoff,shoff=struct.unpack_from('<QQ',data,32)
 phsize,phcount,shsize,shcount=struct.unpack_from('<HHHH',data,54)
 segments=[struct.unpack_from('<IIQQQQQQ',data,phoff+i*phsize) for i in range(phcount)]
+loads=[s for s in segments if s[0]==1]
+assert loads and all(s[7]>=16384 and s[7]&(s[7]-1)==0 and (s[2]-s[3])%16384==0 for s in loads),'Native LOAD segments are not 16 KiB compatible'
 stack=[s for s in segments if s[0]==0x6474e551]
 assert len(stack)==1 and not stack[0][1]&1,'Executable or unspecified stack'
 assert any(s[0]==0x6474e552 and s[6]>0 for s in segments),'Missing GNU RELRO'
@@ -34,5 +36,5 @@ assert 'JNI_OnLoad' in exports,'JNI_OnLoad missing'
 assert all(name in ('JNI_OnLoad','JNI_OnUnload') or name.startswith('Java_') for name in exports),exports
 assert '__stack_chk_fail' in undefined,'No stack-protector reference'
 assert not re.search(rb'-----BEGIN (?:RSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{64,}',data),'Private-key material found'
-print('ARM64 ELF: GNU RELRO, immediate binding, non-executable stack, stack protector and JNI-only exports verified')
+print('ARM64 ELF: 16 KiB LOAD alignment, GNU RELRO, immediate binding, non-executable stack, stack protector and JNI-only exports verified')
 print('Exports:',', '.join(exports))
