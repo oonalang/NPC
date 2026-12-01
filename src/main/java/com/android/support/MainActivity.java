@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
             try {
                 release.requireCurrentActive();
                 library=new File(getFilesDir(),release.name);
-                if (release.hasVerifiableMetadata() && release.matches(library)) return true;
+                if (release.matches(library)) return true;
                 pending=new File(getFilesDir(),release.name+".new");
                 if (pending.exists() && !pending.delete()) throw new IOException("Cannot prepare download");
                 HttpsURLConnection binary=OnlineRelease.open(release.downloadUrl);
@@ -161,7 +161,6 @@ public class MainActivity extends Activity {
             try {
                 if (library==null || !release.matches(library)) throw new GeneralSecurityException("Unverified library");
                 String game=GameActivityResolver.resolve(MainActivity.this, null);
-                if (game==null) throw new ClassNotFoundException("Game activity");
                 Log.i(TAG, "Loading verified edition " + release.edition);
                 verifyNativeRuntime(library);
                 System.load(library.getAbsolutePath());
