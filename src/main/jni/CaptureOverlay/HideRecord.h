@@ -1292,10 +1292,21 @@ static bool g_initialized = false;
 
 static JavaVM* g_vm = nullptr;
 static jclass g_unityPlayerClass = nullptr;
-static jfieldID g_unityPlayerActivity = nullptr;
 extern "C" void SetANativeActivityVM(JavaVM* vm)
 {
     g_vm = vm;
+    JNIEnv* env = nullptr;
+    if (!vm || g_unityPlayerClass || vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK || !env)
+        return;
+    jclass local = env->FindClass("com/unity3d/player/UnityPlayer");
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return;
+    }
+    if (!local) return;
+    g_unityPlayerClass = reinterpret_cast<jclass>(env->NewGlobalRef(local));
+    env->DeleteLocalRef(local);
+    if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
 static jobject GetCurrentActivity(JNIEnv* env)
@@ -1311,9 +1322,7 @@ static jobject GetCurrentActivity(JNIEnv* env)
     }
     if (playerClass)
     {
-        jfieldID field = g_unityPlayerActivity;
-        if (!field)
-            field = env->GetStaticFieldID(playerClass, "currentActivity", "Landroid/app/Activity;");
+        jfieldID field = env->GetStaticFieldID(playerClass, "currentActivity", "Landroid/app/Activity;");
         if (env->ExceptionCheck())
             env->ExceptionClear();
         if (field)
