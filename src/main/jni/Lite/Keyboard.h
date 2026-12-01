@@ -106,7 +106,7 @@ inline bool DrawKey(int index,const char* label,ImVec2 position,ImVec2 size,cons
     draw->AddText(font,fontSize,lo+(hi-lo-textSize)*.5f,Alpha(text,alpha*(enabled?1.f:.55f)),label);
     return clicked;
 }
-inline void Render(const char* id,char* buffer,std::size_t capacity,bool* show) {
+inline void Render(const char* id,char* buffer,std::size_t capacity,bool* show,bool digitsOnly=false) {
     if(!id || !show || !*show || !buffer || capacity<2) return;
     const auto owner=ImHashStr(id);
     const auto frame=ImGui::GetFrameCount();
@@ -164,7 +164,7 @@ inline void Render(const char* id,char* buffer,std::size_t capacity,bool* show) 
         const float start=rowX(amount+(row==3?1:0));
         for(int column=0;column<amount;++column) {
             const char key[]{static_cast<char>(state.uppercase?std::toupper(static_cast<unsigned char>(rows[row][column])):rows[row][column]),0};
-            if(DrawKey(index++,key,{start+column*(keyWidth+gap),y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled))
+            if(DrawKey(index++,key,{start+column*(keyWidth+gap),y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled && (!digitsOnly || row==0)))
                 Append(buffer,capacity,key[0]);
         }
         if(row==3 && DrawKey(deleteKey,"DEL",{start+amount*(keyWidth+gap),y},{keyWidth,keyHeight},
@@ -172,14 +172,14 @@ inline void Render(const char* id,char* buffer,std::size_t capacity,bool* show) 
         y+=keyHeight+rowGap;
     }
     float x=innerMin.x;
-    if(DrawKey(symbolsKey,state.symbols?"abc":"#+=",{x,y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled,Tone::Action)) state.symbols=!state.symbols;
+    if(DrawKey(symbolsKey,state.symbols?"abc":"#+=",{x,y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled && !digitsOnly,Tone::Action)) state.symbols=!state.symbols;
     x+=keyWidth+gap;
     const float clearWidth=2.f*keyWidth+gap,spaceWidth=4.f*keyWidth+3.f*gap,doneWidth=2.f*keyWidth+gap;
     if(DrawKey(clearKey,"CLEAR",{x,y},{clearWidth,keyHeight},geometry,eased,delta,now,enabled,Tone::Action)) buffer[0]=0;
     x+=clearWidth+gap;
-    if(DrawKey(spaceKey,"SPACE",{x,y},{spaceWidth,keyHeight},geometry,eased,delta,now,enabled)) Append(buffer,capacity,' ');
+    if(DrawKey(spaceKey,"SPACE",{x,y},{spaceWidth,keyHeight},geometry,eased,delta,now,enabled && !digitsOnly)) Append(buffer,capacity,' ');
     x+=spaceWidth+gap;
-    if(DrawKey(caseKey,state.uppercase?"abc":"ABC",{x,y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled,Tone::Action)) state.uppercase=!state.uppercase;
+    if(DrawKey(caseKey,state.uppercase?"abc":"ABC",{x,y},{keyWidth,keyHeight},geometry,eased,delta,now,enabled && !digitsOnly,Tone::Action)) state.uppercase=!state.uppercase;
     x+=keyWidth+gap;
     if(DrawKey(doneKey,"DONE",{x,y},{doneWidth,keyHeight},geometry,eased,delta,now,enabled,Tone::Accent)) *show=false;
     if(!*show) state.visible=false;

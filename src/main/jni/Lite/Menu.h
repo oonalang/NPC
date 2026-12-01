@@ -117,6 +117,67 @@ inline Layout MenuLayout(const State& state,ImVec2 display) {
 inline char* editBuffer = nullptr;
 inline std::size_t editCapacity = 0;
 inline bool keyboard = false;
+inline int delayEditing = -1;
+inline char delayBuffer[8]{};
+
+inline void CloseDelayEdit() {
+    if (editBuffer == delayBuffer) {
+        keyboard = false;
+        editBuffer = nullptr;
+        editCapacity = 0;
+    }
+    delayEditing = -1;
+}
+
+inline void ApplyDelayValue(PhantomTrigger::Settings& settings, int field, int value) {
+    if (field == 0) {
+        settings.delayMinMs = value;
+        if (value > settings.delayMaxMs) settings.delayMaxMs = value;
+    } else {
+        settings.delayMaxMs = value;
+        if (settings.delayMinMs > value) settings.delayMinMs = value;
+    }
+    PhantomTrigger::NormalizeDelay(settings);
+}
+
+inline void DelaySlider(const char* label, PhantomTrigger::Settings& settings, int field) {
+    const int current = field == 0 ? settings.delayMinMs : settings.delayMaxMs;
+    float value = static_cast<float>(current < 0 ? 0 : current);
+    const bool editing = keyboard && delayEditing == field && editBuffer == delayBuffer;
+    bool request = false;
+    lite_widgets::ConfigureComic();
+    ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x);
+    const bool changed = Comic::FancySlider(label, &value, 0.f,
+        static_cast<float>(PhantomTrigger::MaxDelayMs), "%.0f ms", &request,
+        editing ? delayBuffer : current < 0 ? "Unset" : nullptr, editing);
+    ImGui::PopItemWidth();
+    if (changed) ApplyDelayValue(settings, field, static_cast<int>(std::lround(value)));
+    if (request && !editing) {
+        delayEditing = field;
+        if (current < 0) delayBuffer[0] = 0;
+        else std::snprintf(delayBuffer, sizeof(delayBuffer), "%d", current);
+        editBuffer = delayBuffer;
+        editCapacity = sizeof(delayBuffer);
+        keyboard = true;
+    }
+}
+
+inline void CommitDelayEdit() {
+    auto settings = PhantomTrigger::GetSettings();
+    int value = 0;
+    bool valid = true;
+    for (const char* at = delayBuffer; *at; ++at) {
+        if (*at < '0' || *at > '9') { valid = false; break; }
+        value = ImMin(PhantomTrigger::MaxDelayMs, value * 10 + (*at - '0'));
+    }
+    if (delayEditing == 0 && delayBuffer[0] == 0) value = PhantomTrigger::UnsetDelayMin;
+    if (valid && (delayBuffer[0] != 0 || delayEditing == 0) &&
+        settings.enabled && settings.delayMode == PhantomTrigger::DelayMode::Custom) {
+        ApplyDelayValue(settings, delayEditing, value);
+        PhantomTrigger::SetSettings(settings);
+    }
+    CloseDelayEdit();
+}
 
 inline void EnableHandcam(State& state) {
     state.handcam = true;
@@ -597,6 +658,19 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         static const char* modes[]{"Both","ADS Only"};
                         int mode=settings.mode==PhantomTrigger::Mode::ADSOnly?1:0;
                         Combo("Mode",mode,modes,2); settings.mode=mode?PhantomTrigger::Mode::ADSOnly:PhantomTrigger::Mode::Both;
+                        if (settings.enabled) {
+                            static const char* delays[]{"Randomized Delay","Custom Delay"};
+                            int delayMode = settings.delayMode == PhantomTrigger::DelayMode::Randomized ? 0 : 1;
+                            Combo("Delay",delayMode,delays,2);
+                            settings.delayMode = delayMode == 0 ? PhantomTrigger::DelayMode::Randomized : PhantomTrigger::DelayMode::Custom;
+                            if (settings.delayMode == PhantomTrigger::DelayMode::Custom) {
+                                DelaySlider("Min Delay",settings,0);
+                                DelaySlider("Max Delay",settings,1);
+                                ImGui::TextWrapped("Clear Min for a fixed Max delay. Tap a value to type.");
+                            } else {
+                                ImGui::TextDisabled("%d-%d ms", PhantomTrigger::RandomDelayMinMs, PhantomTrigger::RandomDelayMaxMs);
+                            }
+                        }
                         PhantomTrigger::SetSettings(settings);
                         actions.retryTrigger=changed&&settings.enabled;
                     });
@@ -696,7 +770,23 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         }
     }
     sakuga::Draw(ImGui::GetForegroundDrawList());
-    if (keyboard && editBuffer) RenderVirtualKeyboard("##lite_keyboard",editBuffer,editCapacity,&keyboard);
+    if (delayEditing >= 0) {
+        const auto settings = PhantomTrigger::GetSettings();
+        if (!keyboard || editBuffer != delayBuffer || !view.ready || !view.interactive ||
+            state.minimized || state.tab != Tab::Trigger || state.section != 0 ||
+            !settings.enabled || settings.delayMode != PhantomTrigger::DelayMode::Custom) {
+            CloseDelayEdit();
+        } else {
+#if defined(ETHNIR_LITE) && ETHNIR_LITE
+            lite_keyboard::Render("##lite_keyboard",delayBuffer,sizeof(delayBuffer),&keyboard,true);
+#else
+            RenderVirtualKeyboard("##lite_keyboard",delayBuffer,sizeof(delayBuffer),&keyboard);
+#endif
+            if (!keyboard) CommitDelayEdit();
+        }
+    }
+    if (keyboard && editBuffer && delayEditing < 0)
+        RenderVirtualKeyboard("##lite_keyboard",editBuffer,editCapacity,&keyboard);
     return actions;
 }
 

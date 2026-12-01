@@ -437,7 +437,9 @@ inline bool AccentSwatch(ImU32 color, bool selected) {
 }
 
 inline bool FancySlider(const char* label, float* value, float minimum, float maximum,
-                        const char* format = "%.2f") {
+                        const char* format = "%.2f", bool* editRequested = nullptr,
+                        const char* tagOverride = nullptr, bool editing = false) {
+    if (editRequested) *editRequested = false;
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
     const ImGuiID id = ImGui::GetID(label);
@@ -445,12 +447,26 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
         std::isfinite(static_cast<double>(maximum) - minimum);
     const float width = ImMax(1.f, ImMin(ImGui::GetContentRegionAvail().x, ImGui::CalcItemWidth()));
     ImGui::BeginDisabled(!valid);
-    ImGui::InvisibleButton(label, {width, Px(68)});
+    const bool pressed = ImGui::InvisibleButton(label, {width, Px(68)});
     const bool active = ImGui::IsItemActive();
-    const bool adjusting = GetTheme().allow_slider ? GetTheme().allow_slider(id, active) : active;
     const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    const ImRect rect = Shift(bounds, 0, active ? Px(1) : 0);
     const float tagWidth = ImMin(Px(78), width * .29f);
+    const ImRect tagHit({bounds.Max.x - tagWidth, bounds.Min.y + Px(32)},
+                        {bounds.Max.x, bounds.Min.y + Px(62)});
+    bool tagCapture = false;
+    if (editRequested) {
+        const auto captureKey = Key(id, 1950);
+        if (ImGui::IsItemActivated())
+            Storage().SetInt(captureKey, tagHit.Contains(ImGui::GetIO().MousePos) ? 1 : 0);
+        tagCapture = Storage().GetInt(captureKey) != 0;
+        if (valid && tagCapture && Tap(pressed) && tagHit.Contains(ImGui::GetIO().MousePos))
+            *editRequested = true;
+        if (ImGui::IsMouseReleased(0) || (!active && !ImGui::GetIO().MouseDown[0]))
+            Storage().SetInt(captureKey, 0);
+    }
+    const bool adjusting = !tagCapture && !editing &&
+        (GetTheme().allow_slider ? GetTheme().allow_slider(id, active) : active);
+    const ImRect rect = Shift(bounds, 0, active ? Px(1) : 0);
     const float left = rect.Min.x + Px(16), right = rect.Max.x - tagWidth - Px(25);
     const float y = rect.Min.y + Px(47);
     bool changed = false;
@@ -507,7 +523,10 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     const float shown = valid && std::isfinite(*value) ? *value : minimum;
     ImFormatString(buffer, IM_ARRAYSIZE(buffer), format ? format : "%.2f", static_cast<double>(shown));
     const ImRect tag({rect.Max.x - tagWidth, y - Px(14)}, {rect.Max.x - Px(2), y + Px(14)});
-    Slanted(draw, tag, theme.bg_control);
+    if (editing) {
+        draw->AddRectFilled(tag.Min, tag.Max, Color(theme.bg_control), Px(2));
+        draw->AddRect(tag.Min, tag.Max, Color(theme.accent), Px(2), 0, Px(2));
+    } else Slanted(draw, tag, theme.bg_control);
     ImRect tagBorder = tag;
     tagBorder.Expand(-Px(2));
     const float skew = ImMin(Px(8), tagBorder.GetWidth() * .12f);
@@ -516,7 +535,10 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     draw->AddPolyline(border, 4, Color(theme.cream, .55f), ImDrawFlags_Closed, Px(1));
     ImRect textRect = tag;
     textRect.Expand(ImVec2(-Px(6), 0));
-    Text(draw, textRect, buffer, theme.cream, 15, true, true);
+    Text(draw, textRect, tagOverride ? tagOverride : buffer, theme.cream, 15, true, true);
+    if (editing && std::fmod(ImGui::GetTime(), 1.0) < .5)
+        draw->AddLine({tag.Max.x-Px(7), tag.Min.y+Px(6)},
+                      {tag.Max.x-Px(7), tag.Max.y-Px(6)}, Color(theme.cream), Px(1));
     Impact(draw, bounds, id, ImGui::IsItemActivated() || ImGui::IsItemDeactivatedAfterEdit());
     Focus(draw, bounds, id);
     ImGui::EndDisabled();

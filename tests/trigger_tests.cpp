@@ -1268,6 +1268,61 @@ void BattleRoyaleRangeBudget() {
             "changing to a shorter-range weapon cannot reuse the earlier ranged hit");
 }
 
+void ConfigurableDelay() {
+    auto settings = enabled;
+    settings.delayMaxMs = 12;
+    Controller controller;
+    auto frame = Ready();
+    frame.nowMillis = 100;
+    Require(!controller.Step(settings, frame).down, "fixed delay starts without pressing");
+    ++frame.updateId; frame.nowMillis = 111;
+    Require(!controller.Step(settings, frame).down, "fixed delay does not press early");
+    ++frame.updateId; frame.nowMillis = 112;
+    Require(controller.Step(settings, frame).down, "blank minimum uses exact maximum");
+    ++frame.updateId; frame.nowMillis = 113;
+    Require(controller.Step(settings, frame).held, "held automatic input is not delayed again");
+    ++frame.updateId; frame.targetValid = false;
+    Require(controller.Step(settings, frame).up, "lost target releases owned input");
+    ++frame.updateId; frame.targetValid = true; frame.nowMillis = 120;
+    Require(!controller.Step(settings, frame).down, "reacquisition starts a fresh delay");
+    ++frame.updateId; frame.targetValid = false; frame.nowMillis = 130;
+    controller.Step(settings, frame);
+    ++frame.updateId; frame.targetValid = true; frame.nowMillis = 140;
+    Require(!controller.Step(settings, frame).down, "lost target cancels pending delay");
+    ++frame.updateId; frame.nowMillis = 152;
+    Require(controller.Step(settings, frame).down, "reacquired target waits full delay");
+
+    settings.delayMinMs = 5; settings.delayMaxMs = 9;
+    for (unsigned trial = 0; trial < 32; ++trial) {
+        controller.Reset(); frame = Ready();
+        frame.nowMillis = 200 + trial * 41;
+        bool fired = false;
+        for (int elapsed = 0; elapsed <= 9; ++elapsed) {
+            const bool pressed = controller.Step(settings, frame).down;
+            if (pressed) {
+                Require(elapsed >= 5 && elapsed <= 9, "custom range is inclusive and bounded");
+                fired = true;
+                break;
+            }
+            ++frame.updateId; ++frame.nowMillis;
+        }
+        Require(fired, "custom range eventually presses");
+    }
+    settings.delayMode = DelayMode::Randomized;
+    auto bounds = GetDelayBounds(settings);
+    Require(bounds.minimum == RandomDelayMinMs && bounds.maximum == RandomDelayMaxMs,
+            "randomized preset uses its own bounds");
+    SetSettings(settings);
+    const auto loaded = GetSettings();
+    Require(loaded.delayMode == settings.delayMode && loaded.delayMinMs == 5 &&
+            loaded.delayMaxMs == 9 && loaded.enabled, "delay settings are atomically published");
+    settings.delayMaxMs = 99999; settings.delayMinMs = 99999;
+    SetSettings(settings);
+    Require(GetSettings().delayMinMs == MaxDelayMs && GetSettings().delayMaxMs == MaxDelayMs,
+            "invalid delay settings are clamped");
+    SetSettings({});
+}
+
 void CancellationAndSettings() {
     NativeCancellation cancellation;
     const auto identity = Ready().identity;
@@ -1332,6 +1387,7 @@ int main() {
     InputQueryBudget();
     AutomaticCooldownQueryBudget();
     BattleRoyaleRangeBudget();
+    ConfigurableDelay();
     CancellationAndSettings();
     std::cout << "Passed " << checks << " trigger behavior checks\n";
 }
