@@ -15,9 +15,10 @@ reported crash.
   4096, which previously defeated xhook's conditional sysconf fallback.
 - ARM64 trampoline allocation stops if executable-pool protection fails.
   Null/misaligned hook targets cannot publish a callable trampoline.
-- Library loading no longer initializes UnityPlayer to prepare optional capture
-  support. Game activity resolution loads classes without initializing them;
-  Android starts the selected activity through an explicit component intent.
+- Library loading retains a reference to the UnityPlayer class. It reads the
+  static activity field when capture support needs it. Game activity resolution
+  loads classes without initializing them and Android starts the selected
+  activity through an explicit component intent.
 - Selecting an edition no longer opens the unrelated overlay-permission Settings
   screen. This menu draws inside the game's EGL surface.
 - Before `System.load`, the launcher checks ARM64/64-bit process compatibility,
