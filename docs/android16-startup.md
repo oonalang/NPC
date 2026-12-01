@@ -28,6 +28,15 @@ reported crash.
   display, failed surface queries or zero dimensions. The PLT hook no longer
   changes permissions on an unrelated resolved EGL function.
 
+## Panel connection
+
+The launcher reads the signed catalog at
+`https://ethnir.x10.mx/online-release.php?action=catalog`. The native client
+uses `https://ethnir.x10.mx/connect.php` for license sessions. The standalone
+Lite launchers select the signed Lite entry from the same catalog. The
+SHAICOMOPT launcher reads the optional category and video settings alongside
+the catalog. Display metadata applies to entries with verified downloads.
+
 ## Verification
 
 ```sh

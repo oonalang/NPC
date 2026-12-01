@@ -19,8 +19,11 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
@@ -28,6 +31,7 @@ final class OnlineRelease {
     static final String BASE = "https://ethnir.x10.mx";
     static final String API = BASE + "/online-release.php";
     static final long MAX_LIBRARY = 64L * 1024 * 1024;
+    private static final int MAX_CATALOG = 32768;
     final String edition, name, label, version, downloadUrl, status;
     final long length;
     private final byte[] hash;
@@ -58,7 +62,8 @@ final class OnlineRelease {
     static HttpsURLConnection open(String address) throws IOException {
         URL url=new URL(address);
         if (!url.getProtocol().equals("https") || !url.getHost().equals("ethnir.x10.mx") ||
-            url.getUserInfo()!=null || (url.getPort()!=-1 && url.getPort()!=443)) throw new IOException("Release host rejected");
+            url.getUserInfo()!=null || url.getRef()!=null || (url.getPort()!=-1 && url.getPort()!=443))
+            throw new IOException("Release host rejected");
         HttpsURLConnection connection=(HttpsURLConnection)url.openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(10000);
@@ -125,15 +130,36 @@ final class OnlineRelease {
         return new OnlineRelease(edition,name,label(edition),version,url,length,hash,status);
     }
 
-    static List<OnlineRelease> catalog() throws IOException,GeneralSecurityException,JSONException {
+    static final class Catalog {
+        final List<OnlineRelease> releases;
+        final String videoUrl;
+        final Map<String, String> categories;
+
+        Catalog(List<OnlineRelease> releases, String videoUrl, Map<String, String> categories) {
+            this.releases = Collections.unmodifiableList(releases);
+            this.videoUrl = videoUrl;
+            this.categories = Collections.unmodifiableMap(categories);
+        }
+    }
+
+    static List<OnlineRelease> catalog() throws IOException, GeneralSecurityException, JSONException {
+        return fetchCatalog().releases;
+    }
+
+    static Catalog fetchCatalog() throws IOException, GeneralSecurityException, JSONException {
         HttpsURLConnection connection=open(API+"?action=catalog");
         byte[] bytes;
         try {
             String type=connection.getContentType();
             if(type==null || !type.toLowerCase(java.util.Locale.US).startsWith("application/json"))
                 throw new IOException("Expected catalog JSON; server returned "+type);
-            bytes=bounded(connection.getInputStream(),32768);
+            bytes=bounded(connection.getInputStream(),MAX_CATALOG);
         } finally { connection.disconnect(); }
+        return parseCatalog(bytes);
+    }
+
+    static Catalog parseCatalog(byte[] bytes) throws GeneralSecurityException, JSONException {
+        if (bytes.length > MAX_CATALOG) throw new GeneralSecurityException("Catalog size");
         JSONObject catalog=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
         JSONArray entries=catalog.getJSONArray("releases");
         if(catalog.getInt("schema")!=1 || entries.length()>3) throw new GeneralSecurityException("Catalog schema");
@@ -144,7 +170,31 @@ final class OnlineRelease {
             if(!seen.add(release.edition)) throw new GeneralSecurityException("Duplicate edition");
             releases.add(release);
         }
-        return releases;
+        Map<String, String> categories = new LinkedHashMap<>();
+        JSONArray descriptions = catalog.optJSONArray("categories");
+        if (descriptions != null) {
+            for (int i = 0; i < descriptions.length(); ++i) {
+                JSONObject description = descriptions.optJSONObject(i);
+                if (description == null) continue;
+                String edition = description.optString("id", "");
+                String name = description.optString("label", "").trim();
+                if (seen.contains(edition) && !name.isEmpty() && name.length() <= 80 && !categories.containsKey(edition))
+                    categories.put(edition, name);
+            }
+        }
+        JSONObject video = catalog.optJSONObject("video");
+        return new Catalog(releases, video != null ? httpsVideo(video.optString("url", "")) : "", categories);
+    }
+
+    private static String httpsVideo(String url) {
+        if (url.isEmpty() || url.length() > 2048) return "";
+        try {
+            URL parsed = new URL(url);
+            if ("https".equals(parsed.getProtocol()) && !parsed.getHost().isEmpty() && parsed.getUserInfo() == null &&
+                parsed.getRef() == null && (parsed.getPort() == -1 || parsed.getPort() == 443)) return url;
+        } catch (IOException invalidUrl) {
+        }
+        return "";
     }
 
     boolean active() { return "active".equals(status); }
