@@ -200,11 +200,14 @@ int TABG = 1;
 EGLBoolean (*old_eglSwapBuffers)(EGLDisplay dpy, EGLSurface surface);
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
 {
-    eglQuerySurface(dpy, surface, EGL_WIDTH, &g_GlWidth);
-    eglQuerySurface(dpy, surface, EGL_HEIGHT, &g_GlHeight);
-
+    if (!old_eglSwapBuffers) return EGL_FALSE;
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy ||
+        !eglQuerySurface(dpy, surface, EGL_WIDTH, &g_GlWidth) ||
+        !eglQuerySurface(dpy, surface, EGL_HEIGHT, &g_GlHeight) || g_GlWidth <= 0 || g_GlHeight <= 0)
+        return old_eglSwapBuffers(dpy, surface);
     if (!g_App)
     {
+        LOGI("Menu render initialization: %dx%d", g_GlWidth, g_GlHeight);
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = NULL;
@@ -294,6 +297,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         Config.Pline = 2.0f;
 
         g_App = true;
+        LOGI("Menu render initialization complete");
     }
 
     ImGuiIO *io = &ImGui::GetIO();
@@ -1148,14 +1152,11 @@ MemoryPatch::createWithHex("libanogs.so", 0x455A80, "00 00 80 D2 C0 03 5F D6").M
 MemoryPatch::createWithHex("libanogs.so", 0x48CF20, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x497244, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x501210, "00 00 80 D2 C0 03 5F D6").Modify();
-    auto swapBuffers = ((uintptr_t)DobbySymbolResolver(OBFUSCATE("libunity.so"), OBFUSCATE("eglSwapBuffers")));
-    KittyMemory::ProtectAddr((void *)swapBuffers, sizeof(swapBuffers), PROT_READ | PROT_WRITE | PROT_EXEC);
     xhook_enable_debug(0);
     xhook_register(OBFUSCATE(".*libunity\\.so$"), OBFUSCATE("eglSwapBuffers"), (void*)hook_eglSwapBuffers, (void**)&old_eglSwapBuffers);
-    if (xhook_refresh(0) == 0) {
-        xhook_clear();
-                                
-    }
+    const int swapHookResult = xhook_refresh(0);
+    if (swapHookResult == 0) xhook_clear();
+    LOGI("Menu swap hook: status=%d original=%p", swapHookResult, old_eglSwapBuffers);
 }
 
 __attribute__((constructor))
@@ -1165,6 +1166,9 @@ void native_Init(JNIEnv *env, jclass clazz, jobject mContext) {
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
 {
+    char sdk[PROP_VALUE_MAX] = {};
+    __system_property_get("ro.build.version.sdk", sdk);
+    LOGI("Native startup: SDK=%s page_size=%ld", sdk, sysconf(_SC_PAGESIZE));
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK) return JNI_ERR;
     jvm = vm;
     VM = vm;
