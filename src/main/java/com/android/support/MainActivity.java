@@ -3,14 +3,9 @@ package com.android.support;
 import android.app.Activity;
 import android.content.Intent;
 import android.util.Log;
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -20,13 +15,16 @@ import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
-    private static final String[] GAME_ACTIVITIES = {
-        "com.garena.game.codm.MainActivity",
-        "com.garena.game.codm.CODMainActivity",
-        "com.tencent.tmgp.cod.CODMainActivity",
-        "com.activision.callofduty.shooter.MainActivity",
-        "com.activision.callofduty.shooter.CODMainActivity"
-    };
+
+    private void verifyNativeRuntime(File library) throws Exception {
+        final long pageSize = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
+        final boolean process64 = Build.VERSION.SDK_INT >= 23 ? android.os.Process.is64Bit()
+            : System.getProperty("os.arch", "").contains("64");
+        android.util.Log.i("EthnirLauncher", "Native preflight: SDK=" + Build.VERSION.SDK_INT
+            + " page_size=" + pageSize + " process64=" + process64
+            + " ABIs=" + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
+        NativeLibrary.requireCompatible(library, pageSize, process64, Build.SUPPORTED_ABIS);
+    }
 
     private static final String TAG = "EthnirLauncher";
     public boolean hasLaunched = false;
@@ -108,33 +106,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String gameActivity() {
-        for (String candidate : GAME_ACTIVITIES) {
-            if (resolves(candidate)) return candidate;
-        }
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES);
-            if (info.activities == null) return null;
-            for (ActivityInfo activity : info.activities) {
-                String name = activity.name;
-                if (name == null || name.equals(MainActivity.class.getName()) || !name.endsWith("MainActivity")) continue;
-                if (resolves(name)) return name;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    private static boolean resolves(String className) {
-        try {
-            Class.forName(className);
-            return true;
-        } catch (Throwable missing) {
-            return false;
-        }
-    }
-
-
     private final class FileDownloadTask extends AsyncTask<Void,Integer,Boolean> {
         private final OnlineRelease release;
         private File library;
@@ -189,15 +160,13 @@ public class MainActivity extends Activity {
             if (!result) { loading=false; showFailure("Download failed",error); return; }
             try {
                 if (library==null || !release.matches(library)) throw new GeneralSecurityException("Unverified library");
-                String game=gameActivity();
+                String game=GameActivityResolver.resolve(MainActivity.this, null);
                 if (game==null) throw new ClassNotFoundException("Game activity");
-                if (Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(MainActivity.this)) {
-                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName())));
-                }
                 Log.i(TAG, "Loading verified edition " + release.edition);
+                verifyNativeRuntime(library);
                 System.load(library.getAbsolutePath());
                 Log.i(TAG, "Native load returned; starting activity");
-                startActivity(new Intent(MainActivity.this,Class.forName(game)));
+                startActivity(new Intent().setClassName(MainActivity.this, game));
             } catch (Exception failure) {
                 launchFailure(failure);
             } catch (LinkageError failure) {
