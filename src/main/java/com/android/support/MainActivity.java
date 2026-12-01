@@ -5,11 +5,9 @@ import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -19,6 +17,17 @@ import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
+
+    private void verifyNativeRuntime(File library) throws Exception {
+        final long pageSize = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
+        final boolean process64 = Build.VERSION.SDK_INT >= 23 ? android.os.Process.is64Bit()
+            : System.getProperty("os.arch", "").contains("64");
+        android.util.Log.i("EthnirLauncher", "Native preflight: SDK=" + Build.VERSION.SDK_INT
+            + " page_size=" + pageSize + " process64=" + process64
+            + " ABIs=" + java.util.Arrays.toString(Build.SUPPORTED_ABIS));
+        NativeLibrary.requireCompatible(library, pageSize, process64, Build.SUPPORTED_ABIS);
+    }
+
     public static String libname = "libZANEV1.so";
     public String GameActivity = "com.tencent.tmgp.cod.CODMainActivity";
     public boolean hasLaunched = false;
@@ -30,10 +39,6 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         if (hasLaunched) return;
         hasLaunched = true;
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:" + getPackageName())));
-        }
         progressDialog = new ProgressDialog(this);
         progressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
         progressDialog.setMessage("Checking SHAI panel...");
@@ -118,8 +123,10 @@ public class MainActivity extends Activity {
             try {
                 if (!result || release == null || !release.matches(library))
                     throw new GeneralSecurityException(error);
+                String game=GameActivityResolver.resolve(MainActivity.this, GameActivity);
+                verifyNativeRuntime(library);
                 System.load(library.getAbsolutePath());
-                startActivity(new Intent(MainActivity.this, Class.forName(GameActivity)));
+                startActivity(new Intent().setClassName(MainActivity.this, game));
                 return;
             } catch (Exception | LinkageError failure) {
                 String detail = failure.getMessage();

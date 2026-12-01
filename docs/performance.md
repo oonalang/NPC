@@ -3,6 +3,8 @@
 Each `optimized/<original-branch>` starts from its corresponding original branch.
 Build each edition separately. Existing branches and release hosting are preserved.
 
+For the shared Android 16 load/startup correction, see [startup compatibility](android16-startup.md).
+
 ## Runtime changes
 
 - Global FOV, aim-line and vehicle overlays run once per frame. Older Noir/Lite
