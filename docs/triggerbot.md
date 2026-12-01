@@ -107,7 +107,7 @@ press now releases without another target trace; its next press still needs
 fresh geometry and native readiness. Live firing still requires device validation.
 
 The current follow-up fix, branch history, regression results and device
-validation gaps are recorded in [the Triggerbot handoff](TRIGGERBOT_HANDOFF.md).
+validation gaps are recorded in [the current performance guide](performance.md).
 
 ## Reaction and input-work revision
 

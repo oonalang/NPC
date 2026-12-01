@@ -9,7 +9,6 @@
 #include "System/UI/GuestAccount.h"
 #include "System/UI/SearchFunction.h"
 
-#include "System/UI/TextureLoader.h"
 #include "System/UI/MiscTab.h"
 #include "System/UI/SkinTab.h"
 #include "System/UI/SettingsTab.h"
@@ -19,7 +18,6 @@
 #include "System/UI/Logo.h"
 #include "System/UI/FloatingInfo.h"
 #include "System/Texture/main.h"
-#include "IMAGE/astral.h"
 
 #include "AstralPrtctn/StrEnc.h"
 #include "AstralPrtctn/json.hpp"

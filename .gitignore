@@ -5,3 +5,15 @@
 *private*.pem
 *private*.key
 *private*.zip
+
+/build/
+/.gradle/
+/.cxx/
+/.externalNativeBuild/
+/src/main/obj/
+/src/main/libs/
+/src/main/jniLibs/
+/artifacts/
+/test-results/
+__pycache__/
+*.pyc
