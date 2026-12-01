@@ -337,8 +337,8 @@ void HandleEnemyInfo(ImDrawList *draw) {
                     
                     auto mainCamera = Camera::get_main();
                     if (mainCamera) {
-                        Vector3 HeadSc = mainCamera->WorldToScreenPoint(pEnemyPawn_headPos);
-                        Vector3 RootSc = mainCamera->WorldToScreenPoint(pEnemyPawn_rootPos);
+                        Vector3 HeadSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_headPos);
+                        Vector3 RootSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_rootPos);
                         
                         AttackableTargetInfo *m_AttackableInfo = pawn->m_AttackableInfo();
                         if (m_AttackableInfo != nullptr) {
@@ -443,7 +443,7 @@ static inline void DrawEsp3DBox(ImDrawList *draw, Vector3 rootPos, int glHeight,
 
     Vector3 screenCorners[8];
     for (int i = 0; i < 8; ++i) {
-        screenCorners[i] = mainCamera->WorldToScreenPoint(corners[i]);
+        screenCorners[i] = Camera::WorldToScreenPoint(mainCamera, corners[i]);
         if (screenCorners[i].z <= 0.0f) return;
         screenCorners[i].y = glHeight - screenCorners[i].y;
     }
@@ -469,13 +469,13 @@ static inline void DrawEspCylinder(ImDrawList* draw, Vector3 rootPos, int glHeig
     const int segments = 40;
 
     auto Project = [&](Vector3 world) -> ImVec2 {
-        Vector3 screen = mainCamera->WorldToScreenPoint(world);
+        Vector3 screen = Camera::WorldToScreenPoint(mainCamera, world);
         if (screen.z <= 0.01f) return ImVec2(-9999.0f, -9999.0f);
         return ImVec2(screen.x, glHeight - screen.y);
     };
 
-    std::vector<ImVec2> bottom;
-    std::vector<ImVec2> top;
+    std::array<ImVec2, segments> bottom;
+    std::array<ImVec2, segments> top;
     for (int i = 0; i < segments; ++i) {
         float angle = (2.0f * IM_PI * i) / segments;
         float dx = cosf(angle) * radius;
@@ -483,8 +483,8 @@ static inline void DrawEspCylinder(ImDrawList* draw, Vector3 rootPos, int glHeig
         ImVec2 b = Project(rootPos + Vector3(dx, 0.0f, dz));
         ImVec2 t = Project(rootPos + Vector3(dx, height, dz));
         if (b.x < 0.0f || t.x < 0.0f) return;
-        bottom.push_back(b);
-        top.push_back(t);
+        bottom[i] = b;
+        top[i] = t;
     }
 
     for (int i = 0; i < segments; ++i) {
@@ -507,27 +507,25 @@ static inline void DrawEspSignal(ImDrawList* draw, Vector3 rootPos, int glHeight
     const int segments = 56;
     const float groundY = rootPos.y + 0.03f;
 
-    auto BuildRing = [&](float radius, std::vector<ImVec2>& out) -> bool {
-        out.clear();
-        out.reserve(segments);
+    auto BuildRing = [&](float radius, std::array<ImVec2, segments>& out) -> bool {
         for (int i = 0; i < segments; ++i) {
             float angle = (2.0f * IM_PI * i) / segments;
             Vector3 world(rootPos.x + cosf(angle) * radius, groundY, rootPos.z + sinf(angle) * radius);
-            Vector3 screen = mainCamera->WorldToScreenPoint(world);
+            Vector3 screen = Camera::WorldToScreenPoint(mainCamera, world);
             if (screen.z <= 0.01f) return false;
-            out.emplace_back(screen.x, glHeight - screen.y);
+            out[i] = ImVec2(screen.x, glHeight - screen.y);
         }
-        return out.size() >= 3;
+        return true;
     };
 
-    std::vector<ImVec2> outerRing;
-    std::vector<ImVec2> innerRing;
+    std::array<ImVec2, segments> outerRing;
+    std::array<ImVec2, segments> innerRing;
     if (!BuildRing(1.2f, outerRing)) return;
-    if (!BuildRing(0.7f, innerRing)) innerRing.clear();
+    const bool innerVisible = BuildRing(0.7f, innerRing);
 
     draw->AddConvexPolyFilled(outerRing.data(), (int)outerRing.size(), fillColor);
     draw->AddPolyline(outerRing.data(), (int)outerRing.size(), outerColor, true, 2.2f);
-    if (!innerRing.empty()) {
+    if (innerVisible) {
         draw->AddPolyline(innerRing.data(), (int)innerRing.size(), outerColor, true, 1.6f);
     }
 }
@@ -601,12 +599,16 @@ static inline void DrawVehicleESP(ImDrawList *draw, int sWidth, int sHeight) {
     if (!Tools::IsPtrValid(m_AllVehicles_ptr)) return;
     
     List<PhysicsVehicle *> *m_AllVehicles = *m_AllVehicles_ptr;
-    if (!Tools::IsPtrValid(m_AllVehicles) || !m_AllVehicles->getSize()) return;
-    
+    if (!Tools::IsPtrValid(m_AllVehicles)) return;
+    const int vehicleCount = m_AllVehicles->getSize();
+    if (vehicleCount <= 0 || vehicleCount > 1024 || !Tools::IsPtrValid(m_AllVehicles->items)) return;
+    if (m_AllVehicles->items->getLength() < vehicleCount) return;
+    auto mainCamera = Camera::get_main();
+    if (!mainCamera) return;
     PhysicsVehicle **vehicles = (PhysicsVehicle **)m_AllVehicles->getItems();
     if (!Tools::IsPtrValid(vehicles)) return;
     
-    for (int i = 0; i < m_AllVehicles->getSize(); i++) {
+    for (int i = 0; i < vehicleCount; i++) {
         PhysicsVehicle *vehicle = vehicles[i];
         if (!Tools::IsPtrValid(vehicle)) continue;
         
@@ -615,11 +617,11 @@ static inline void DrawVehicleESP(ImDrawList *draw, int sWidth, int sHeight) {
         
         Vector3 vehiclePos = vehicleTransform->get_position();
         
-        auto mainCamera = Camera::get_main();
-        if (!mainCamera) continue;
-        
-        Vector3 screenPos = mainCamera->WorldToScreenPoint(vehiclePos);
-        if (screenPos.z <= 0) continue;
+        if (!std::isfinite(vehiclePos.x) || !std::isfinite(vehiclePos.y) || !std::isfinite(vehiclePos.z)) continue;
+        Vector3 screenPos = Camera::WorldToScreenPoint(mainCamera, vehiclePos);
+        if (!std::isfinite(screenPos.x) || !std::isfinite(screenPos.y) || !std::isfinite(screenPos.z) ||
+            screenPos.z <= 0 || screenPos.x < -100 || screenPos.x > sWidth + 100 ||
+            screenPos.y < -100 || screenPos.y > sHeight + 100) continue;
         
         EVehicleType vType = vehicle->vehicleType();
         std::string vehicleName = EVehicleToString(vType);
@@ -696,16 +698,25 @@ static inline void DrawVehicleESP(ImDrawList *draw, int sWidth, int sHeight) {
 }
 
 void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
+    totalBots = totalEnemies = 0;
     ApplySpeedhack();
-    if (!license::Allows(license::Capability::Features)) return;
+    const bool featuresAllowed = license::Allows(license::Capability::Features);
+    UpdateThrowableTracking(featuresAllowed && Config.ESPMenu.GrenadeWarn);
+    if (!featuresAllowed) return;
     ApplyNoGravityRuntime();
 
+    const bool pawnDetails = Config.ESPMenu.isPlayerLine || Config.ESPMenu.Box || Config.ESPMenu.Skeleton ||
+        Config.ESPMenu.Health || Config.ESPMenu.Name || Config.ESPMenu.Distance || Config.ESPMenu.Alert ||
+        Config.ESPMenu.BRClass || Config.ESPMenu.Armor || Config.ESPMenu.EspStyle != EspStyleTarget::EspStyleNone;
+    const bool pawnOverlay = pawnDetails || Config.ESPMenu.Count;
+    if (!pawnOverlay && !Config.ESPMenu.GrenadeWarn && !Config.ESPMenu.ShowFov &&
+        !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle) return;
+
+    Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
+    npc_perf::FrameScope cameraFrame(Camera::FrameCache());
     BaseGame *get_MatchGame = GamePlay::get_MatchGame();
     if (!Tools::IsPtrValid(get_MatchGame)) return;
 
-	
-    bool MatchGame = Tools::IsPtrValid((void *)get_MatchGame);
-    if (!MatchGame) return;
 
     Vector3 pLocalPawn_rootPos = Vector3::zero();
     Pawn *get_LocalPawn = GamePlay::get_LocalPawn();
@@ -715,84 +726,120 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     
     DrawThrowableAlert(draw, sWidth, sHeight, pLocalPawn_rootPos);
 
-    totalBots = 0, totalEnemies = 0;
-    List<Pawn *> *EnemyPawns = get_MatchGame->EnemyPawns();
-    if (!Tools::IsPtrValid(EnemyPawns) || !EnemyPawns->getSize()) return;
+    if (Config.ESPMenu.ShowFov) {
+        ImVec2 center(get_width() / 2, get_height() / 2);
+        float radius = Config.Aim.Cross;
 
-    Pawn **pawns = (Pawn **)EnemyPawns->getItems();
-    for (int i = 0; i < EnemyPawns->getSize(); i++) {
+        static float rotation = 0.0f;
+        rotation += 0.02f;
+        if (rotation > 2 * 3.14159f) rotation -= 2 * 3.14159f;
+
+        int segments = 60;
+        float angleStep = (2 * 3.14159f) / segments;
+        float fovThickness = 3.0f;
+
+        for (int i = 0; i < segments; i++) {
+            float angle1 = i * angleStep + rotation;
+            float angle2 = (i + 1) * angleStep + rotation;
+
+            ImVec2 p1(center.x + cosf(angle1) * radius, center.y + sinf(angle1) * radius);
+            ImVec2 p2(center.x + cosf(angle2) * radius, center.y + sinf(angle2) * radius);
+
+            float hue = (float)i / segments;
+            int r2, g2, b2;
+            if (hue < 0.166f) {
+                r2 = 255; g2 = (int)(255 * (hue * 6)); b2 = 0;
+            } else if (hue < 0.333f) {
+                r2 = (int)(255 * (1 - (hue - 0.166f) * 6)); g2 = 255; b2 = 0;
+            } else if (hue < 0.5f) {
+                r2 = 0; g2 = 255; b2 = (int)(255 * ((hue - 0.333f) * 6));
+            } else if (hue < 0.666f) {
+                r2 = 0; g2 = (int)(255 * (1 - (hue - 0.5f) * 6)); b2 = 255;
+            } else if (hue < 0.833f) {
+                r2 = (int)(255 * ((hue - 0.666f) * 6)); g2 = 0; b2 = 255;
+            } else {
+                r2 = 255; g2 = 0; b2 = (int)(255 * (1 - (hue - 0.833f) * 6));
+            }
+
+            draw->AddLine(p1, p2, IM_COL32(r2, g2, b2, 255), fovThickness);
+        }
+    }
+
+    if (Config.ESPMenu.Aimline) DrawAimLine(draw, sWidth, sHeight);
+    if (Config.ESPMenu.Vehicle) DrawVehicleESP(draw, sWidth, sHeight);
+
+    if (!pawnOverlay) return;
+    List<Pawn *> *EnemyPawns = get_MatchGame->EnemyPawns();
+    if (!Tools::IsPtrValid(EnemyPawns)) return;
+    const int pawnCount = EnemyPawns->getSize();
+    if (pawnCount < 0 || pawnCount > 512) return;
+    Pawn **pawns = nullptr;
+    if (pawnCount > 0) {
+        if (!Tools::IsPtrValid(EnemyPawns->items)) return;
+        const int pawnCapacity = EnemyPawns->items->getLength();
+        if (pawnCapacity < pawnCount || pawnCapacity > 4096) return;
+        pawns = (Pawn **)EnemyPawns->getItems();
+        if (!Tools::IsPtrValid(pawns)) return;
+    }
+    Camera *mainCamera = pawnDetails && pawnCount > 0 ? Camera::get_main() : nullptr;
+    if (pawnDetails && pawnCount > 0 && !mainCamera) return;
+    for (int i = 0; i < pawnCount; i++) {
         Pawn *pawn = pawns[i];
         if (!Tools::IsPtrValid(pawn)) continue;
 
-        auto m_PlayerInfo = *(uintptr_t *)(pawn + Class_Pawn_m_PlayerInfo);
-        if (!Tools::IsPtrValid((void *)m_PlayerInfo)) continue;
-
-        auto m_AttackableInfo = *(uintptr_t *)(pawn + Class_AttackableTarget_m_AttackableInfo);
-        int CurHP = (int)*(float *)(m_AttackableInfo + Class_AttackableTarget_m_Health);
-        int MaxHP = (int)*(float *)(m_AttackableInfo + Class_AttackableTarget_m_MaxHealth);
-
+        if (!pawn->m_IsAlive()) continue;
+        const bool isBot = pawn->m_IsBot();
+        if (isBot) ++totalBots; else ++totalEnemies;
+        if (!pawnDetails) continue;
         auto m_HeadBone = *(Transform **)(pawn + Class_Pawn_m_HeadBone);
         auto m_Mesh = *(Transform **)(pawn + Class_Pawn_m_Mesh);
-        if (!Tools::IsPtrValid(m_HeadBone) || !m_Mesh || !*(bool *)(pawn + Class_Pawn_m_IsAlive)) continue;
+        if (!Tools::IsPtrValid(m_HeadBone) || !Tools::IsPtrValid(m_Mesh)) continue;
 
-        bool isBot = *(bool *)((uintptr_t)pawn + Class_Pawn_m_IsBot);
-        bool isAlive = *(bool *)((uintptr_t)pawn + Class_Pawn_m_IsAlive);
-        
-        if (isBot) totalBots++; else totalEnemies++;
-
-        ImU32 lineColor, boxColor, nameColor, distanceColor, healthColor, skeletonColor;
-        float lineThickness, boxThickness, skeletonThickness;
+        ImU32 lineColor, boxColor;
+        float lineThickness, boxThickness;
 
         if (isBot) {
             lineColor = boxColor = ToColor(Config.sColorsESPBOT.LineBOT);
-            nameColor = ToColor(Config.sColorsESPBOT.NameBOT);
-            distanceColor = ToColor(Config.sColorsESPBOT.DistanceBOT);
-            healthColor = ToColor(Config.sColorsESPBOT.HealthBOT);
-            skeletonColor = ToColor(Config.sColorsESPBOT.SkeletonBOT);
             lineThickness = boxThickness = Config.Bline;
-            skeletonThickness = Config.BskelLine;
         } else {
             lineColor = boxColor = ToColor(Config.sColorsESPPLAYER.LinePLAYER);
-            nameColor = ToColor(Config.sColorsESPPLAYER.NamePLAYER);
-            distanceColor = ToColor(Config.sColorsESPPLAYER.DistancePLAYER);
-            healthColor = ToColor(Config.sColorsESPPLAYER.HealthPLAYER);
-            skeletonColor = ToColor(Config.sColorsESPPLAYER.SkeletonPLAYER);
             lineThickness = boxThickness = Config.Pline;
-            skeletonThickness = Config.PskelLine;
         }
 
         Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
         Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
 
-        Vector3 HeadSc = Camera::get_main()->WorldToScreenPoint(pEnemyPawn_headPos);
-        Vector3 RootSc = Camera::get_main()->WorldToScreenPoint(pEnemyPawn_rootPos);
+        if (!std::isfinite(pEnemyPawn_headPos.x) || !std::isfinite(pEnemyPawn_headPos.y) ||
+            !std::isfinite(pEnemyPawn_headPos.z) || !std::isfinite(pEnemyPawn_rootPos.x) ||
+            !std::isfinite(pEnemyPawn_rootPos.y) || !std::isfinite(pEnemyPawn_rootPos.z)) continue;
+        Vector3 HeadSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_headPos);
+        Vector3 RootSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_rootPos);
 
         float distanceToMe = Vector3::Distance(pLocalPawn_rootPos, pEnemyPawn_rootPos);
-        float actualHeight = Vector3::Distance(pEnemyPawn_headPos, pEnemyPawn_rootPos);
-        
-        if (HeadSc.z > 0 && pawn->m_IsAlive()) {
-            
-            AttackableTargetInfo *m_AttackableInfoPtr = pawn->m_AttackableInfo();
-            if (m_AttackableInfoPtr != nullptr && isAlive) {
-                if (Tools::IsPtrValid(pawn) && Tools::IsPtrValid(pawn->get_PlayerName())) {
-                    std::string playerName = pawn->get_PlayerName()->CString();
-                }
-            }
+        if (!std::isfinite(HeadSc.x) || !std::isfinite(HeadSc.y) || !std::isfinite(HeadSc.z) ||
+            !std::isfinite(RootSc.x) || !std::isfinite(RootSc.y) || !std::isfinite(RootSc.z) ||
+            !std::isfinite(distanceToMe)) continue;
 
-            Vector2 screen(sWidth, sHeight);
-            Vector2 location(RootSc.x, HeadSc.y);
-            float magic_number = distanceToMe;
+        if (HeadSc.z > 0) {
             float boxHeight = std::abs(HeadSc.y - RootSc.y);
             float boxWidth = boxHeight * 0.65f;
 
             if (boxHeight < 5.0f || boxHeight > sHeight * 0.85f) continue;
             if (boxWidth < 2.0f) continue;
 
-            float mx = (glWidth / 6) / magic_number;
-            float healthLength = glWidth / 20;
-            if (healthLength < mx) healthLength = mx;
-
             Rect PlayerRect(HeadSc.x - (boxWidth / 2), sHeight - HeadSc.y, boxWidth, boxHeight);
+
+            int CurHP = 0;
+            int MaxHP = 0;
+            if (Config.ESPMenu.Health) {
+                const auto m_AttackableInfo = *(uintptr_t *)(pawn + Class_AttackableTarget_m_AttackableInfo);
+                if (Tools::IsPtrValid((void *)m_AttackableInfo)) {
+                    CurHP = (int)*(float *)(m_AttackableInfo + Class_AttackableTarget_m_Health);
+                    MaxHP = (int)*(float *)(m_AttackableInfo + Class_AttackableTarget_m_MaxHealth);
+                }
+            }
+
+
 
             if (HeadSc.z > 0) {
                 if (Config.ESPMenu.Alert) {
@@ -833,57 +880,10 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                     draw->AddLine(ImVec2(sWidth / 2, sHeight), ImVec2(HeadSc.x, sHeight - RootSc.y), lineColor, lineThickness);
                 }
 
-                if (Config.ESPMenu.ShowFov) {
-                    ImVec2 center(get_width() / 2, get_height() / 2);
-                    float radius = Config.Aim.Cross;
-
-                    static float rotation = 0.0f;
-                    rotation += 0.02f;
-                    if (rotation > 2 * 3.14159f) rotation -= 2 * 3.14159f;
-
-                    int segments = 60;
-                    float angleStep = (2 * 3.14159f) / segments;
-                    float lineThickness = 3.0f;
-
-                    for (int i = 0; i < segments; i++) {
-                        float angle1 = i * angleStep + rotation;
-                        float angle2 = (i + 1) * angleStep + rotation;
-
-                        ImVec2 p1(center.x + cosf(angle1) * radius, center.y + sinf(angle1) * radius);
-                        ImVec2 p2(center.x + cosf(angle2) * radius, center.y + sinf(angle2) * radius);
-
-                        float hue = (float)i / segments;
-                        int r2, g2, b2;
-                        if (hue < 0.166f) {
-                            r2 = 255; g2 = (int)(255 * (hue * 6)); b2 = 0;
-                        } else if (hue < 0.333f) {
-                            r2 = (int)(255 * (1 - (hue - 0.166f) * 6)); g2 = 255; b2 = 0;
-                        } else if (hue < 0.5f) {
-                            r2 = 0; g2 = 255; b2 = (int)(255 * ((hue - 0.333f) * 6));
-                        } else if (hue < 0.666f) {
-                            r2 = 0; g2 = (int)(255 * (1 - (hue - 0.5f) * 6)); b2 = 255;
-                        } else if (hue < 0.833f) {
-                            r2 = (int)(255 * ((hue - 0.666f) * 6)); g2 = 0; b2 = 255;
-                        } else {
-                            r2 = 255; g2 = 0; b2 = (int)(255 * (1 - (hue - 0.833f) * 6));
-                        }
-
-                        draw->AddLine(p1, p2, IM_COL32(r2, g2, b2, 255), lineThickness);
-                    }
-                }
-                
-                if (Config.ESPMenu.Aimline) {
-                    DrawAimLine(draw, sWidth, sHeight);
-                }
-                
                 if (Config.ESPMenu.Skeleton) {
                     AddSkeletonToDrawESP(draw, pawn, isBot, sHeight);
                 }
                 
-                if (Config.ESPMenu.Vehicle) {
-                    DrawVehicleESP(draw, sWidth, sHeight);
-                }
-
                 if ((Config.ESPMenu.Name || (Config.ESPMenu.Health && Config.ESPMenu.HealthPosition == EspHealthPosition::HealthTop)) && distanceToMe <= 300.0f) {
                     float scaleFactor = 1.0f;
                     if (distanceToMe >= 19.0f) {
@@ -897,8 +897,6 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                     float infoContainerWidth = boxWidth * 1.6f * scaleFactor;
                     float infoContainerX = HeadSc.x - (infoContainerWidth / 2);
                     float infoCurrentY = sHeight - HeadSc.y - (50.0f * scaleFactor);
-                    float centerX = ImGui::GetIO().DisplaySize.x / 2.0f;
-                    float headY = HeadSc.y; 
                     float fontSize = 18.0f * scaleFactor;
                     float infoTotalHeight = 0.0f;
                     if (Config.ESPMenu.Name) infoTotalHeight += 24.0f * scaleFactor;
@@ -907,7 +905,13 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                     draw->AddRectFilled(ImVec2(infoContainerX, infoCurrentY), ImVec2(infoContainerX + infoContainerWidth, infoCurrentY + infoTotalHeight), IM_COL32(0, 0, 0, 120));
                     
                     if (Config.ESPMenu.Name) {
-                        std::string displayText = pawn->m_IsBot() ? "BOT" : pawn->get_PlayerName()->CString();
+                        std::string displayText;
+                        if (isBot) {
+                            displayText = "BOT";
+                        } else {
+                            String *playerName = pawn->get_PlayerName();
+                            if (Tools::IsPtrValid(playerName)) displayText = playerName->CString();
+                        }
                         ImVec2 infoTextSize = ImGui::CalcTextSize(displayText.c_str());
                         infoTextSize.x *= (fontSize / ImGui::GetFontSize());
                         float infoTextX = infoContainerX + (infoContainerWidth - infoTextSize.x) / 2;
