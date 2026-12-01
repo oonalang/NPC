@@ -161,7 +161,6 @@ public class MainActivity extends Activity {
             try {
                 if (library==null || !release.matches(library)) throw new GeneralSecurityException("Unverified library");
                 String game=GameActivityResolver.resolve(MainActivity.this, null);
-                if (game==null) throw new ClassNotFoundException("Game activity");
                 Log.i(TAG, "Loading verified edition " + release.edition);
                 verifyNativeRuntime(library);
                 System.load(library.getAbsolutePath());
