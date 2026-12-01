@@ -2,6 +2,7 @@ package com.android.support;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.util.Log;
 import android.os.AsyncTask;
 import android.os.Build;
@@ -11,7 +12,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
@@ -32,6 +32,11 @@ public class MainActivity extends Activity {
     private ReleaseUi ui;
 
     @Override protected void onCreate(Bundle state) {
+        Log.i(TAG, "Launcher entry. SDK=" + Build.VERSION.SDK_INT);
+        // A merged APK can supply an incompatible theme. Replace its attributes before creating the window.
+        Resources.Theme launcherTheme = getResources().newTheme();
+        launcherTheme.applyStyle(android.R.style.Theme_Material_NoActionBar, true);
+        getTheme().setTo(launcherTheme);
         super.onCreate(state);
         ui = new ReleaseUi(this);
         if (hasLaunched) return;
@@ -82,20 +87,21 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private final class CatalogTask extends AsyncTask<Void,Void,List<OnlineRelease>> {
+    private final class CatalogTask extends AsyncTask<Void,Void,OnlineRelease.Catalog> {
         private String error;
         @Override protected void onPreExecute() { ui.showProgress("Checking published editions…", null, 0); }
-        @Override protected List<OnlineRelease> doInBackground(Void... unused) {
-            try { return OnlineRelease.catalog(); }
+        @Override protected OnlineRelease.Catalog doInBackground(Void... unused) {
+            try { return OnlineRelease.fetchCatalog(); }
             catch (Exception failure) { error = OnlineRelease.describe(failure); return null; }
         }
-        @Override protected void onPostExecute(final List<OnlineRelease> releases) {
+        @Override protected void onPostExecute(OnlineRelease.Catalog catalog) {
             ui.dismiss();
             loading = false;
             if (isFinishing() || isDestroyed()) return;
-            if (releases == null) { showFailure("Release catalog unavailable", error); return; }
-            if (releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
-            ui.showCatalog(releases, new ReleaseUi.Selection() {
+            if (catalog == null) { showFailure("Release catalog unavailable", error); return; }
+            if (catalog.releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
+            ui.setVideoUrl(catalog.videoUrl);
+            ui.showCatalog(catalog.releases, new ReleaseUi.Selection() {
                 @Override public void choose(OnlineRelease selected) {
                     if (loading || isFinishing() || isDestroyed()) return;
                     if (!selected.active()) { showCatalog(); return; }
@@ -163,7 +169,7 @@ public class MainActivity extends Activity {
                 String game=GameActivityResolver.resolve(MainActivity.this, null);
                 Log.i(TAG, "Loading verified edition " + release.edition);
                 verifyNativeRuntime(library);
-                System.load(library.getAbsolutePath());
+                NativeLibrary.loadOnce(library, release.downloadUrl);
                 Log.i(TAG, "Native load returned; starting activity");
                 startActivity(new Intent().setClassName(MainActivity.this, game));
             } catch (Exception failure) {
