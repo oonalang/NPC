@@ -397,7 +397,7 @@ static license::Response FetchLicense(const license::Request& request) {
     const std::string body=std::string("protocol=2&game=CODMGR&build=")+license::build+
         "&user_key="+key+"&serial="+serial+"&nonce="+request.nonce;
     curl_free(key);curl_free(serial);
-    curl_easy_setopt(curl,CURLOPT_URL,"https://shaii.x10.mx/connect");
+    curl_easy_setopt(curl,CURLOPT_URL,"https://ethnir.x10.mx/connect.php");
     curl_easy_setopt(curl,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
     curl_easy_setopt(curl,CURLOPT_POST,1L);
     curl_easy_setopt(curl,CURLOPT_POSTFIELDS,body.c_str());
