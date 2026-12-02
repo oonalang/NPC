@@ -1,6 +1,7 @@
 package com.android.support;
 
 import android.util.Base64;
+import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONException;
@@ -32,6 +33,7 @@ final class OnlineRelease {
     static final String API = BASE + "/online-release.php";
     static final long MAX_LIBRARY = 64L * 1024 * 1024;
     private static final int MAX_CATALOG = 32768;
+    private static final int MAX_EDITIONS = 4;
     final String edition, name, label, version, downloadUrl, status;
     final long length;
     private final byte[] hash;
@@ -41,12 +43,13 @@ final class OnlineRelease {
         this.downloadUrl=url; this.length=length; this.hash=hash; this.status=status;
     }
 
-    private static String expectedName(String edition) throws GeneralSecurityException {
+    private static String expectedName(String edition) {
         switch (edition) {
             case "noir": return "libshai-ethnir-noir.so";
             case "lite": return "libethnir-lite.so";
             case "shaicom": return "libshaicom.so";
-            default: throw new GeneralSecurityException("Unknown edition");
+            case "shaisim": return "SHAISIM.so";
+            default: return null;
         }
     }
 
@@ -55,6 +58,7 @@ final class OnlineRelease {
             case "noir": return "SHAI ETHNIR NOIR";
             case "lite": return "ETHNIR LITE";
             case "shaicom": return "SHAICOM";
+            case "shaisim": return "SHAISIM";
             default: throw new IllegalArgumentException("Unknown edition");
         }
     }
@@ -134,11 +138,19 @@ final class OnlineRelease {
         final List<OnlineRelease> releases;
         final String videoUrl;
         final Map<String, String> categories;
+        private final List<String> separateManifests;
 
-        Catalog(List<OnlineRelease> releases, String videoUrl, Map<String, String> categories) {
+        Catalog(List<OnlineRelease> releases, String videoUrl, Map<String, String> categories,
+                List<String> separateManifests) {
             this.releases = Collections.unmodifiableList(releases);
             this.videoUrl = videoUrl;
             this.categories = Collections.unmodifiableMap(categories);
+            this.separateManifests = Collections.unmodifiableList(separateManifests);
+        }
+
+        String categoryLabel(OnlineRelease release) {
+            String label = categories.get(release.edition);
+            return label != null ? label : release.label;
         }
     }
 
@@ -147,22 +159,43 @@ final class OnlineRelease {
     }
 
     static Catalog fetchCatalog() throws IOException, GeneralSecurityException, JSONException {
-        HttpsURLConnection connection=open(API+"?action=catalog");
-        byte[] bytes;
+        Catalog catalog = parseCatalog(fetchJson(API + "?action=catalog"));
+        if (catalog.separateManifests.isEmpty()) return catalog;
+
+        List<OnlineRelease> releases = new ArrayList<>(catalog.releases);
+        for (String edition : catalog.separateManifests) {
+            try {
+                releases.add(fetchManifest(edition));
+            } catch (IOException | GeneralSecurityException | JSONException failure) {
+                Log.w("EthnirLauncher", "Unable to verify the published manifest for " + edition, failure);
+            }
+        }
+        return new Catalog(releases, catalog.videoUrl, catalog.categories, Collections.<String>emptyList());
+    }
+
+    static OnlineRelease fetchManifest(String edition) throws IOException, GeneralSecurityException, JSONException {
+        if (expectedName(edition) == null) throw new GeneralSecurityException("Unknown edition");
+        byte[] bytes = fetchJson(API + "?edition=" + edition + "&action=manifest");
+        OnlineRelease release = verify(new JSONObject(new String(bytes, StandardCharsets.UTF_8)));
+        if (!edition.equals(release.edition)) throw new GeneralSecurityException("Unexpected manifest edition");
+        return release;
+    }
+
+    private static byte[] fetchJson(String address) throws IOException {
+        HttpsURLConnection connection=open(address);
         try {
             String type=connection.getContentType();
             if(type==null || !type.toLowerCase(java.util.Locale.US).startsWith("application/json"))
-                throw new IOException("Expected catalog JSON; server returned "+type);
-            bytes=bounded(connection.getInputStream(),MAX_CATALOG);
+                throw new IOException("Expected JSON; server returned "+type);
+            return bounded(connection.getInputStream(),MAX_CATALOG);
         } finally { connection.disconnect(); }
-        return parseCatalog(bytes);
     }
 
     static Catalog parseCatalog(byte[] bytes) throws GeneralSecurityException, JSONException {
         if (bytes.length > MAX_CATALOG) throw new GeneralSecurityException("Catalog size");
         JSONObject catalog=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
         JSONArray entries=catalog.getJSONArray("releases");
-        if(catalog.getInt("schema")!=1 || entries.length()>3) throw new GeneralSecurityException("Catalog schema");
+        if(catalog.getInt("schema")!=1 || entries.length()>MAX_EDITIONS) throw new GeneralSecurityException("Catalog schema");
         List<OnlineRelease> releases=new ArrayList<>();
         HashSet<String> seen=new HashSet<>();
         for(int i=0;i<entries.length();i++) {
@@ -171,19 +204,24 @@ final class OnlineRelease {
             releases.add(release);
         }
         Map<String, String> categories = new LinkedHashMap<>();
+        List<String> separateManifests = new ArrayList<>();
         JSONArray descriptions = catalog.optJSONArray("categories");
         if (descriptions != null) {
             for (int i = 0; i < descriptions.length(); ++i) {
                 JSONObject description = descriptions.optJSONObject(i);
                 if (description == null) continue;
                 String edition = description.optString("id", "");
+                if (expectedName(edition) == null || categories.containsKey(edition)) continue;
                 String name = description.optString("label", "").trim();
-                if (seen.contains(edition) && !name.isEmpty() && name.length() <= 80 && !categories.containsKey(edition))
-                    categories.put(edition, name);
+                categories.put(edition, name.isEmpty() || name.length() > 80 ? label(edition) : name);
+                if (!seen.contains(edition) && description.optBoolean("published", false)) {
+                    separateManifests.add(edition);
+                }
             }
         }
         JSONObject video = catalog.optJSONObject("video");
-        return new Catalog(releases, video != null ? httpsVideo(video.optString("url", "")) : "", categories);
+        return new Catalog(releases, video != null ? httpsVideo(video.optString("url", "").trim()) : "",
+            categories, separateManifests);
     }
 
     private static String httpsVideo(String url) {
@@ -205,14 +243,11 @@ final class OnlineRelease {
     }
 
     void requireCurrentActive() throws IOException, GeneralSecurityException, JSONException {
-        for (OnlineRelease current:catalog()) {
-            if (edition.equals(current.edition)) {
-                if (active() && current.active() && downloadUrl.equals(current.downloadUrl) &&
-                    length==current.length && MessageDigest.isEqual(hash,current.hash)) return;
-                throw new ReleaseUnavailable();
-            }
+        OnlineRelease current = fetchManifest(edition);
+        if (!active() || !current.active() || !downloadUrl.equals(current.downloadUrl) ||
+                length != current.length || !MessageDigest.isEqual(hash, current.hash)) {
+            throw new ReleaseUnavailable();
         }
-        throw new ReleaseUnavailable();
     }
 
     private static final class ReleaseUnavailable extends IOException {
