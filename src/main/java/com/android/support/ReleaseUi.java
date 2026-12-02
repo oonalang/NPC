@@ -780,9 +780,11 @@ final class ReleaseUi {
         if (stage == null) {
             stage = new Stage(panel);
             activity.setContentView(stage);
-            Stage current = stage;
-            current.post(() -> {
-                if (stage == current && alive()) current.syncVideo();
+            final Stage current = stage;
+            current.post(new Runnable() {
+                @Override public void run() {
+                    if (stage == current && alive()) current.syncVideo();
+                }
             });
         } else {
             stage.setPanel(panel);
