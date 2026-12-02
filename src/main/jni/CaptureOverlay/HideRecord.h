@@ -1296,26 +1296,34 @@ static jfieldID g_unityPlayerActivity = nullptr;
 extern "C" void SetANativeActivityVM(JavaVM* vm)
 {
     g_vm = vm;
-    if (!vm)
+    if (!vm || g_unityPlayerClass)
         return;
     JNIEnv *env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK || !env)
         return;
-    jclass local = env->FindClass("com/unity3d/player/UnityPlayer");
+    // An array lookup retains the loading class loader without initializing UnityPlayer.
+    jclass arrayClass = env->FindClass("[Lcom/unity3d/player/UnityPlayer;");
     if (env->ExceptionCheck())
         env->ExceptionClear();
-    if (!local)
+    if (!arrayClass)
         return;
-    jfieldID field = env->GetStaticFieldID(local, "currentActivity", "Landroid/app/Activity;");
+    jclass classType = env->FindClass("java/lang/Class");
+    if (!classType)
+    {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(arrayClass);
+        return;
+    }
+    jmethodID componentType = env->GetMethodID(classType, "getComponentType", "()Ljava/lang/Class;");
+    jclass local = componentType ? reinterpret_cast<jclass>(env->CallObjectMethod(arrayClass, componentType)) : nullptr;
     if (env->ExceptionCheck())
         env->ExceptionClear();
-    if (field)
-    {
+    if (local)
         g_unityPlayerClass = reinterpret_cast<jclass>(env->NewGlobalRef(local));
-        if (g_unityPlayerClass)
-            g_unityPlayerActivity = field;
-    }
-    env->DeleteLocalRef(local);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (local) env->DeleteLocalRef(local);
+    env->DeleteLocalRef(classType);
+    env->DeleteLocalRef(arrayClass);
 }
 
 static jobject GetCurrentActivity(JNIEnv* env)
@@ -1344,10 +1352,12 @@ static jobject GetCurrentActivity(JNIEnv* env)
                 env->ExceptionClear();
                 activity = nullptr;
             }
-            if (localClass)
-                env->DeleteLocalRef(localClass);
             if (activity)
+            {
+                if (localClass)
+                    env->DeleteLocalRef(localClass);
                 return activity;
+            }
         }
     }
     if (localClass)
