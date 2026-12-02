@@ -14,7 +14,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.GeneralSecurityException;
-import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
@@ -88,16 +87,7 @@ public class MainActivity extends Activity {
         @Override protected Boolean doInBackground(Void... unused) {
             File pending = new File(getFilesDir(), libname + ".new");
             try {
-                List<OnlineRelease> available = OnlineRelease.catalog();
-                for (OnlineRelease item : available) {
-                    if ("lite".equals(item.edition)) {
-                        release = item;
-                        break;
-                    }
-                }
-                if (release == null) {
-                    throw new IOException("The Lite edition is not published on ethnir.x10.mx");
-                }
+                release = OnlineRelease.fetchManifest("lite");
                 if (!release.active()) throw new IOException("The Lite edition is " + release.statusLabel().toLowerCase(java.util.Locale.US) + ". Refresh when it is active.");
                 release.requireCurrentActive();
                 if (release.matches(library)) return true;
