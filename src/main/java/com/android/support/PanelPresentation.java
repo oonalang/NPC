@@ -40,8 +40,10 @@ final class PanelPresentation {
     static PanelPresentation fetch() throws Exception {
         HttpsURLConnection connection = OnlineRelease.open(ENDPOINT);
         byte[] raw;
-        try (InputStream input = connection.getInputStream();
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+        InputStream input = null;
+        try {
+            input = connection.getInputStream();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];
             int count;
             while ((count = input.read(buffer)) != -1) {
@@ -50,7 +52,11 @@ final class PanelPresentation {
             }
             raw = output.toByteArray();
         } finally {
-            connection.disconnect();
+            try {
+                if (input != null) input.close();
+            } finally {
+                connection.disconnect();
+            }
         }
         JSONObject data = new JSONObject(new String(raw, StandardCharsets.UTF_8));
         if (data.getInt("schema") != 1) throw new IOException("Unknown presentation schema");
