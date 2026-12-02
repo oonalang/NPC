@@ -12,17 +12,17 @@
 namespace Comic {
 
 struct Theme {
-    ImU32 bg_panel = IM_COL32(26, 24, 28, 255);
-    ImU32 bg_control = IM_COL32(42, 39, 45, 255);
-    ImU32 outline = IM_COL32(14, 12, 16, 255);
-    ImU32 cream = IM_COL32(244, 239, 227, 255);
-    ImU32 accent = IM_COL32(255, 61, 127, 255);
-    ImU32 accent_dark = IM_COL32(184, 38, 90, 255);
-    ImU32 accent_soft = IM_COL32(58, 26, 40, 255);
-    ImU32 text = IM_COL32(244, 239, 227, 255);
-    ImU32 text_dim = IM_COL32(154, 148, 158, 255);
+    ImU32 bg_panel = IM_COL32(16, 16, 16, 255);
+    ImU32 bg_control = IM_COL32(24, 24, 24, 255);
+    ImU32 outline = IM_COL32(8, 8, 8, 255);
+    ImU32 cream = IM_COL32(245, 245, 245, 255);
+    ImU32 accent = IM_COL32(255, 153, 0, 255);
+    ImU32 accent_dark = IM_COL32(194, 115, 0, 255);
+    ImU32 accent_soft = IM_COL32(41, 30, 13, 255);
+    ImU32 text = IM_COL32(245, 245, 245, 255);
+    ImU32 text_dim = IM_COL32(148, 148, 148, 255);
     ImU32 swatches[5] = {
-        IM_COL32(255, 61, 127, 255), IM_COL32(183, 154, 232, 255),
+        IM_COL32(255, 153, 0, 255), IM_COL32(183, 154, 232, 255),
         IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
         IM_COL32(242, 208, 138, 255)
     };
@@ -140,18 +140,9 @@ inline void Highlight(ImDrawList* draw, ImRect rect, float cut) {
     draw->AddPolyline(edge, 4, Color(GetTheme().cream, .35f), 0, Px(1.f));
 }
 inline void Frame(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border = 0,
-                  float cut = 3.5f) {
-    const auto& theme = GetTheme();
-    Polygon(draw, Shift(rect, Px(2.f), Px(2.f)), IM_COL32(0, 0, 0, 153), Px(cut));
-    Polygon(draw, rect, fill, Px(cut), Px(2.5f), theme.outline);
-    if (border) {
-        ImRect inner = rect;
-        inner.Expand(-Px(2.f));
-        ImVec2 points[8];
-        ChamferPoints(inner, Px(cut * .7f), points);
-        draw->AddPolyline(points, 8, Color(border), ImDrawFlags_Closed, Px(1.5f));
-    }
-    Highlight(draw, rect, Px(cut * .7f));
+                  float rounding = 8.f) {
+    draw->AddRectFilled(rect.Min, rect.Max, Color(fill), Px(rounding));
+    draw->AddRect(rect.Min, rect.Max, Color(border ? border : IM_COL32(44,44,44,255)), Px(rounding), 0, Px(1));
 }
 inline void ImpactStart(ImGuiID id) {
     if (!GetTheme().animate) return;
@@ -348,8 +339,8 @@ inline void SetAccent(ImU32 color) {
     auto& theme = GetTheme();
     theme.accent = color;
     const auto value = ImGui::ColorConvertU32ToFloat4(color);
-    theme.accent_dark = ImGui::ColorConvertFloat4ToU32({value.x * (184.f / 255.f),
-        value.y * (38.f / 61.f), value.z * (90.f / 127.f), value.w});
+    theme.accent_dark = ImGui::ColorConvertFloat4ToU32({value.x * .76f,
+        value.y * .76f, value.z * .76f, value.w});
     theme.accent_soft = Detail::Mix(theme.bg_panel, color, .14f);
 }
 
@@ -447,12 +438,13 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
         std::isfinite(static_cast<double>(maximum) - minimum);
     const float width = ImMax(1.f, ImMin(ImGui::GetContentRegionAvail().x, ImGui::CalcItemWidth()));
     ImGui::BeginDisabled(!valid);
-    const bool pressed = ImGui::InvisibleButton(label, {width, Px(68)});
+    const bool compact = width < Px(430);
+    const bool pressed = ImGui::InvisibleButton(label, {width, Px(compact ? 86.f : 60.f)});
     const bool active = ImGui::IsItemActive();
-    const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    const float tagWidth = ImMin(Px(78), width * .29f);
-    const ImRect tagHit({bounds.Max.x - tagWidth, bounds.Min.y + Px(32)},
-                        {bounds.Max.x, bounds.Min.y + Px(62)});
+    const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    const float tagWidth = ImMin(Px(70), width * .18f);
+    const float y = compact ? rect.Min.y+Px(58) : rect.GetCenter().y;
+    const ImRect tagHit({rect.Max.x-tagWidth,y-Px(18)},{rect.Max.x,y+Px(18)});
     bool tagCapture = false;
     if (editRequested) {
         const auto captureKey = Key(id, 1950);
@@ -466,12 +458,11 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
     }
     const bool adjusting = !tagCapture && !editing &&
         (GetTheme().allow_slider ? GetTheme().allow_slider(id, active) : active);
-    const ImRect rect = Shift(bounds, 0, active ? Px(1) : 0);
-    const float left = rect.Min.x + Px(16), right = rect.Max.x - tagWidth - Px(25);
-    const float y = rect.Min.y + Px(47);
-    bool changed = false;
+    const float left = rect.Min.x + (compact ? Px(4) : width * .28f);
+    const float right = ImMax(left + Px(1), rect.Max.x - tagWidth - Px(28));
     float amount = valid && std::isfinite(*value) ? Clamp(static_cast<float>((static_cast<double>(*value) - minimum) /
         (static_cast<double>(maximum) - minimum)), 0.f, 1.f) : 0.f;
+    bool changed = false;
     if (valid && adjusting) {
         if ((GImGui->ActiveIdSource == ImGuiInputSource_Mouse || ImGui::IsMouseReleased(0)) &&
             (ImGui::GetIO().MouseDown[0] || ImGui::IsMouseReleased(0)))
@@ -485,62 +476,25 @@ inline bool FancySlider(const char* label, float* value, float minimum, float ma
             (static_cast<double>(maximum) - minimum) * amount);
         if (*value != next) { *value = next; changed = true; Edited(id); }
     }
-    if (!ImGui::IsItemVisible()) { ImGui::EndDisabled(); return changed; }
-    auto* draw = ImGui::GetWindowDrawList();
-    const auto& theme = GetTheme();
-    Text(draw, {{rect.Min.x, rect.Min.y}, {rect.Max.x, rect.Min.y + Px(25)}}, label, theme.text, 17, true);
-    const ImRect track({left - Px(7), y - Px(7)}, {right + Px(7), y + Px(7)});
-    draw->AddRectFilled(Add(track.Min, {Px(2), Px(2)}), Add(track.Max, {Px(2), Px(2)}),
-        Color(IM_COL32(0, 0, 0, 153)), Px(7));
-    draw->AddRectFilled(track.Min, track.Max, Color(IM_COL32(63, 59, 66, 255)), Px(7));
-    const float displayed = Animate(id, 10, amount, active);
-    const float knobX = left + (right - left) * displayed;
-    const ImU32 accent = AnimateColor(id, 20, theme.accent);
-    draw->PushClipRect(track.Min, {knobX, track.Max.y}, true);
-    draw->AddRectFilled(track.Min, track.Max, Color(Darken(accent, active ? .18f : 0.f)), Px(7));
-    draw->PopClipRect();
-    draw->AddRect(track.Min, track.Max, Color(theme.outline), Px(7), 0, Px(2));
-    draw->AddLine({track.Min.x + Px(6), track.Min.y + Px(2)},
-        {track.Max.x - Px(6), track.Min.y + Px(2)}, Color(theme.cream, .35f), Px(1));
-    const float radius = Px(14) * Animate(id, 30, active ? 1.17f : 1.f);
-    const ImVec2 center(knobX, y);
-    if (theme.animate && active) {
-        const float pulse = .5f + .5f * std::sin(static_cast<float>(ImGui::GetTime()) * 22.f);
-        for (int i = 0; i < 3; ++i) {
-            const float offset = Px(7.f + i * 5.f);
-            const float startX = center.x - radius - offset;
-            const float endX = center.x - radius - Px(3);
-            const float lineY = center.y - Px(7.f) + i * Px(7.f);
-            draw->AddLine({startX, lineY + Px(2)}, {endX, lineY}, Color(theme.cream, .26f + pulse * .35f), Px(1.5f));
-        }
+    if (ImGui::IsItemVisible()) {
+        auto* draw = ImGui::GetWindowDrawList();
+        const auto& theme = GetTheme();
+        const ImRect caption(rect.Min,compact ? ImVec2(rect.Max.x,rect.Min.y+Px(30)) : ImVec2(left-Px(14),rect.Max.y));
+        Text(draw, caption, label, theme.text, compact ? 20.f : 22.f, true);
+        const ImRect track({left,y-Px(3)}, {right,y+Px(3)});
+        draw->AddRectFilled(track.Min,track.Max,Color(IM_COL32(66,66,66,255)),Px(3));
+        const float knobX = left + (right-left)*Animate(id,10,amount,active);
+        draw->AddRectFilled(track.Min,{knobX,track.Max.y},Color(theme.accent),Px(3));
+        draw->AddCircleFilled({knobX,y},Px(active?9.f:8.f),Color(theme.cream),24);
+        char buffer[96];
+        ImFormatString(buffer,IM_ARRAYSIZE(buffer),format ? format : "%.2f",
+            static_cast<double>(valid && std::isfinite(*value) ? *value : minimum));
+        const ImRect tag({rect.Max.x-tagWidth,y-Px(18)}, {rect.Max.x,y+Px(18)});
+        Frame(draw,tag,theme.bg_control,editing?theme.accent:0);
+        Text(draw,tag,tagOverride?tagOverride:buffer,theme.text,17,false,true);
+        draw->AddLine({rect.Min.x,rect.Max.y},{rect.Max.x,rect.Max.y},Color(IM_COL32(43,43,43,255)),Px(1));
+        Focus(draw,rect,id);
     }
-    draw->AddCircleFilled(Add(center, {Px(2), Px(2)}), radius, Color(IM_COL32(0, 0, 0, 153)), 40);
-    draw->AddCircleFilled(center, radius, Color(Darken(theme.cream, active ? .1f : 0.f)), 40);
-    draw->AddCircle(center, radius, Color(theme.outline), 40, Px(3));
-    draw->PathArcTo(center, radius - Px(2.5f), IM_PI, IM_PI * 1.5f, 12);
-    draw->PathStroke(Color(theme.cream, .35f), 0, Px(1));
-    char buffer[96];
-    const float shown = valid && std::isfinite(*value) ? *value : minimum;
-    ImFormatString(buffer, IM_ARRAYSIZE(buffer), format ? format : "%.2f", static_cast<double>(shown));
-    const ImRect tag({rect.Max.x - tagWidth, y - Px(14)}, {rect.Max.x - Px(2), y + Px(14)});
-    if (editing) {
-        draw->AddRectFilled(tag.Min, tag.Max, Color(theme.bg_control), Px(2));
-        draw->AddRect(tag.Min, tag.Max, Color(theme.accent), Px(2), 0, Px(2));
-    } else Slanted(draw, tag, theme.bg_control);
-    ImRect tagBorder = tag;
-    tagBorder.Expand(-Px(2));
-    const float skew = ImMin(Px(8), tagBorder.GetWidth() * .12f);
-    const ImVec2 border[] = {{tagBorder.Min.x + skew, tagBorder.Min.y}, {tagBorder.Max.x, tagBorder.Min.y},
-        {tagBorder.Max.x - skew, tagBorder.Max.y}, {tagBorder.Min.x, tagBorder.Max.y}};
-    draw->AddPolyline(border, 4, Color(theme.cream, .55f), ImDrawFlags_Closed, Px(1));
-    ImRect textRect = tag;
-    textRect.Expand(ImVec2(-Px(6), 0));
-    Text(draw, textRect, tagOverride ? tagOverride : buffer, theme.cream, 15, true, true);
-    if (editing && std::fmod(ImGui::GetTime(), 1.0) < .5)
-        draw->AddLine({tag.Max.x-Px(7), tag.Min.y+Px(6)},
-                      {tag.Max.x-Px(7), tag.Max.y-Px(6)}, Color(theme.cream), Px(1));
-    Impact(draw, bounds, id, ImGui::IsItemActivated() || ImGui::IsItemDeactivatedAfterEdit());
-    Focus(draw, bounds, id);
     ImGui::EndDisabled();
     return changed;
 }
@@ -549,43 +503,30 @@ inline bool ComicToggle(const char* label, bool* value) {
     using namespace Detail;
     if (ImGui::GetCurrentWindow()->SkipItems) return false;
     const ImGuiID id = ImGui::GetID(label);
-    const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
+    const float width = ImMax(1.f,ImGui::GetContentRegionAvail().x);
     ImGui::BeginDisabled(value == nullptr);
-    const bool pressed = Tap(ImGui::InvisibleButton(label, {width, Px(44)}));
-    const bool held = ImGui::IsItemActive();
+    const bool pressed = Tap(ImGui::InvisibleButton(label,{width,Px(60)}));
     const bool changed = pressed && value;
-    if (changed) { *value = !*value; Edited(id); }
-    const bool on = value && *value;
-    if (!ImGui::IsItemVisible()) { ImGui::EndDisabled(); return changed; }
-    if (changed) ImpactStart(id);
-    const float position = Animate(id, 10, on ? 1.f : 0.f);
-    const float phase = ImpactPhase(id);
-    const float rebound = phase < 1.f ? std::sin(phase * IM_PI * 3.f) * (1.f - phase) : 0.f;
-    const float squash = ImMax(.8f, 1.f + .30f * std::sin(IM_PI * position) + rebound * .18f);
-    const ImVec2 origin = Add(ImGui::GetItemRectMin(), {0, held ? Px(1) : 0});
-    const ImRect track(Add(origin, {0, Px(8)}), Add(origin, {Px(58), Px(36)}));
-    const auto& theme = GetTheme();
-    const ImU32 fill = AnimateColor(id, 20, on ? theme.accent : theme.bg_control);
-    auto* draw = ImGui::GetWindowDrawList();
-    Frame(draw, track, Darken(fill, held ? .25f : 0.f), 0, 4);
-    for (int line = 0; line < 4; ++line) {
-        const float x = track.Min.x + Px(10 + line * 9.f);
-        draw->AddLine({x, track.Min.y + Px(6)}, {x - Px(6), track.Max.y - Px(6)},
-            Color(theme.cream, position * .2f), Px(1));
+    if (changed) { *value=!*value; Edited(id); }
+    if (ImGui::IsItemVisible()) {
+        const bool on = value && *value;
+        const auto& theme = GetTheme();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImRect rect(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+        const float trackWidth = ImMin(Px(70),width*.25f);
+        const float height = ImMin(Px(38),trackWidth*.55f);
+        const ImRect track({rect.Max.x-trackWidth,rect.GetCenter().y-height*.5f},
+            {rect.Max.x,rect.GetCenter().y+height*.5f});
+        const float position = Animate(id,10,on?1.f:0.f);
+        const auto fill = AnimateColor(id,20,on?theme.accent:IM_COL32(58,58,58,255));
+        draw->AddRectFilled(track.Min,track.Max,Color(fill),height*.5f);
+        const float radius = height*.5f-Px(3);
+        draw->AddCircleFilled({track.Min.x+height*.5f+(trackWidth-height)*position,track.GetCenter().y},
+            radius,Color(theme.cream),24);
+        Text(draw,{rect.Min,{track.Min.x-Px(14),rect.Max.y}},label,theme.text,width<Px(430)?18.f:22.f,true);
+        draw->AddLine({rect.Min.x,rect.Max.y},{rect.Max.x,rect.Max.y},Color(IM_COL32(43,43,43,255)),Px(1));
+        Focus(draw,rect,id);
     }
-    const ImVec2 center(track.Min.x + Px(14 + 30 * position), track.GetCenter().y);
-    const ImVec2 half(Px(9) * squash, Px(9) / squash);
-    const ImRect knob({center.x - half.x, center.y - half.y}, {center.x + half.x, center.y + half.y});
-    const ImU32 knobFill = AnimateColor(id, 30, on ? theme.cream : theme.text_dim);
-    Frame(draw, knob, Darken(knobFill, held ? .12f : 0.f), 0, 2.5f);
-    if (position > .001f) {
-        const ImVec2 check[] = {{center.x - Px(4), center.y}, {center.x - Px(1), center.y + Px(3)},
-            {center.x + Px(4), center.y - Px(4)}};
-        draw->AddPolyline(check, 3, Color(theme.outline, position), 0, Px(1.8f));
-    }
-    Text(draw, {Add(origin, {Px(72), 0}), Add(origin, {width, Px(44)})}, label, theme.text);
-    Impact(draw, track, id);
-    Focus(draw, track, id);
     ImGui::EndDisabled();
     return changed;
 }
@@ -598,12 +539,15 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     const ImGuiID popupID = ImHashStr("##ComicPopup", 0, id);
     const float width = ImMax(1.f, ImMin(ImGui::GetContentRegionAvail().x, ImGui::CalcItemWidth()));
     const ImVec2 start = ImGui::GetCursorScreenPos();
+    const bool compact = width < Px(430) && TextEnd(label)>label;
+    const float controlHeight = Px(compact ? 86.f : 60.f);
     ImGui::BeginDisabled(!enabled);
-    const bool pressed = Tap(ImGui::InvisibleButton(label, {width, Px(62)}));
+    const bool pressed = Tap(ImGui::InvisibleButton(label, {width, controlHeight}));
     const bool held = ImGui::IsItemActive();
     const bool visible = ImGui::IsItemVisible();
     const ImGuiLastItemData itemData = GImGui->LastItemData;
-    ImRect button(Add(start, {0, Px(18)}), Add(start, {width, Px(62)}));
+    const float labelWidth = !compact && TextEnd(label)>label ? width*.55f : 0.f;
+    ImRect button(Add(start,{labelWidth,Px(compact?38.f:12.f)}),Add(start,{width,Px(compact?76.f:48.f)}));
     button = Shift(button, 0, held ? Px(1) : 0);
     const ImGuiID timeKey = Key(id, 70);
     if (pressed && !ImGui::IsPopupOpen(popupID, 0)) {
@@ -619,35 +563,18 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     auto* draw = ImGui::GetWindowDrawList();
     const auto& theme = GetTheme();
     if (visible) {
-        Frame(draw, button, Darken(theme.bg_control, held ? .25f : 0.f));
-        draw->AddLine({button.Min.x + Px(4), button.Min.y + Px(7)},
-            {button.Min.x + Px(4), button.Max.y - Px(7)}, Color(theme.accent), Px(3));
-        for (int row = 0; row < 5; ++row) for (int column = 0; column < 11; ++column) {
-            const float x = button.Min.x + width * .67f + Px(column * 5.f + (row & 1) * 2.5f);
-            if (x < button.Max.x - Px(45))
-                draw->AddCircleFilled({x, button.Min.y + Px(9 + row * 6.f)}, Px(.8f), Color(theme.accent, .15f), 6);
-        }
-        Text(draw, {{button.Min.x + Px(18), button.Min.y}, {button.Max.x - Px(49), button.Max.y}},
-            preview ? preview : "", theme.text);
-        const ImRect arrowBox({button.Max.x - Px(36), button.Min.y + Px(9)},
-            {button.Max.x - Px(10), button.Max.y - Px(9)});
-        Frame(draw, arrowBox, theme.outline, 0, 3);
-        const ImVec2 center = arrowBox.GetCenter();
-        const float angle = rotation * IM_PI, cosine = std::cos(angle), sine = std::sin(angle);
-        ImVec2 triangle[] = {{-6, -3}, {6, -3}, {0, 4}};
-        for (auto& point : triangle) {
-            const ImVec2 rotated((point.x * cosine - point.y * sine) * Scale(),
-                (point.x * sine + point.y * cosine) * Scale());
-            point = Add(center, rotated);
-        }
-        draw->AddTriangleFilled(triangle[0], triangle[1], triangle[2], Color(theme.cream));
-        if (TextEnd(label) > label) {
-            const float labelWidth = ImMin(width - Px(12), ImMax(Px(90),
-                LetterWidth(label, Px(17), Bold(), Px(.7f)) + Px(32)));
-            Caption(draw, Add(button.Min, {Px(10), -Px(16)}), label, labelWidth);
-        }
-        Impact(draw, button, id, pressed);
-        Focus(draw, button, id);
+        Frame(draw,button,theme.bg_control,open?theme.accent:0);
+        const ImRect caption(start,compact?Add(start,{width,Px(30)}):ImVec2(button.Min.x-Px(14),start.y+controlHeight));
+        Text(draw,caption,label,theme.text,compact?20.f:22.f,true);
+        Text(draw,{{button.Min.x+Px(16),button.Min.y},{button.Max.x-Px(36),button.Max.y}},
+            preview?preview:"",theme.text,17);
+        const ImVec2 center(button.Max.x-Px(17),button.GetCenter().y);
+        const float direction = 1.f-2.f*rotation;
+        const ImVec2 chevron[]={{center.x-Px(5),center.y-Px(2)*direction},
+            {center.x,center.y+Px(3)*direction},{center.x+Px(5),center.y-Px(2)*direction}};
+        draw->AddPolyline(chevron,3,Color(theme.text_dim),0,Px(2));
+        draw->AddLine({start.x,start.y+controlHeight},{start.x+width,start.y+controlHeight},Color(IM_COL32(43,43,43,255)),Px(1));
+        Focus(draw,button,id);
     }
     ImGui::EndDisabled();
     if (!open) return false;
@@ -662,7 +589,7 @@ inline bool BeginCombo(const char* label, const char* preview, int visibleItems 
     const float desired = rowHeight * ImClamp(visibleItems, 1, 8) + padding * 2;
     const bool upward = below < ImMin(desired, Px(140)) && above > below;
     const float height = ImMax(Px(1), ImMin(desired, upward ? above : below));
-    const float popupWidth = ImMin(width, ImMax(Px(1), workMax.x - workMin.x - Px(4)));
+    const float popupWidth = ImMin(button.GetWidth(), ImMax(Px(1), workMax.x - workMin.x - Px(4)));
     const float preferredX = flags & ImGuiComboFlags_PopupAlignLeft ? button.Max.x - popupWidth : button.Min.x;
     const float x = Clamp(preferredX, workMin.x, ImMax(workMin.x, workMax.x - popupWidth - Px(4)));
     const float y = upward ? button.Min.y - Px(6) - height : button.Max.y + Px(6);
@@ -732,22 +659,9 @@ inline bool Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
         const auto& theme = GetTheme();
         const ImU32 fill = AnimateColor(id, 10, SelectableFill(selected, hovered || down, focused));
         ImRect row(Add(start, {Px(2), Px(3)}), Add(start, {size.x - Px(2), size.y - Px(4)}));
-        if (pressed) ImpactStart(id);
-        row = PressPose(Shift(row, 0, down ? Px(1) : 0), id, down);
-        Slanted(draw, row, Darken(fill, down ? .24f : 0.f));
-        if (selected) draw->AddLine({row.Min.x + Px(11), row.Min.y + Px(7)},
-            {row.Min.x + Px(7), row.Max.y - Px(7)}, Color(theme.cream), Px(3));
-        if (hovered || down) for (int line = 0; line < 3; ++line)
-            draw->AddLine({row.Min.x + Px(17 + line * 3.f), row.Min.y + Px(8)},
-                {row.Min.x + Px(10 + line * 3.f), row.Max.y - Px(8)}, Color(theme.cream, .65f), Px(1));
-        Text(draw, {{row.Min.x + Px(textInset), row.Min.y}, {row.Max.x - Px(12), row.Max.y}},
-            label, theme.cream, 16, selected);
-        Impact(draw, row, id);
-    }
-    if (pressed) {
-        auto* window = ImGui::GetCurrentWindow();
-        const ImGuiID owner = static_cast<ImGuiID>(window->StateStorage.GetInt(ImHashStr("##impact_owner")));
-        if (owner) ImpactStart(owner);
+        draw->AddRectFilled(row.Min,row.Max,Color(fill),Px(5));
+        Text(draw,{{row.Min.x+Px(textInset),row.Min.y},{row.Max.x-Px(12),row.Max.y}},
+            label,selected?theme.outline:theme.text,16,selected);
     }
     if (pressed && close && (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup)) ImGui::CloseCurrentPopup();
     return pressed;

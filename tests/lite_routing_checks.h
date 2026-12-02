@@ -38,25 +38,20 @@ void ValidateRouting() {
     for(const auto* island:{header,sidebar,content}) {
         const auto cutPoint=island->Pos+ImVec2(1,1);
         router.Filter(0,0,{},Phase::Ended);
-        assert(router.Filter(1,5,{cutPoint.x/io.DisplaySize.x,cutPoint.y/io.DisplaySize.y},Phase::Began)==1);
+        assert(router.Filter(1,5,{cutPoint.x/io.DisplaySize.x,cutPoint.y/io.DisplaySize.y},Phase::Began)==0);
         router.Filter(0,0,{},Phase::Ended);
         const auto inside=island->Pos+island->Size*.5f;
         assert(router.Filter(1,5,{inside.x/io.DisplaySize.x,inside.y/io.DisplaySize.y},Phase::Began)==0);
     }
-    const ImVec2 gutterPoints[] = {
-        {header->Pos.x+header->Size.x*.5f,(header->Pos.y+header->Size.y+content->Pos.y)*.5f},
-        {(sidebar->Pos.x+sidebar->Size.x+content->Pos.x)*.5f,content->Pos.y+content->Size.y*.5f}
-    };
+    const ImVec2 outside(1,1);
     router.Publish(lite_routing::VisibleRegions());
-    for(const auto point:gutterPoints) {
-        router.Filter(0,0,{},Phase::Ended);
-        assert(router.Filter(1,4,{point.x/io.DisplaySize.x,point.y/io.DisplaySize.y},Phase::Began)==1);
-        assert(router.Filter(1,4,{.5f,.5f},Phase::Moved)==1);
-    }
+    router.Filter(0,0,{},Phase::Ended);
+    assert(router.Filter(1,4,{outside.x/io.DisplaySize.x,outside.y/io.DisplaySize.y},Phase::Began)==1);
+    assert(router.Filter(1,4,{.5f,.5f},Phase::Moved)==1);
     router.Filter(0,0,{},Phase::Ended);
     state.tab=lite_ui::Tab::Esp;Config={};Frame();Frame();router.Publish(lite_routing::VisibleRegions());
     auto* players=Find("/players_");assert(players);
-    const auto row=players->DC.CursorStartPos+ImVec2(50,50);
+    const auto row=players->DC.CursorStartPos+ImVec2(50,27)*lite_widgets::scale;
     lite_touch::Input input;
     const bool trickle=io.ConfigInputTrickleEventQueue;lite_touch::Input::Configure(io);
     const auto poll=[&](ImVec2 point,Phase phase) {
@@ -77,13 +72,13 @@ void ValidateRouting() {
 }
 
 void ValidateMenuDrag() {
-    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    auto& io=ImGui::GetIO();io.DisplaySize={1920,1080};
     const bool trickle=io.ConfigInputTrickleEventQueue;lite_touch::Input::Configure(io);
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);state={};view.ready=view.authorized=view.interactive=true;view.startup={};
     Frame();Frame();auto* root=Find("SHAI##menu");auto* header=Find("SHAI##header");
     auto* sidebar=Find("SHAI##sidebar");assert(root && header && sidebar);
     const auto original=header->Pos,contentOffset=root->Pos-header->Pos,sideOffset=sidebar->Pos-header->Pos;
-    const auto start=original+ImVec2(35,35);
+    const auto start=original+ImVec2(250,35)*lite_widgets::scale;
     io.AddMousePosEvent(start.x,start.y);io.AddMouseButtonEvent(0,true);Frame();
     io.AddMousePosEvent(start.x+80,start.y+20);Frame();
     assert(header->Pos.x>=original.x+78 && header->Pos.x<=original.x+81);
@@ -94,7 +89,7 @@ void ValidateMenuDrag() {
     io.AddMousePosEvent(-500,-500);Frame();assert(header->Pos.x==0 && header->Pos.y==0);
     io.AddMouseButtonEvent(0,false);Frame();Frame();assert(!state.placement.Tracking());
     const auto settled=header->Pos,contentSettled=root->Pos;
-    Tap(settled+ImVec2(35,35));assert(ImLengthSqr(header->Pos-settled)<1);
+    Tap(settled+ImVec2(250,35)*lite_widgets::scale);assert(ImLengthSqr(header->Pos-settled)<1);
     const auto body=contentSettled+ImVec2(root->Size.x*.75f,root->Size.y*.5f);
     io.AddMousePosEvent(body.x,body.y);io.AddMouseButtonEvent(0,true);Frame();
     io.AddMousePosEvent(body.x-60,body.y-60);Frame();

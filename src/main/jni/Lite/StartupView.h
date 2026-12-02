@@ -19,78 +19,44 @@ inline void Shape(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border, float
     draw->AddConvexPolyFilled(points, 8, lite_widgets::Fade(fill));
     if (thickness > 0) draw->AddPolyline(points, 8, lite_widgets::Fade(border), ImDrawFlags_Closed, thickness);
 }
-inline void Card(bool, bool login = false) {
-    auto* window = ImGui::GetCurrentWindow();
-    auto* draw = window->DrawList;
-    const auto pos = window->Pos, size = window->Size;
-    draw->PushClipRect(pos, pos + size, false);
-    Shape(draw, {pos + ImVec2(3, 4), pos + size}, IM_COL32(0, 0, 0, 153), lite_colors::AccentInk, 0, 12);
-    Shape(draw, {pos + ImVec2(1, 1), pos + size - ImVec2(4, 5)}, lite_colors::Section, lite_colors::AccentInk, 2.5f, 12);
-    Shape(draw, {pos + ImVec2(6, 6), pos + size - ImVec2(9, 10)}, lite_colors::Bg, lite_colors::AccentInk, 2.5f, 8);
-    const ImVec2 slash[]{pos + ImVec2(10, 11), pos + ImVec2(167, 11),
-        pos + ImVec2(145, 18), pos + ImVec2(10, 23)};
-    if (!login) draw->AddConvexPolyFilled(slash, 4, lite_widgets::Fade(lite_colors::Accent));
-    const float width = ImMin(124.f, size.x * .31f);
-    if (!login && size.x > 360.f)
-        comic_assets::DrawEye(draw, {pos + ImVec2(size.x - width - 16, 23), pos + ImVec2(size.x - 16, 87)},
-            lite_widgets::Fade(IM_COL32_WHITE));
-    for (int row = 0; row < 3; ++row) for (int column = 0; column < 8; ++column)
-        draw->AddCircleFilled(pos + ImVec2(size.x - 90.f + column * 9.f, size.y - 40.f + row * 9.f), 1.2f,
-            lite_widgets::Fade((lite_colors::Accent & ~IM_COL32_A_MASK) | (65u << IM_COL32_A_SHIFT)), 6);
-    draw->PopClipRect();
+inline void Card(bool, bool = false) {
+    auto* window=ImGui::GetCurrentWindow();
+    auto* draw=window->DrawList;
+    const auto pos=window->Pos,size=window->Size;
+    draw->AddRectFilled(pos,pos+size,lite_widgets::Fade(lite_colors::Bg),14.f);
+    draw->AddRect(pos+ImVec2(.5f,.5f),pos+size-ImVec2(.5f,.5f),lite_widgets::Fade(lite_colors::CardBorder),14.f);
 }
 inline void Header(ImFont*, bool pending) {
-    const auto pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-    auto* draw = ImGui::GetWindowDrawList();
-    const ImRect band(pos+ImVec2(13,14),pos+ImVec2(size.x-16,79));
-    const float width=band.GetWidth();
-    if(width>24.f) {
-        draw->PushClipRect(band.Min,band.Max,true);
-        draw->AddRectFilled(band.Min,band.Max,lite_widgets::Fade(lite_colors::Accent));
-        const float brandWidth=ImMin(235.f,width*.64f);
-        const ImRect brand(band.Min,{band.Min.x+brandWidth,band.Max.y});
-        const ImRect eye({brand.Max.x+5.f,band.Min.y},band.Max);
-        if(eye.GetWidth()>20.f) {
-            comic_assets::DrawEye(draw,eye,lite_widgets::Fade(IM_COL32_WHITE));
-            lite_comic::Slash(draw,{eye.Min.x-10.f,eye.Max.y},{eye.Min.x+35.f,eye.Min.y},12.f,lite_colors::Ink);
-        }
-        lite_comic::HeaderHalftone(draw,brand,1.f,lite_colors::Ink,true);
-        lite_comic::Slash(draw,{brand.Min.x+3.f,brand.Max.y-4.f},{brand.Max.x,brand.Min.y+3.f},9.f,lite_colors::Ink);
-        const ImRect logo(brand.Min+ImVec2(5,4),{brand.Min.x+brandWidth*.60f,brand.Max.y-4});
-        lite_comic::BrushBrand(draw,logo,1.f);
-        const ImRect name({logo.Max.x+2.f,brand.Min.y+16.f},{brand.Max.x-5.f,brand.Max.y-16.f});
-        if(name.GetWidth()>15.f) {
-            Comic::Detail::HeaderSlanted(draw,name,lite_colors::Ink);
-            ImRect label=name;label.Expand(ImVec2(-5,0));
-            lite_comic::HeaderTitle(draw,label,"SHAICOM",19,lite_colors::Accent);
-        }
-        draw->PopClipRect();
-    }
-    draw->AddText(ImGui::GetFont(),13,pos+ImVec2(24,91),lite_widgets::Fade(lite_colors::TextDim),
-        pending ? "Checking your access" : "Sign in to continue");
+    const auto pos=ImGui::GetWindowPos();
+    auto* draw=ImGui::GetWindowDrawList();
+    auto* font=ImGui::GetFont();
+    const float textSize=34.f;
+    const ImVec2 origin=pos+ImVec2(24,27);
+    const auto shai=font->CalcTextSizeA(textSize,FLT_MAX,0,"SHAI");
+    draw->AddText(font,textSize,origin,lite_widgets::Fade(lite_colors::TextBright),"SHAI");
+    const ImRect badge(origin+ImVec2(shai.x+3,-2),origin+ImVec2(shai.x+84,40));
+    draw->AddRectFilled(badge.Min,badge.Max,lite_widgets::Fade(lite_colors::Accent),5.f);
+    const auto hub=font->CalcTextSizeA(textSize,FLT_MAX,0,"HUB");
+    draw->AddText(font,textSize,badge.GetCenter()-hub*.5f,lite_widgets::Fade(lite_colors::Ink),"HUB");
+    draw->AddText(font,13,pos+ImVec2(24,91),lite_widgets::Fade(lite_colors::TextDim),
+        pending?"Checking your access":"Sign in to continue");
 }
 inline bool Secondary(const char* label, ImVec2 size) {
-    const auto lo = ImGui::GetCursorScreenPos();
-    const bool pressed = lite_widgets::Tap(ImGui::InvisibleButton(label, size));
-    const bool held = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
-    const auto shift = held ? ImVec2(0, 1) : ImVec2(0, 0);
-    auto* draw = ImGui::GetWindowDrawList();
-    const ImRect plate(lo+shift,lo+size+shift);
-    Comic::Detail::HeaderSlanted(draw,plate,held?lite_colors::AccentDark:hovered?lite_colors::Accent:lite_colors::Section);
-    ImRect text=plate;text.Expand(ImVec2(-12,-2));
-    lite_comic::HeaderTitle(draw,text,label,17,held?lite_colors::Section:lite_colors::Ink);
+    const auto lo=ImGui::GetCursorScreenPos();
+    const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton(label,size));
+    auto* draw=ImGui::GetWindowDrawList();
+    const ImRect rect(lo,lo+size);
+    Comic::Detail::Frame(draw,rect,lite_colors::InputBg);
+    Comic::Detail::Text(draw,rect,label,lite_colors::Text,15,false,true);
     return pressed;
 }
 inline bool Primary(const char* label, bool pending, bool, ImVec2 size) {
-    const auto lo = ImGui::GetCursorScreenPos();
-    const bool pressed = lite_widgets::Tap(ImGui::InvisibleButton("Authenticate", size));
-    const bool held = ImGui::IsItemActive();
-    const auto shift = held ? ImVec2(0, 1) : ImVec2(0, 0);
-    auto* draw = ImGui::GetWindowDrawList();
-    const ImRect plate(lo+shift,lo+size+shift);
-    Comic::Detail::HeaderSlanted(draw,plate,held?lite_colors::AccentDown:lite_colors::Accent);
-    ImRect text=plate;text.Expand(ImVec2(-14,-3));
-    lite_comic::OutlinedTitle(draw,text,pending?"Checking access...":label,22,lite_colors::Section,1.f);
+    const auto lo=ImGui::GetCursorScreenPos();
+    const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("Authenticate",size));
+    auto* draw=ImGui::GetWindowDrawList();
+    const ImRect rect(lo,lo+size);
+    draw->AddRectFilled(rect.Min,rect.Max,lite_widgets::Fade(lite_colors::Accent),7.f);
+    Comic::Detail::Text(draw,rect,pending?"Checking access...":label,lite_colors::Ink,17,true,true);
     return pressed;
 }
 inline void Mark(ImVec2 center, const Frame& frame) {
@@ -114,13 +80,13 @@ inline void Mark(ImVec2 center, const Frame& frame) {
         draw->PopClipRect();
     }
 }
-inline void Loading(ImFont* titleFont, float progress, const Frame& frame) {
+inline void Loading(ImFont*, float progress, const Frame& frame) {
     const auto pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     const auto center = pos + size * .5f;
     Mark({center.x, center.y - 57.f}, frame);
-    Centered(titleFont, 32, {center.x, center.y + 1.f}, "SHAI", lite_widgets::Fade(lite_colors::Section));
+    Centered(nullptr, 32, {center.x, center.y + 1.f}, "SHAIHUB", lite_widgets::Fade(lite_colors::Section));
     Centered(nullptr, 13, {center.x, center.y + 43.f},
-        frame.finish > 0 ? "You're all set" : "Preparing SHAICOM", lite_widgets::Fade(lite_colors::TextDim));
+        frame.finish > 0 ? "You're all set" : "Preparing SHAIHUB", lite_widgets::Fade(lite_colors::TextDim));
     auto* draw = ImGui::GetWindowDrawList();
     const float width = ImMin(168.f, size.x - 64.f);
     const ImVec2 lo(center.x - width * .5f, center.y + 94.f), hi = lo + ImVec2(width, 7.f);

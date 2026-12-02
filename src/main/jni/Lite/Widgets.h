@@ -11,9 +11,24 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 
 namespace lite_widgets {
 inline float scale = 1.f;
+inline const char* search = "";
+inline void SetSearch(const char* value) { search = value ? value : ""; }
+inline bool MatchesSearch(const char* label) {
+    if (!*search) return true;
+    const char* end = ImGui::FindRenderedTextEnd(label);
+    for (const char* start = label; start < end; ++start) {
+        const char* text = start;
+        const char* query = search;
+        while (*query && text < end && std::tolower(static_cast<unsigned char>(*text)) ==
+                std::tolower(static_cast<unsigned char>(*query))) { ++text; ++query; }
+        if (!*query) return true;
+    }
+    return false;
+}
 inline bool Tap(bool pressed) {
     return pressed && (!custom::touch::Applies() || custom::touch::Tap());
 }
@@ -40,10 +55,12 @@ inline ImU32 Fade(ImU32 color) {
 }
 
 inline bool Checkbox(const char* label, bool* value) {
+    if (!MatchesSearch(label)) return false;
     ConfigureComic();
     return Comic::ComicToggle(label, value);
 }
 inline bool SliderFloat(const char* label, float* value, float minimum, float maximum, const char* format) {
+    if (!MatchesSearch(label)) return false;
     ConfigureComic();
     ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x);
     const bool changed = Comic::FancySlider(label, value, minimum, maximum, format);
@@ -51,6 +68,7 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
     return changed;
 }
 inline bool Button(const char* label, ImVec2 size) {
+    if (!MatchesSearch(label)) return false;
     ConfigureComic();
     if (size.x <= 0) size.x = ImGui::GetContentRegionAvail().x;
     if (size.y <= 0) size.y = 38.f * scale;
@@ -59,17 +77,14 @@ inline bool Button(const char* label, ImVec2 size) {
     const bool held = ImGui::IsItemActive();
     auto* draw = ImGui::GetWindowDrawList();
     const auto id = GImGui->LastItemData.ID;
-    if (clicked) Comic::Detail::ImpactStart(id);
-    const ImRect rect = Comic::Detail::PressPose(
-        Comic::Detail::Shift({ImGui::GetItemRectMin(), ImGui::GetItemRectMax()}, 0, held ? scale : 0),id,held);
+    const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     const auto& theme = Comic::GetTheme();
     const ImU32 color = Comic::Detail::AnimateColor(id, 10,
         ImGui::IsItemHovered() || held ? theme.accent_soft : theme.bg_control);
     Comic::Detail::Frame(draw, rect, Comic::Detail::Darken(color, held ? .25f : 0.f),
         ImGui::IsItemHovered() || held ? theme.accent : 0);
-    Comic::Detail::Lettering(draw, {rect.Min + ImVec2(8, 0) * scale, rect.Max - ImVec2(8, 0) * scale},
-        label, 16, theme.text);
-    Comic::Detail::Impact(draw, rect, id);
+    Comic::Detail::Text(draw, {rect.Min + ImVec2(8, 0) * scale, rect.Max - ImVec2(8, 0) * scale},
+        label, theme.text, 17, true, true);
     Comic::Detail::Focus(draw, rect, id);
     if (clicked) ImGui::MarkItemEdited(id);
     return clicked;
@@ -90,21 +105,18 @@ inline void InfoRow(const char* label, const char* value, ImU32 color) {
 }
 inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0, const char* title = nullptr) {
     ConfigureComic();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f, 12.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f, 12.f) * scale);
     const bool visible = ImGui::BeginChild(name, size, false, flags | ImGuiWindowFlags_NoBackground |
         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
     SetFontScale();
     auto* window = ImGui::GetCurrentWindow();
     auto* draw = window->DrawList;
-    const char* header = title ? title : name;
-    if (*header && ImGui::FindRenderedTextEnd(header) > header) {
-        const auto origin = ImGui::GetCursorScreenPos();
-        const float available = ImGui::GetContentRegionAvail().x;
-        const float width = ImMin(available, ImMax(105.f * scale,
-            Comic::Detail::LetterWidth(header, 19.f * scale, Comic::Detail::Bold(), .7f * scale) + 30.f * scale));
-        Comic::Detail::Caption(draw, origin, header, width);
-        ImGui::Dummy({0, 38.f * scale});
-    }
+    (void)title;
+    const ImRect bounds(window->Pos,window->Pos+window->Size);
+    draw->PushClipRect(bounds.Min,bounds.Max,false);
+    draw->AddRectFilled(bounds.Min,bounds.Max,Fade(lite_colors::Card),10.f*scale);
+    draw->AddRect(bounds.Min+ImVec2(.5f,.5f),bounds.Max-ImVec2(.5f,.5f),Fade(lite_colors::CardBorder),10.f*scale);
+    draw->PopClipRect();
     return visible;
 }
 inline void EndPanel() { ImGui::EndChild(); ImGui::PopStyleVar(); }

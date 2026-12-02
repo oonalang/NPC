@@ -14,7 +14,7 @@ extern const unsigned char lite_icons_start[], lite_icons_end[];
 namespace lite_fonts {
 struct Fonts { ImFont* body; ImFont* title; };
 inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
-                  const void* title, std::size_t titleSize,
+                  const void*, std::size_t,
                   const void* icons, std::size_t iconsSize) {
     sakuga_art::Register(atlas);
     comic_assets::Register(atlas);
@@ -30,9 +30,10 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
     config.MergeMode = true;
     atlas.AddFontFromMemoryTTF(const_cast<void*>(icons), static_cast<int>(iconsSize), 17.f,&config,iconRanges);
     config.MergeMode = false;
-    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(title), static_cast<int>(titleSize), 48.f,
+    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(body), static_cast<int>(bodySize), 36.f,
         &config, atlas.GetGlyphRangesDefault());
     Comic::GetTheme().body_font = regular;
+    Comic::GetTheme().bold_font = heading;
     Comic::GetTheme().comic_font = heading;
     return {regular, heading};
 }

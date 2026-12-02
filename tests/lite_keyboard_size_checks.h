@@ -78,7 +78,7 @@ void ValidateMenuSize() {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     auto* root=Find("SHAI##menu");auto* panel=Find("/menu_");assert(root && panel);
     const auto original=root->Size;
-    const auto line=panel->DC.CursorStartPos+ImVec2(0,(38.f+47.f)*lite_widgets::scale);
+    const auto line=panel->DC.CursorStartPos+ImVec2(0,27.f*lite_widgets::scale);
     const ImVec2 start(panel->WorkRect.Min.x+panel->WorkRect.GetWidth()*.5f,line.y);
     io.AddMousePosEvent(start.x,start.y);io.AddMouseButtonEvent(0,true);Frame();assert(state.sizing);
     const ImVec2 end(panel->WorkRect.Min.x+1.f,line.y);

@@ -57,7 +57,7 @@ void ValidateRestore() {
     io.AddMousePosEvent(point.x,point.y-geometry.travel-1);Frame();
     assert(!state.minimized && state.restore.Captures() && Find("SHAI##menu"));
     auto* players=Find("/players_");assert(players);
-    const auto row=players->DC.CursorStartPos+ImVec2(50,50);
+    const auto row=players->DC.CursorStartPos+ImVec2(50,27)*lite_widgets::scale;
     io.AddMousePosEvent(row.x,row.y);Frame();assert(!Config.ESPMenu.isPlayerLine);
     io.AddMouseButtonEvent(0,false);Frame();Frame();
     assert(!state.restore.Captures() && !Config.ESPMenu.isPlayerLine);

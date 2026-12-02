@@ -29,6 +29,7 @@ bool Child(const char* name, const ImVec2& size, bool, ImGuiWindowFlags flags) {
 }
 void EndChild() { lite_widgets::EndPanel(); }
 bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGuiComboFlags flags) {
+    if (!lite_widgets::MatchesSearch(label)) return false;
     lite_widgets::ConfigureComic();
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     const bool open = Comic::BeginCombo(label, preview, maxItems, true, flags);

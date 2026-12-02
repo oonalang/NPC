@@ -33,11 +33,6 @@ inline Regions VisibleRegions() {
         if(lo.x>=hi.x || lo.y>=hi.y) continue;
         const auto index=result.count++;
         result.rectangles[index]={{lo.x/display.x,lo.y/display.y},{hi.x/display.x,hi.y/display.y}};
-        if(!std::strcmp(window->Name,"SHAI##header") || !std::strcmp(window->Name,"SHAI##sidebar") ||
-            !std::strcmp(window->Name,"SHAI##menu")) {
-            const float cut=ImMin(16.f*ImMax(0.f,Comic::GetTheme().scale),ImMin(hi.x-lo.x,hi.y-lo.y)*.45f);
-            result.cornerCuts[index]={cut/display.x,cut/display.y};
-        }
         if(result.count==maximumRegions) break;
     }
     return result;

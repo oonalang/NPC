@@ -18,13 +18,16 @@ struct Fixture {
     int radioValue = 0, current = 0;
     float value = 1.f;
     bool enabled = false, disabled = false, demo = false;
+    bool allowTagEdit = false, editingTag = false;
     float minimum = .5f, maximum = 1.5f;
+    float sliderWidth = 400.f;
     const char* options[18] = {"SHAICOM (Lite)", "SHAICOM (Full)", "Reduced motion", "Option 4",
         "Option 5", "Option 6", "Option 7", "Option 8", "Option 9", "Option 10", "Option 11", "Option 12",
         "Option 13", "Option 14", "Option 15", "Option 16", "Option 17", "Option 18"};
     int count = 3;
     int radioChanges = 0, swatchChanges = 0, sliderChanges = 0, toggleChanges = 0, comboChanges = 0;
-    float comboY = 360.f;
+    int tagEditRequests = 0;
+    float comboY = 400.f;
 } state;
 
 ImRect Last() { return {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()}; }
@@ -45,8 +48,11 @@ void Frame() {
         state.swatchChanges += Comic::AccentSwatch(Comic::GetTheme().swatches[1],
             Comic::GetTheme().accent == Comic::GetTheme().swatches[1]);
         state.swatch = Last();
-        ImGui::SetNextItemWidth(400);
-        state.sliderChanges += Comic::FancySlider("UI scaling", &state.value, state.minimum, state.maximum, "%.2fx");
+        ImGui::SetNextItemWidth(state.sliderWidth);
+        bool editRequested = false;
+        state.sliderChanges += Comic::FancySlider("UI scaling", &state.value, state.minimum, state.maximum, "%.2fx",
+            state.allowTagEdit ? &editRequested : nullptr, state.editingTag ? "1.00" : nullptr, state.editingTag);
+        state.tagEditRequests += editRequested;
         state.slider = Last();
         state.toggleChanges += Comic::ComicToggle("Enable VFX", &state.enabled);
         state.toggle = Last();
@@ -124,13 +130,26 @@ void Checks() {
     Tap(state.toggle.GetCenter()); assert(state.enabled && state.toggleChanges == 1);
     Tap(state.toggle.GetCenter()); assert(!state.enabled && state.toggleChanges == 2);
     auto& io = ImGui::GetIO();
-    const ImVec2 sliderCenter(state.slider.Min.x + 160, state.slider.Min.y + 47);
+    const ImVec2 sliderCenter(state.slider.Min.x + 160, state.slider.Min.y + 58);
     io.AddMousePosEvent(sliderCenter.x, sliderCenter.y); Frame();
     io.AddMouseButtonEvent(0, true); Frame();
     io.AddMousePosEvent(10000, sliderCenter.y); Frame(); assert(state.value == 1.5f);
     io.AddMousePosEvent(-10000, sliderCenter.y); Frame(); assert(state.value == .5f);
     io.AddMouseButtonEvent(0, false); Frame();
     assert(state.sliderChanges >= 2);
+    state.allowTagEdit = true;
+    for (float width : {400.f, 600.f}) {
+        state.sliderWidth = width; state.value = 1.f; Frame();
+        const float trackY = state.slider.GetHeight() > 70.f ? state.slider.Min.y + 58.f : state.slider.GetCenter().y;
+        const int requestsBefore = state.tagEditRequests;
+        Tap({state.slider.Max.x - 35.f, trackY});
+        assert(state.tagEditRequests == requestsBefore + 1 && state.value == 1.f);
+        state.editingTag = true;
+        Tap({state.slider.Min.x + 5.f, trackY});
+        assert(state.value == 1.f);
+        state.editingTag = false;
+    }
+    state.allowTagEdit = false; state.sliderWidth = 400.f; Frame();
     Comic::GetTheme().animate=true;
     Tap(state.input.GetCenter());
     io.AddInputCharactersUTF8("shai");Frame();assert(std::strcmp(state.text,"shai")==0);
@@ -156,7 +175,7 @@ void Checks() {
     ImGui::SetScrollY(popup, popup->ScrollMax.y); Advance();
     Tap({popup->Pos.x + 150, popup->Pos.y + popup->Size.y - 8 - 21});
     assert(state.current == 17 && state.comboChanges == 2 && !Popup());
-    state.disabled = true; state.comboY = 360; Frame();
+    state.disabled = true; state.comboY = 400; Frame();
     const float before = state.value;
     Tap(state.radio.GetCenter()); Tap(state.toggle.GetCenter()); Tap(state.slider.GetCenter()); Tap(state.combo.GetCenter());
     assert(state.toggleChanges == 2 && state.radioChanges == 1 && state.value == before && !Popup());

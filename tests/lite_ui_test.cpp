@@ -111,8 +111,8 @@ void ValidateIslands() {
     const auto position=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
     assert(ImLengthSqr(header->Pos-position)<=2.f);
     assert(std::fabs(header->Size.x-layout.size.x)<=1.f);
-    assert(sidebar->Pos.y>=header->Pos.y+header->Size.y+1.f);
-    assert(content->Pos.x>=sidebar->Pos.x+sidebar->Size.x+1.f);
+    assert(sidebar->Pos.y>=header->Pos.y+header->Size.y-1.f);
+    assert(content->Pos.x>=sidebar->Pos.x+sidebar->Size.x-1.f);
     assert(std::fabs(sidebar->Pos.y-content->Pos.y)<=1.f);
     assert(std::fabs(sidebar->Size.y-content->Size.y)<=1.f);
     for(const auto* window:{header,sidebar,content}) {
@@ -162,37 +162,73 @@ void ValidateLayouts() {
     const auto libraryCalls=skinCalls;state.section=0;Frame();assert(skinCalls==libraryCalls);
     assert(skinCalls > 0 && musicCalls == 0);
     state = {}; io.DisplaySize = {1280,720}; Frame(); Frame();
-    state.music = true; Frame(); assert(musicCalls == 1);
+    state.tab=lite_ui::Tab::Home;state.section=1;state.music = true; Frame(); assert(musicCalls == 1);
     state.tab = lite_ui::Tab::Esp; Frame(); assert(musicCalls == 1);
     state.minimized = true; for(int i=0;i<14;++i) Frame(); assert(musicCalls == 1 && Find("##lite_restore"));
     assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
     state = {};
-    std::puts("All seven native pages fit six viewports at three scales with exactly three detached roots and no footer; optional music is lazy");
+    std::puts("Every native page fits six viewports and three scales, with bounded shell roots and lazy music");
 }
 void ValidateNavigation() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     state={};view.ready=view.authorized=view.interactive=true;view.startup={};
     Frame();Frame();
-    for(int index=0;index<7;++index) {
+    for(int index=0;index<5;++index) {
         auto* navigation=Find("/##navigation_");assert(navigation);
-        const auto point=navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(index*56.f+26.f)*lite_widgets::scale);
-        Tap(point);
-        assert(static_cast<int>(state.tab)==index && state.section==0 && !state.placement.Tracking());
+        const auto rect=lite_ui::NavigationRect(navigation->DC.CursorStartPos,navigation->WorkRect.GetWidth(),index,lite_widgets::scale);
+        Tap(rect.GetCenter());
+        assert(state.navigation==index && !state.placement.Tracking());
+        int count=0;const auto* routes=lite_ui::Routes(index,count);
+        assert(state.tab==routes[0].tab && state.section==routes[0].section);
+        for(int section=0;section<count;++section) {
+            auto* content=Find("SHAI##menu");assert(content);
+            const float scale=lite_widgets::scale;
+            const float width=content->Size.x-36.f*scale;
+            const float pitch=(width+8.f*scale)/count;
+            const auto point=content->Pos+ImVec2(18.f*scale+(section+.5f)*pitch,53.f*scale);
+            Tap(point);
+            assert(state.tab==routes[section].tab && state.section==routes[section].section);
+        }
         ValidateIslands();
     }
-    auto* content=Find("SHAI##menu");assert(content);
-    const auto section=content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale;
-    Tap(section);assert(state.section==1 && Find("/configs_"));
-    auto* navigation=Find("/##navigation_");assert(navigation);
-    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
-    assert(state.section==0 && Find("/menu_"));
     auto* header=Find("SHAI##header");assert(header);
-    Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
+    Tap(header->Pos+ImVec2(header->Size.x-113.f*lite_widgets::scale,47.f*lite_widgets::scale));
+    assert(state.navigation==3 && state.tab==lite_ui::Tab::Settings);
+    const auto originalRail=Find("SHAI##sidebar")->Size.x;
+    Tap(header->Pos+ImVec2(45,47)*lite_widgets::scale);
+    assert(state.compactNavigation && Find("SHAI##sidebar")->Size.x<originalRail);
+    Tap(header->Pos+ImVec2(45,47)*lite_widgets::scale);
+    assert(!state.compactNavigation);
+    Tap(header->Pos+ImVec2(header->Size.x-37.f*lite_widgets::scale,47.f*lite_widgets::scale));
     assert(state.minimized && Find("##lite_restore"));
     assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
     state={};io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);Frame();Frame();
-    std::puts("Navigation: all seven touch categories, section selection/reset and header minimize control preserve native state and restoration entry point");
+    std::puts("Five touch navigation groups, every feature subpage, settings shortcut, sidebar collapse and header hide preserve native state");
+}
+void ValidateSearch() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    state={};Config={};view.ready=view.authorized=view.interactive=true;view.startup={};
+    Frame();Frame();
+    auto* panel=Find("/aimbot_");assert(panel);
+    const float originalHeight=panel->ContentSize.y;
+    std::snprintf(state.search,sizeof(state.search),"%s","enable aimbot");
+    Frame();Frame();
+    assert(panel->ContentSize.y<originalHeight);
+    const auto point=panel->DC.CursorStartPos+ImVec2(50,27)*lite_widgets::scale;
+    Tap(point);assert(Config.Aim.Aimbot360);
+    assert(!Config.Aim.AimSilent && !Config.ESPMenu.ShowFov);
+    std::snprintf(state.search,sizeof(state.search),"%s","no matching feature");
+    Frame();Frame();
+    Tap(point);assert(Config.Aim.Aimbot360 && !Config.Aim.AimSilent);
+    state.search[0]=0;Frame();Frame();
+    assert(panel->ContentSize.y==originalHeight);
+    auto* header=Find("SHAI##header");assert(header);
+    Tap(header->Pos+ImVec2(header->Size.x*.65f,45.f*lite_widgets::scale));
+    assert(lite_ui::keyboard && lite_ui::editBuffer==state.search);
+    lite_ui::keyboard=false;
+    state={};Config={};io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);Frame();Frame();
+    std::puts("Feature search is case-insensitive, filters actual rows, retains bindings, and opens the mobile keyboard");
 }
 std::uint64_t DrawHash() {
     std::uint64_t result=1469598103934665603ull;
@@ -388,7 +424,7 @@ void ValidateBindings() {
     auto& io = ImGui::GetIO(); io.DisplaySize = {1280,720};
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen); Frame(); Frame();
     auto* panel = Find("/players_"); assert(panel);
-    const auto row = panel->DC.CursorStartPos + ImVec2(50,50);
+    const auto row = panel->DC.CursorStartPos + ImVec2(50,27)*lite_widgets::scale;
     view.interactive=false; view.startup.reveal=.2f; Frame(); Frame();
     Tap(row); assert(!Config.ESPMenu.isPlayerLine);
     for (const auto* list : ImGui::GetDrawData()->CmdLists) for (const auto& vertex : list->VtxBuffer)
@@ -496,6 +532,35 @@ void Screenshot(const std::filesystem::path& path, bool backdrop = false) {
         output.write(reinterpret_cast<const char*>(pixels.data()+(y*int(size.x)+x)*4),3);
     assert(output.good());
 }
+void ValidateGL();
+void CaptureShaiHub(const std::filesystem::path& output) {
+    std::filesystem::create_directories(output);
+    auto& io=ImGui::GetIO();
+    io.DisplaySize={1280,720};
+    state={};
+    Config={};
+    view.ready=view.authorized=view.interactive=true;
+    view.startup={};
+    view.expiry="2030-01-01 00:00 UTC";
+    view.plan="Premium";
+    view.fps=60;
+    Config.Aim.Aimbot360=true;
+    Config.Aim.AimAssistSize=35.f;
+    Config.Aim.Cross=60.f;
+    Config.ESPMenu.ShowFov=true;
+    for(int frame=0;frame<20;++frame) Frame();
+    ValidateIslands();
+    Screenshot(output/"shaihub-aimbot.ppm");
+    state.tab=lite_ui::Tab::Settings;state.section=0;
+    for(int frame=0;frame<20;++frame) Frame();
+    Screenshot(output/"shaihub-settings.ppm");
+    io.DisplaySize={360,780};state={};
+    for(int frame=0;frame<20;++frame) Frame();
+    ValidateIslands();
+    Screenshot(output/"shaihub-portrait.ppm");
+    ValidateGL();
+    std::puts("SHAIHUB native UI captures produced at 1280x720 and 360x780");
+}
 void CaptureStartup(const std::filesystem::path& output) {
     std::filesystem::create_directories(output);
     auto& io=ImGui::GetIO(); io.DisplaySize={960,540}; io.DeltaTime=1.f/30.f;
@@ -534,6 +599,7 @@ void ValidateGL() {
 }
 int main(int argc, char** argv) {
     assert(argc >= 2);
+    std::setvbuf(stdout,nullptr,_IONBF,0);
     ImGui::SetAllocatorFunctions(Allocate,Free);
 #ifdef LITE_GPU_TEST
     const auto getDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
@@ -568,12 +634,15 @@ int main(int argc, char** argv) {
     view.skins = Skins; view.music = Music; view.expiry = "2030-01-01 00:00 UTC"; view.plan = "Premium";
 #ifdef LITE_GPU_TEST
     const char* capture=std::getenv("LITE_CAPTURE_STARTUP");
-    if (capture && std::strcmp(capture,"1")==0) {
+    const char* shaihubCapture=std::getenv("SHAIHUB_CAPTURE");
+    if(shaihubCapture && std::strcmp(shaihubCapture,"1")==0) {
+        assert(argc>=3); CaptureShaiHub(argv[2]);
+    } else if (capture && std::strcmp(capture,"1")==0) {
         assert(argc>=3); CaptureStartup(argv[2]);
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateSearch(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();
