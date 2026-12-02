@@ -26,6 +26,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -217,33 +218,36 @@ final class ReleaseUi {
         add(panel, footer, 12);
     }
 
-    private String editionNumber(OnlineRelease release) {
-        if ("noir".equals(release.edition)) return "01";
-        if ("lite".equals(release.edition)) return "02";
-        return "03";
+    private boolean shortCatalog() {
+        return activity.getResources().getConfiguration().screenHeightDp < 420;
     }
 
-    private View edition(final OnlineRelease release, final Selection selection) {
-        boolean active = release.active();
+    private String categoryKey(String value) {
+        return value.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+    }
+
+    private View edition(int index, String title, String state, final OnlineRelease release,
+                         final Selection selection) {
+        boolean active = release != null && release.active() && "Active".equals(state);
         LinearLayout item = row();
-        item.setMinimumHeight(dp(48));
-        item.setPadding(0, dp(8), dp(compact() ? 8 : 12), dp(8));
+        item.setMinimumHeight(dp(shortCatalog() ? 40 : 48));
+        item.setPadding(0, dp(shortCatalog() ? 5 : 8), dp(compact() ? 8 : 12), dp(shortCatalog() ? 5 : 8));
         item.setBackground(active ? clickableSurface(SURFACE, 0xffa0a0a0, 0x73333333, true)
             : new FrameDrawable(SURFACE, BORDER, FrameDrawable.EDITION));
 
-        TextView number = text(editionNumber(release), 13, MUTED, true);
+        TextView number = text(String.format(Locale.US, "%02d", index), 13, MUTED, true);
         number.setGravity(Gravity.CENTER);
         number.setPadding(0, 0, dp(compact() ? 9 : 13), 0);
         item.addView(number, new LinearLayout.LayoutParams(dp(compact() ? 34 : 48), -2));
 
-        TextView name = text(release.label.toUpperCase(Locale.US), compact() ? 12 : 15, active ? WHITE : MUTED, true);
+        TextView name = text(title.toUpperCase(Locale.US), compact() || shortCatalog() ? 12 : 15, active ? WHITE : MUTED, true);
         name.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
         nameParams.rightMargin = dp(8);
         item.addView(name, nameParams);
 
         LinearLayout indicator = row();
-        TextView status = label((active ? "● " : "○ ") + release.statusLabel().toUpperCase(Locale.US),
+        TextView status = label((active ? "● " : "○ ") + state.toUpperCase(Locale.US),
             active ? WHITE : MUTED);
         status.setTextSize(10);
         status.setLetterSpacing(0.09f);
@@ -260,7 +264,7 @@ final class ReleaseUi {
         indicator.addView(arrow, new LinearLayout.LayoutParams(dp(compact() ? 20 : 28), dp(28)));
         item.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
 
-        item.setContentDescription(release.label + ", " + release.statusLabel());
+        item.setContentDescription(title + ", " + state);
         item.setEnabled(active);
         if (active) {
             item.setFocusable(true);
@@ -278,16 +282,40 @@ final class ReleaseUi {
     void showCatalog(List<OnlineRelease> releases, List<PanelPresentation.Category> categories,
                      Selection selection, Runnable refresh, Runnable close) {
         LinearLayout panel = frame();
-        heading(panel, "Select edition.", "Choose your preferred experience.");
-        for (OnlineRelease release : releases) add(panel, edition(release, selection), 10);
-        if (!categories.isEmpty()) {
-            line(panel, 14);
-            add(panel, label("PANEL CATEGORIES (" + categories.size() + ")", MUTED), 10);
+        boolean shortScreen = shortCatalog();
+        if (shortScreen) {
+            int padding = dp(compact() ? 14 : 23);
+            panel.setPadding(padding, dp(9), padding, dp(10));
+        }
+        heading(panel, "Select edition.", shortScreen ? null : "Choose your preferred experience.");
+        int index = 1;
+        int gap = shortScreen ? 5 : 10;
+        if (categories.isEmpty()) {
+            for (OnlineRelease release : releases) {
+                add(panel, edition(index++, release.label, release.statusLabel(), release, selection), gap);
+            }
+        } else {
+            java.util.HashSet<String> matched = new java.util.HashSet<>();
             for (PanelPresentation.Category category : categories) {
-                add(panel, text(category.label + "  ·  " + category.status, 12, MUTED, false), 8);
+                OnlineRelease selected = null;
+                for (OnlineRelease release : releases) {
+                    if (matched.contains(release.edition)) continue;
+                    if (categoryKey(category.id).equals(categoryKey(release.edition))
+                        || categoryKey(category.label).equals(categoryKey(release.label))) {
+                        selected = release;
+                        matched.add(release.edition);
+                        break;
+                    }
+                }
+                String state = category.status;
+                if ("Active".equals(state)) {
+                    if (selected == null) state = "Unavailable";
+                    else if (!selected.active()) state = selected.statusLabel();
+                }
+                add(panel, edition(index++, category.label, state, selected, selection), gap);
             }
         }
-        line(panel, 14);
+        line(panel, shortScreen ? 8 : 14);
         actions(panel, "Refresh", refresh, "Close", close);
         present(panel, close);
     }
@@ -512,7 +540,11 @@ final class ReleaseUi {
             content.setFillViewport(false);
             content.setVerticalScrollBarEnabled(false);
             content.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            content.setFocusable(true);
+            content.setFocusableInTouchMode(true);
+            content.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
             content.addView(panel, new ScrollView.LayoutParams(-1, -2));
+            content.requestFocus();
             addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
             impacts = new ImpactLayer();
             impacts.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -522,6 +554,7 @@ final class ReleaseUi {
         void setPanel(LinearLayout panel) {
             content.removeAllViews();
             content.addView(panel, new ScrollView.LayoutParams(-1, -2));
+            content.requestFocus();
             content.scrollTo(0, 0);
         }
 
@@ -531,7 +564,7 @@ final class ReleaseUi {
             content.getLayoutParams().width = contentWidth(width, height);
             content.getLayoutParams().height = -2;
             super.onMeasure(widthSpec, heightSpec);
-            int limit = Math.max(dp(1), Math.round(height * .84f));
+            int limit = Math.max(dp(1), Math.round(height * .94f));
             if (content.getMeasuredHeight() > limit) {
                 content.getLayoutParams().height = limit;
                 super.onMeasure(widthSpec, heightSpec);
