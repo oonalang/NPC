@@ -202,17 +202,31 @@ static void PollLiteTouch(ImGuiIO& io) {
 }
 
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
-    eglQuerySurface(dpy,surface,EGL_WIDTH,&g_GlWidth);
-    eglQuerySurface(dpy,surface,EGL_HEIGHT,&g_GlHeight);
-    if(g_GlWidth<=0 || g_GlHeight<=0) return old_eglSwapBuffers(dpy,surface);
+    if (!old_eglSwapBuffers) return EGL_FALSE;
+    if (dpy == EGL_NO_DISPLAY || surface == EGL_NO_SURFACE ||
+        eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy) {
+        return old_eglSwapBuffers(dpy,surface);
+    }
+    EGLint width = 0, height = 0;
+    if (eglQuerySurface(dpy,surface,EGL_WIDTH,&width) != EGL_TRUE ||
+        eglQuerySurface(dpy,surface,EGL_HEIGHT,&height) != EGL_TRUE || width <= 0 || height <= 0) {
+        return old_eglSwapBuffers(dpy,surface);
+    }
+    g_GlWidth = width;
+    g_GlHeight = height;
     if(!g_App) {
-        ImGui::CreateContext();
+        ImGuiContext* context = ImGui::CreateContext();
+        if (!context) return old_eglSwapBuffers(dpy,surface);
         auto& io=ImGui::GetIO();
         io.IniFilename=io.LogFilename=nullptr;
         io.ConfigFlags|=ImGuiConfigFlags_NoMouseCursorChange;
         io.MouseDragThreshold=7.f;
         lite_touch::Input::Configure(io);
-        ImGui_ImplOpenGL3_Init("#version 300 es");
+        if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+            LOGE("SHAIHUB could not initialize the OpenGL renderer");
+            ImGui::DestroyContext(context);
+            return old_eglSwapBuffers(dpy,surface);
+        }
         const auto fonts=lite_fonts::Load(*io.Fonts,lite_body_start,lite_body_end-lite_body_start,
             lite_title_start,lite_title_end-lite_title_start,lite_icons_start,lite_icons_end-lite_icons_start);
         font::inter_semibold=fonts.body?fonts.body:io.Fonts->AddFontDefault();
@@ -221,6 +235,12 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         F50=F107=font::inter_semibold;
         io.FontDefault=font::inter_semibold;
         lite_fonts::Build(*io.Fonts);
+        if (!ImGui_ImplOpenGL3_CreateDeviceObjects()) {
+            LOGE("SHAIHUB could not create OpenGL renderer resources");
+            ImGui_ImplOpenGL3_Shutdown();
+            ImGui::DestroyContext(context);
+            return old_eglSwapBuffers(dpy,surface);
+        }
         Config={};
         Config.ExtraMenu.ClearDisplay = true;
         Config.sColorsESPPLAYER.LinePLAYER = CREATE_COLOR(255, 0, 0, 255);
@@ -249,6 +269,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
 
 
         g_App=true;
+        LOGI("SHAIHUB OpenGL renderer ready: context=%p surface=%dx%d", eglGetCurrentContext(), g_GlWidth, g_GlHeight);
     }
     auto& io=ImGui::GetIO();
     screenWidth=static_cast<float>(g_GlWidth);
