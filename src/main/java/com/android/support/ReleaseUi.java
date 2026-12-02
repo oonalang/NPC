@@ -52,6 +52,7 @@ final class ReleaseUi {
     }
 
     private final Activity activity;
+    private Typeface displayFace;
     private Stage stage;
     private boolean resumed;
     private Runnable backAction;
@@ -70,6 +71,21 @@ final class ReleaseUi {
         if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
         ActionBar bar = activity.getActionBar();
         if (bar != null) bar.hide();
+    }
+
+    private Typeface displayTypeface() {
+        if (displayFace != null) return displayFace;
+        try {
+            Class<?> fonts = Class.forName("com.android.support.LauncherFonts");
+            Object face = fonts.getDeclaredMethod("display", android.content.Context.class).invoke(null, activity);
+            if (face instanceof Typeface) displayFace = (Typeface) face;
+        } catch (Exception failure) {
+            Log.w("ReleaseUi", "Optional display font unavailable", failure);
+        } catch (LinkageError failure) {
+            Log.w("ReleaseUi", "Optional display font unavailable", failure);
+        }
+        if (displayFace == null) displayFace = Typeface.create("sans-serif-light", Typeface.NORMAL);
+        return displayFace;
     }
 
     private int dp(float value) {
@@ -142,7 +158,7 @@ final class ReleaseUi {
         panel.setBackground(new FrameDrawable(SURFACE, 0xffa0a0a0, FrameDrawable.PANEL));
         LinearLayout header = row();
         TextView brand = text("SHAI.", compact() ? 19 : 24, WHITE, false);
-        brand.setTypeface(LauncherFonts.display(activity));
+        brand.setTypeface(displayTypeface());
         brand.setLetterSpacing(0.27f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         add(panel, header, 0);
@@ -152,7 +168,7 @@ final class ReleaseUi {
 
     private void heading(LinearLayout panel, String title, String subtitle) {
         TextView heading = text(title, compact() ? 19 : 25, WHITE, false);
-        heading.setTypeface(LauncherFonts.display(activity));
+        heading.setTypeface(displayTypeface());
         heading.setLetterSpacing(0.01f);
         add(panel, heading, 10);
         if (subtitle != null && !subtitle.isEmpty()) {
