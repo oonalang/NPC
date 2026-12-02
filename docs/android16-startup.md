@@ -11,8 +11,8 @@ Preserve the exported `MAIN`/`LAUNCHER` entry and
 `com.android.support.MainActivity` in the merged APK. The activity starts with
 a fresh platform theme to clear inherited settings such as `windowNoDisplay`,
 which can crash the app before the picker opens. The initial screen uses a
-system font and a static background. Catalog launchers can play an optional
-panel video on hardware-accelerated windows. Standalone Lite waits for a launch
+system font and a static background. Catalog launchers can play the panel's
+optional video while the window is visible. Standalone Lite waits for a launch
 tap before downloading its release.
 
 After selection, the verified native release can load once per process.
@@ -48,8 +48,8 @@ The launcher reads the signed catalog at
 `https://ethnir.x10.mx/online-release.php?action=catalog`. The native client
 uses `https://ethnir.x10.mx/connect.php` for license sessions. The standalone
 Lite launchers select the signed Lite entry from the same catalog. The
-catalog launchers read the optional background video from the panel. The
-SHAICOMOPT launcher also shows categories for verified releases.
+catalog launchers read the optional background video and category labels from
+the panel, including SHAISIM when its release manifest verifies.
 
 ## Verification
 
