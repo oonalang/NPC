@@ -50,9 +50,15 @@ public class MainActivity extends Activity {
         picker = new AlertDialog.Builder(this)
             .setTitle("ETHNIR LITE")
             .setMessage("Select Lite to check and launch the published edition.")
-            .setPositiveButton("Launch Lite", (dialog, which) -> startLite())
-            .setNegativeButton("Close", (dialog, which) -> finish())
-            .setOnCancelListener(dialog -> finish())
+            .setPositiveButton("Launch Lite", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) { startLite(); }
+            })
+            .setNegativeButton("Close", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) { finish(); }
+            })
+            .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                @Override public void onCancel(DialogInterface dialog) { finish(); }
+            })
             .show();
     }
 
