@@ -4,7 +4,7 @@ import android.R;
 import android.app.AlertDialog;
 import android.os.Build;
 import android.util.TypedValue;
-import android.view.TextureView;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -46,7 +46,7 @@ public final class LauncherEntryTest {
                 && noDisplay.data != 0);
             View root = activity.findViewById(R.id.content);
             assertNotNull(root);
-            assertFalse(containsTextureView(root));
+            assertFalse(containsVideoSurface(root));
 
             AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
             if (dialog == null) {
@@ -63,12 +63,12 @@ public final class LauncherEntryTest {
         }
     }
 
-    private static boolean containsTextureView(View view) {
-        if (view instanceof TextureView) return true;
+    private static boolean containsVideoSurface(View view) {
+        if (view instanceof SurfaceView) return true;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                if (containsTextureView(group.getChildAt(i))) return true;
+                if (containsVideoSurface(group.getChildAt(i))) return true;
             }
         }
         return false;
