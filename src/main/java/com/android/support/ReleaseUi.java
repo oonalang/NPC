@@ -4,16 +4,14 @@ import android.app.Activity;
 import android.app.ActionBar;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
-import android.graphics.Matrix;
-import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.DecelerateInterpolator;
-import android.view.Surface;
-import android.view.TextureView;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.util.Log;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -34,7 +32,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.util.List;
 import java.util.Locale;
 
 final class ReleaseUi {
@@ -203,10 +200,11 @@ final class ReleaseUi {
     private String editionNumber(OnlineRelease release) {
         if ("noir".equals(release.edition)) return "01";
         if ("lite".equals(release.edition)) return "02";
+        if ("shaisim".equals(release.edition)) return "04";
         return "03";
     }
 
-    private View edition(final OnlineRelease release, final Selection selection) {
+    private View edition(final OnlineRelease release, String displayName, final Selection selection) {
         boolean active = release.active();
         LinearLayout item = row();
         item.setMinimumHeight(dp(48));
@@ -219,7 +217,7 @@ final class ReleaseUi {
         number.setPadding(0, 0, dp(compact() ? 9 : 13), 0);
         item.addView(number, new LinearLayout.LayoutParams(dp(compact() ? 34 : 48), -2));
 
-        TextView name = text(release.label.toUpperCase(Locale.US), compact() ? 12 : 15, active ? WHITE : MUTED, true);
+        TextView name = text(displayName.toUpperCase(Locale.US), compact() ? 12 : 15, active ? WHITE : MUTED, true);
         name.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
         nameParams.rightMargin = dp(8);
@@ -243,7 +241,7 @@ final class ReleaseUi {
         indicator.addView(arrow, new LinearLayout.LayoutParams(dp(compact() ? 20 : 28), dp(28)));
         item.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
 
-        item.setContentDescription(release.label + ", " + release.statusLabel());
+        item.setContentDescription(displayName + ", " + release.statusLabel());
         item.setEnabled(active);
         if (active) {
             item.setFocusable(true);
@@ -258,11 +256,13 @@ final class ReleaseUi {
         return item;
     }
 
-    void showCatalog(List<OnlineRelease> releases, Selection selection,
+    void showCatalog(OnlineRelease.Catalog catalog, Selection selection,
                      Runnable refresh, Runnable close) {
         LinearLayout panel = frame(true);
         heading(panel, "Select edition.", "Choose your preferred experience.");
-        for (OnlineRelease release : releases) add(panel, edition(release, selection), 10);
+        for (OnlineRelease release : catalog.releases) {
+            add(panel, edition(release, catalog.categoryLabel(release), selection), 10);
+        }
         line(panel, 14);
         actions(panel, "Refresh", refresh, "Close", close);
         present(panel, close);
@@ -493,15 +493,8 @@ final class ReleaseUi {
         }
 
         void syncVideo() {
-            if (videoUrl.isEmpty()) {
-                if (video != null) {
-                    video.release();
-                    removeView(video);
-                    video = null;
-                }
-                return;
-            }
-            if (video == null && resumed && isHardwareAccelerated()) {
+            if (videoUrl.isEmpty()) return;
+            if (video == null && resumed && alive()) {
                 video = new VideoBackground();
                 video.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 addView(video, 0, new FrameLayout.LayoutParams(-1, -1));
@@ -529,50 +522,38 @@ final class ReleaseUi {
         }
     }
 
-    private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
+    private final class VideoBackground extends SurfaceView implements SurfaceHolder.Callback {
         private MediaPlayer player;
-        private Surface output;
         private boolean prepared, failed;
-        private int videoWidth, videoHeight;
 
         VideoBackground() {
             super(activity);
-            setOpaque(true);
             setFocusable(false);
             setClickable(false);
-            setSurfaceTextureListener(this);
+            getHolder().addCallback(this);
         }
 
-        private void open(SurfaceTexture texture) {
-            if (player != null || failed || !resumed || !alive() || texture == null || videoUrl.isEmpty()) return;
+        private void open() {
+            if (player != null || failed || !alive() || videoUrl.isEmpty()) return;
+            SurfaceHolder holder = getHolder();
+            if (!holder.getSurface().isValid()) return;
             try {
                 final MediaPlayer media = new MediaPlayer();
                 player = media;
-                output = new Surface(texture);
-                media.setSurface(output);
+                media.setDisplay(holder);
                 media.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                     @Override public void onPrepared(MediaPlayer ready) {
                         if (player != ready) return;
                         try {
                             ready.setLooping(true);
                             ready.setVolume(0f, 0f);
-                            videoWidth = ready.getVideoWidth();
-                            videoHeight = ready.getVideoHeight();
+                            ready.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING);
                             prepared = true;
-                            crop();
-                            updatePlayback();
+                            syncPlayback();
                         } catch (RuntimeException | LinkageError failure) {
                             Log.w("ReleaseUi", "Video preparation failed", failure);
                             recoverVideo();
                         }
-                    }
-                });
-                media.setOnVideoSizeChangedListener(new MediaPlayer.OnVideoSizeChangedListener() {
-                    @Override public void onVideoSizeChanged(MediaPlayer current, int width, int height) {
-                        if (player != current) return;
-                        videoWidth = width;
-                        videoHeight = height;
-                        crop();
                     }
                 });
                 media.setOnErrorListener(new MediaPlayer.OnErrorListener() {
@@ -597,25 +578,14 @@ final class ReleaseUi {
             release();
         }
 
-        private void crop() {
-            if (videoWidth <= 0 || videoHeight <= 0 || getWidth() <= 0 || getHeight() <= 0) return;
-            float scale = Math.max(getWidth() / (float) videoWidth, getHeight() / (float) videoHeight);
-            Matrix matrix = new Matrix();
-            matrix.setScale(videoWidth * scale / getWidth(), videoHeight * scale / getHeight(),
-                getWidth() * .5f, getHeight() * .5f);
-            setTransform(matrix);
-        }
-
         void syncPlayback() {
-            if (resumed && isShown() && isAvailable()) open(getSurfaceTexture());
-            updatePlayback();
-        }
-
-        void updatePlayback() {
+            boolean visible = resumed && isShown() && getWindowVisibility() == View.VISIBLE;
+            if (visible) open();
             if (player == null || !prepared) return;
             try {
-                if (resumed && isShown() && getWindowVisibility() == View.VISIBLE) player.start();
-                else if (player.isPlaying()) player.pause();
+                boolean playing = player.isPlaying();
+                if (visible && !playing) player.start();
+                else if (!visible && playing) player.pause();
             } catch (IllegalStateException failure) {
                 failed = true;
                 Log.w("ReleaseUi", "Video playback state lost", failure);
@@ -631,24 +601,14 @@ final class ReleaseUi {
                 try { current.release(); }
                 catch (RuntimeException failure) { Log.w("ReleaseUi", "Video release failed", failure); }
             }
-            if (output != null) { output.release(); output = null; }
         }
 
-        @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-            open(texture);
-        }
-        @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
-            crop();
-        }
-        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-            release();
-            return true;
-        }
-        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+        @Override public void surfaceCreated(SurfaceHolder holder) { syncPlayback(); }
+        @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+        @Override public void surfaceDestroyed(SurfaceHolder holder) { release(); }
         @Override protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
-            if (visibility == View.VISIBLE && isAvailable()) open(getSurfaceTexture());
-            updatePlayback();
+            syncPlayback();
         }
         @Override protected void onDetachedFromWindow() {
             release();
@@ -780,12 +740,7 @@ final class ReleaseUi {
         if (stage == null) {
             stage = new Stage(panel);
             activity.setContentView(stage);
-            final Stage current = stage;
-            current.post(new Runnable() {
-                @Override public void run() {
-                    if (stage == current && alive()) current.syncVideo();
-                }
-            });
+            stage.syncVideo();
         } else {
             stage.setPanel(panel);
         }
