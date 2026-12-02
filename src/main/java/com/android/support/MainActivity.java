@@ -10,6 +10,8 @@ import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -32,6 +34,17 @@ public class MainActivity extends Activity {
     public boolean hasLaunched = false;
     private boolean loading;
     private ReleaseUi ui;
+    private final Handler panelHandler = new Handler(Looper.getMainLooper());
+    private boolean resumed, presentationEnabled = true, presentationLoading;
+    private List<OnlineRelease> currentReleases;
+    private PanelPresentation presentation = PanelPresentation.EMPTY;
+    private final Runnable panelTick = new Runnable() {
+        @Override public void run() {
+            if (!resumed || isFinishing() || isDestroyed()) return;
+            refreshPresentation();
+            panelHandler.postDelayed(this, 30000L);
+        }
+    };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,6 +58,9 @@ public class MainActivity extends Activity {
     private void showCatalog() {
         if (loading || isFinishing() || isDestroyed()) return;
         loading = true;
+        presentationEnabled = true;
+        currentReleases = null;
+        refreshPresentation();
         new CatalogTask().execute();
     }
 
@@ -72,14 +88,22 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (ui != null) ui.setResumed(true);
+        resumed = true;
+        panelHandler.removeCallbacks(panelTick);
+        panelHandler.post(panelTick);
     }
 
     @Override protected void onPause() {
+        resumed = false;
+        panelHandler.removeCallbacks(panelTick);
         if (ui != null) ui.setResumed(false);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        resumed = false;
+        presentationEnabled = false;
+        panelHandler.removeCallbacks(panelTick);
         if (ui != null) ui.dispose();
         super.onDestroy();
     }
@@ -96,16 +120,52 @@ public class MainActivity extends Activity {
             loading = false;
             if (isFinishing() || isDestroyed()) return;
             if (releases == null) { showFailure("Release catalog unavailable", error); return; }
-            if (releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
-            ui.showCatalog(releases, new ReleaseUi.Selection() {
-                @Override public void choose(OnlineRelease selected) {
-                    if (loading || isFinishing() || isDestroyed()) return;
-                    if (!selected.active()) { showCatalog(); return; }
-                    loading=true;
-                    new FileDownloadTask(selected).execute();
-                }
-            }, refreshAction(), closeAction());
+            currentReleases = releases;
+            renderCatalog();
+
         }
+    }
+
+    private void refreshPresentation() {
+        if (!presentationEnabled || presentationLoading || isFinishing() || isDestroyed()) return;
+        presentationLoading = true;
+        new PresentationTask().executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+    }
+
+    private final class PresentationTask extends AsyncTask<Void,Void,PanelPresentation> {
+        @Override protected PanelPresentation doInBackground(Void... unused) {
+            try { return PanelPresentation.fetch(); }
+            catch (Exception failure) {
+                Log.w(TAG, "Panel presentation unavailable", failure);
+                return null;
+            }
+        }
+
+        @Override protected void onPostExecute(PanelPresentation next) {
+            presentationLoading = false;
+            if (next == null || !presentationEnabled || isFinishing() || isDestroyed()) return;
+            if (next.revision.equals(presentation.revision)) return;
+            presentation = next;
+            ui.setVideoUrl(next.videoUrl);
+            if (!loading && currentReleases != null) renderCatalog();
+        }
+    }
+
+    private void renderCatalog() {
+        if (currentReleases == null || !presentationEnabled || loading || isFinishing() || isDestroyed()) return;
+        if (currentReleases.isEmpty() && presentation.categories.isEmpty()) {
+            showFailure("No editions published", "Upload a library in the ETHNIR panel and retry.");
+            return;
+        }
+        ui.showCatalog(currentReleases, presentation.categories, new ReleaseUi.Selection() {
+            @Override public void choose(OnlineRelease selected) {
+                if (loading || isFinishing() || isDestroyed()) return;
+                if (!selected.active()) { showCatalog(); return; }
+                presentationEnabled = false;
+                loading = true;
+                new FileDownloadTask(selected).execute();
+            }
+        }, refreshAction(), closeAction());
     }
 
     private String gameActivity() {
