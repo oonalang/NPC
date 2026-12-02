@@ -99,9 +99,9 @@ public class MainActivity extends Activity {
             loading = false;
             if (isFinishing() || isDestroyed()) return;
             if (catalog == null) { showFailure("Release catalog unavailable", error); return; }
-            if (catalog.releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
             ui.setVideoUrl(catalog.videoUrl);
-            ui.showCatalog(catalog.releases, new ReleaseUi.Selection() {
+            if (catalog.releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
+            ui.showCatalog(catalog, new ReleaseUi.Selection() {
                 @Override public void choose(OnlineRelease selected) {
                     if (loading || isFinishing() || isDestroyed()) return;
                     if (!selected.active()) { showCatalog(); return; }
