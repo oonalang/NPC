@@ -48,6 +48,7 @@
 static void RequestTriggerInitialization();
 static void RequestLicensedFeatures();
 void Init_Thread2();
+void Init_Thread();
 
 
 #include <jni.h>
@@ -201,11 +202,20 @@ static bool hideRecordUnavailable = false;
 int TABG = 1;
 
 EGLBoolean (*old_eglSwapBuffers)(EGLDisplay dpy, EGLSurface surface);
+static std::atomic<unsigned> g_RendererSwapCalls{0};
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
 {
-    eglQuerySurface(dpy, surface, EGL_WIDTH, &g_GlWidth);
-    eglQuerySurface(dpy, surface, EGL_HEIGHT, &g_GlHeight);
-
+    if (!old_eglSwapBuffers) return EGL_FALSE;
+    if (dpy == EGL_NO_DISPLAY || surface == EGL_NO_SURFACE ||
+        eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy)
+        return old_eglSwapBuffers(dpy,surface);
+    EGLint width = 0, height = 0;
+    if (eglQuerySurface(dpy,surface,EGL_WIDTH,&width) != EGL_TRUE ||
+        eglQuerySurface(dpy,surface,EGL_HEIGHT,&height) != EGL_TRUE ||
+        width <= 0 || height <= 0)
+        return old_eglSwapBuffers(dpy,surface);
+    g_GlWidth=width;
+    g_GlHeight=height;
     if (!g_App)
     {
         ImGui::CreateContext();
@@ -215,7 +225,11 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
         io.MouseDoubleClickTime = 0.3f;
         io.MouseDragThreshold = 2.f;
-        ImGui_ImplOpenGL3_Init("#version 300 es");
+        if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+            LOGE("SHAI OpenGL ES3 backend failed to initialize");
+            ImGui::DestroyContext();
+            return old_eglSwapBuffers(dpy,surface);
+        }
 
         ImFontConfig title_config;
         title_config.FontDataOwnedByAtlas = false;
@@ -299,6 +313,8 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         g_App = true;
     }
 
+    if (g_RendererSwapCalls.fetch_add(1, std::memory_order_release) == 0)
+        LOGI("SHAI first initialized EGL frame received");
     ImGuiIO *io = &ImGui::GetIO();
     screenWidth = (float)g_GlWidth;
     screenHeight = (float)g_GlHeight;
@@ -1130,6 +1146,52 @@ static void RequestLicensedFeatures() {
     }).detach();
 }
 
+void Init_RendererThread()
+{
+    LOGI("SHAI renderer bootstrap: waiting for libunity.so");
+    while (!Tools::GetBaseAddress("libunity.so")) sleep(1);
+    bool installed = false;
+    for (unsigned attempt = 0; attempt < 20 && !installed; ++attempt) {
+        void* target = DobbySymbolResolver(OBFUSCATE("libEGL.so"), OBFUSCATE("eglSwapBuffers"));
+        if (target) {
+            const int status = DobbyHook(target, reinterpret_cast<void*>(hook_eglSwapBuffers),
+                                         reinterpret_cast<void**>(&old_eglSwapBuffers));
+            installed = status == 0 && old_eglSwapBuffers != nullptr;
+            LOGI("SHAI direct EGL hook status=%d original=%p", status, old_eglSwapBuffers);
+            if (status == 0 && !old_eglSwapBuffers) {
+                LOGE("SHAI EGL hook returned no original trampoline");
+                return;
+            }
+            break;
+        }
+        sleep(1);
+    }
+    if (!installed && !old_eglSwapBuffers) {
+        xhook_enable_debug(0);
+        const int registered = xhook_register(OBFUSCATE(".*libunity\\.so$"),
+            OBFUSCATE("eglSwapBuffers"), reinterpret_cast<void*>(hook_eglSwapBuffers),
+            reinterpret_cast<void**>(&old_eglSwapBuffers));
+        const int refreshed = registered == 0 ? xhook_refresh(0) : -1;
+        if (registered == 0) xhook_clear();
+        installed = registered == 0 && refreshed == 0 && old_eglSwapBuffers != nullptr;
+        LOGI("SHAI EGL import fallback register=%d refresh=%d original=%p",
+             registered, refreshed, old_eglSwapBuffers);
+    }
+    if (!installed) {
+        LOGE("SHAI renderer hook unavailable; gameplay initialization deferred");
+        return;
+    }
+    unsigned waited = 0;
+    while (g_RendererSwapCalls.load(std::memory_order_acquire) == 0) {
+        sleep(1);
+        if (++waited % 10 == 0)
+            LOGE("SHAI EGL hook has no initialized frames after %u seconds", waited);
+    }
+    LOGI("SHAI renderer first frame confirmed; starting gameplay initialization");
+    std::thread(Init_Thread).detach();
+    std::thread(Skins_Thread).detach();
+}
+
 void Init_Thread()
 {
     while (!m_unity)
@@ -1160,27 +1222,7 @@ MemoryPatch::createWithHex("libanogs.so", 0x455A80, "00 00 80 D2 C0 03 5F D6").M
 MemoryPatch::createWithHex("libanogs.so", 0x48CF20, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x497244, "00 00 80 D2 C0 03 5F D6").Modify();
 MemoryPatch::createWithHex("libanogs.so", 0x501210, "00 00 80 D2 C0 03 5F D6").Modify();
-    // xhook patches the import slot; no executable page remapping is required.
-    xhook_enable_debug(0);
-    const int registration = xhook_register(OBFUSCATE(".*libunity\\.so$"),
-        OBFUSCATE("eglSwapBuffers"), reinterpret_cast<void*>(hook_eglSwapBuffers),
-        reinterpret_cast<void**>(&old_eglSwapBuffers));
-    const int refreshed = registration == 0 ? xhook_refresh(0) : -1;
-    if (registration == 0) xhook_clear();
-    if (registration == 0 && refreshed == 0 && old_eglSwapBuffers) {
-        LOGI("ImGui EGL import hook installed");
-    } else if (old_eglSwapBuffers) {
-        LOGE("EGL import hook reported an error (register=%d, refresh=%d)", registration, refreshed);
-    } else {
-        // Unity may resolve EGL directly on newer Android releases.
-        void* egl = DobbySymbolResolver(OBFUSCATE("libEGL.so"), OBFUSCATE("eglSwapBuffers"));
-        if (egl && DobbyHook(egl, reinterpret_cast<void*>(hook_eglSwapBuffers),
-                reinterpret_cast<void**>(&old_eglSwapBuffers)) == 0 && old_eglSwapBuffers) {
-            LOGI("ImGui EGL direct hook installed");
-        } else {
-            LOGE("ImGui EGL hook unavailable (register=%d, refresh=%d)", registration, refreshed);
-        }
-    }
+
 }
 
 __attribute__((constructor))
@@ -1194,8 +1236,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     jvm = vm;
     VM = vm;
     ZEL_SetVM(vm);
-    std::thread(Init_Thread).detach();
+    LOGI("SHAI JNI_OnLoad: starting renderer bootstrap");
+    std::thread(Init_RendererThread).detach();
     std::thread(Init_Thread2).detach();
-    std::thread(Skins_Thread).detach();
     return JNI_VERSION_1_6;
 }
