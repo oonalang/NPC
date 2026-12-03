@@ -66,9 +66,8 @@ inline void Uptime(char* out,std::size_t size,double seconds) {
     std::snprintf(out,size,"%02d:%02d:%02d",total/3600,(total/60)%60,total%60);
 }
 inline void Card(ImDrawList* draw,ImVec2 lo,ImVec2 size,float scale) {
-    clay::Surface(draw,lo,lo+size,18.f*scale,false);
-    draw->AddLine(lo+ImVec2(19,1)*scale,lo+ImVec2(size.x-19.f*scale,scale),
-        IM_COL32(236,224,255,20),scale);
+    draw->AddRectFilled(lo,lo+size,Color(c::child::background),velocity_style::cardRounding*scale);
+    draw->AddRect(lo,lo+size,Color(c::widget::outlinecolor),velocity_style::cardRounding*scale);
 }
 inline void Metric(ImDrawList* draw,ImVec2 lo,ImVec2 size,float scale,const char* label,const char* value,int kind) {
     Card(draw,lo,size,scale);

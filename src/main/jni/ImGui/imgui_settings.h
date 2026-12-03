@@ -2,6 +2,7 @@
 #define IMGUI_SETTINGS_H
 
 #include "imgui.h"
+#include "VelocityStyle.h"
 #include "../System/Texture/box_shadow.h"
 
 extern float menu[4];
@@ -150,46 +151,44 @@ namespace c
 
     inline void ApplyTheme()
     {
-        accent = ImColor(177, 110, 245);
-        separator = ImColor(34, 34, 42);
-
-        bg::background = ImColor(8, 8, 11, 232);
-        child::background = ImColor(16, 16, 21, 224);
-        child::cap = ImColor(22, 22, 28, 232);
-        child::padding = 13.0f;
-        child::spacing = 13.0f;
-
-        page::background_active = ImColor(32, 30, 42, 255);
-        page::background = ImColor(19, 19, 24, 210);
-        page::text_hov = ImColor(244, 244, 248);
-        page::text = ImColor(140, 140, 152);
-
-        elements::background_hovered = ImColor(30, 30, 38, 214);
-        elements::background = ImColor(19, 19, 24, 190);
-
-        checkbox::mark = ImColor(8, 8, 11);
-        checkbox::background_on = ImColor(177, 110, 245);
-        checkbox::background_off = ImColor(46, 46, 55);
-        checkbox::circle_inactive = ImColor(140, 140, 152);
-
-        text::text_active = ImColor(244, 244, 248);
-        text::text_hov = ImColor(198, 198, 210);
-        text::text = ImColor(140, 140, 152);
-
-        widget::background = ImColor(20, 20, 26, 210);
-        widget::outlinecolor = ImColor(58, 58, 70, 190);
-
-        button::background = ImColor(20, 20, 26, 210);
-        button::background_hovered = ImColor(34, 34, 42, 224);
-        button::background_active = ImColor(28, 28, 36, 240);
-        button::outline = ImColor(70, 70, 84, 190);
-
+        accent = velocity_style::accents[0];
+        separator = ImColor(52, 53, 61);
+        bg::background = ImColor(34, 35, 40, 250);
+        child::background = ImColor(26, 27, 31, 250);
+        child::cap = ImColor(36, 37, 43);
+        child::rounding = velocity_style::cardRounding;
+        child::padding = 10.f;
+        child::spacing = 5.f;
+        page::background_active = accent;
+        page::background = ImColor(28, 29, 34);
+        page::text_hov = ImColor(235, 236, 242);
+        page::text = ImColor(145, 147, 162);
+        elements::background_hovered = ImColor(44, 45, 53);
+        elements::background = ImColor(25, 26, 30);
+        checkbox::mark = ImColor(29, 29, 36);
+        checkbox::background_on = accent;
+        checkbox::background_off = ImColor(43, 44, 51);
+        checkbox::circle_inactive = ImColor(145, 147, 162);
+        text::text_active = ImColor(235, 236, 242);
+        text::text_hov = ImColor(200, 201, 212);
+        text::text = ImColor(145, 147, 162);
+        widget::background = ImColor(21, 22, 26);
+        widget::outlinecolor = separator;
+        button::background = ImColor(29, 30, 35);
+        button::background_hovered = ImColor(44, 45, 53);
+        button::background_active = ImColor(51, 52, 62);
+        button::outline = separator;
         ImGuiStyle& style = ImGui::GetStyle();
-        style.ScrollbarSize = 10.0f;
-        style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(1.0f, 1.0f, 1.0f, 0.05f);
-        style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.69f, 0.43f, 0.96f, 0.68f);
-        style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.69f, 0.43f, 0.96f, 0.90f);
-        style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.69f, 0.43f, 0.96f, 1.0f);
+        style.FrameRounding = 4.f;
+        style.PopupRounding = 5.f;
+        style.ScrollbarSize = 6.f;
+        style.Colors[ImGuiCol_Text] = text::text_hov;
+        style.Colors[ImGuiCol_TextDisabled] = text::text;
+        style.Colors[ImGuiCol_Separator] = separator;
+        style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+        style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(.72f, .73f, .96f, .45f);
+        style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(.72f, .73f, .96f, .70f);
+        style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(.72f, .73f, .96f, 1.f);
     }
 
     inline void DrawWindowShadow(const ImVec2& menuSize)
@@ -238,7 +237,9 @@ namespace c
 
 namespace main_runtime_theme
 {
-    inline float g_menuHue = 0.75f;
+    inline float g_menuHue = .6280488f;
+    inline float g_menuSaturation = .3215686f;
+    inline float g_menuValue = 1.f;
 
     // ============================================================
     // THEME SYSTEM
@@ -276,16 +277,16 @@ namespace main_runtime_theme
     inline ThemePalette g_themes[THEME_COUNT] = {
         {
             "SLATE",
-            IM_COL32(8, 8, 11, 232),
-            IM_COL32(16, 16, 21, 224),
-            IM_COL32(22, 22, 28, 232),
-            IM_COL32(11, 11, 15, 198),
-            IM_COL32(12, 12, 16, 220),
-            IM_COL32(12, 12, 16, 214),
-            IM_COL32(244, 244, 248, 255),
-            IM_COL32(140, 140, 152, 190),
-            IM_COL32(40, 40, 50, 180),
-            0.75f, 0.55f, 0.96f,
+            IM_COL32(34, 35, 40, 250),
+            IM_COL32(26, 27, 31, 250),
+            IM_COL32(36, 37, 43, 255),
+            IM_COL32(29, 30, 35, 255),
+            IM_COL32(25, 26, 30, 255),
+            IM_COL32(25, 26, 30, 255),
+            IM_COL32(235, 236, 242, 255),
+            IM_COL32(145, 147, 162, 255),
+            IM_COL32(52, 53, 61, 255),
+            .6280488f, .3215686f, 1.f,
         },
         {
             "NIGHT",
@@ -298,7 +299,7 @@ namespace main_runtime_theme
             IM_COL32(238, 238, 246, 255),
             IM_COL32(126, 128, 148, 190),
             IM_COL32(34, 34, 46, 180),
-            0.75f, 0.55f, 0.96f,
+            0.66f, 0.25f, 0.96f,
         },
         {
             "FOREST",
@@ -311,7 +312,7 @@ namespace main_runtime_theme
             IM_COL32(240, 244, 242, 255),
             IM_COL32(134, 144, 140, 190),
             IM_COL32(38, 46, 42, 180),
-            0.75f, 0.55f, 0.96f,
+            0.66f, 0.25f, 0.96f,
         },
         {
             "BLOOD",
@@ -324,7 +325,7 @@ namespace main_runtime_theme
             IM_COL32(246, 240, 242, 255),
             IM_COL32(148, 132, 138, 190),
             IM_COL32(48, 38, 42, 180),
-            0.75f, 0.55f, 0.96f,
+            0.66f, 0.25f, 0.96f,
         },
         {
             "LIGHT",
@@ -337,7 +338,7 @@ namespace main_runtime_theme
             IM_COL32(18, 18, 24, 255),
             IM_COL32(120, 120, 134, 190),
             IM_COL32(206, 206, 216, 180),
-            0.75f, 0.55f, 0.96f,
+            0.66f, 0.25f, 0.96f,
         },
     };
 
@@ -349,6 +350,8 @@ namespace main_runtime_theme
 
         // Apply accent hue
         g_menuHue = t.accentHue;
+        g_menuSaturation = t.accentSat;
+        g_menuValue = t.accentVal;
         ImGui::ColorConvertHSVtoRGB(t.accentHue, t.accentSat, t.accentVal,
             menu[0], menu[1], menu[2]);
         menu[3] = 1.0f;
@@ -391,8 +394,18 @@ namespace main_runtime_theme
 
     inline void ApplyAccentFromHue()
     {
-        ImGui::ColorConvertHSVtoRGB(g_menuHue, 0.55f, 0.96f, menu[0], menu[1], menu[2]);
+        ImGui::ColorConvertHSVtoRGB(g_menuHue, g_menuSaturation, g_menuValue, menu[0], menu[1], menu[2]);
         menu[3] = 1.0f;
+    }
+
+    inline void ApplyAccentPreset(int preset)
+    {
+        if (preset < 0 || preset >= IM_ARRAYSIZE(velocity_style::accents)) return;
+        const auto color = velocity_style::accents[preset];
+        ImGui::ColorConvertRGBtoHSV(color.x, color.y, color.z,
+            g_menuHue, g_menuSaturation, g_menuValue);
+        ApplyAccentFromHue();
+        c::accent = color;
     }
 
     inline float GetContentPadding()
@@ -422,80 +435,28 @@ namespace main_runtime_theme
 
     inline void ApplyThemeState()
     {
-        c::scale = 1.15f;
-        c::widget_scale = 1.45f;
-        const float childPadding = GetChildPadding();
-        c::accent = ImColor(GetAccentVec4());
-        c::separator = ImColor(0.0f, 0.0f, 0.0f, 0.0f);
-
-        // Read from active theme palette for base background colors
-        const ThemePalette& tp = g_themes[g_activeTheme];
-        const ImVec4 bgW  = ImGui::ColorConvertU32ToFloat4(tp.bgWindow);
-        const ImVec4 bgCh = ImGui::ColorConvertU32ToFloat4(tp.bgChild);
-        const ImVec4 bgCo = ImGui::ColorConvertU32ToFloat4(tp.bgContent);
-        const ImVec4 tAct = ImGui::ColorConvertU32ToFloat4(tp.textActive);
-        const ImVec4 tMut = ImGui::ColorConvertU32ToFloat4(tp.textMuted);
-
-        c::bg::background = ImColor(bgW.x, bgW.y, bgW.z, 0.50f);
-        c::child::background = GetActiveTabBackgroundColor();
-        c::child::cap = ImColor(bgCh.x, bgCh.y, bgCh.z, 0.88f);
-        c::child::padding = childPadding / c::scale;
-        c::child::spacing = childPadding / c::scale;
-
-        c::page::background_active = ImColor(GetAccentTint(0.28f, 0.55f));
-        c::page::background = ImColor(bgCo.x, bgCo.y, bgCo.z, 0.60f);
-        c::page::text_hov = ImColor(tAct.x, tAct.y, tAct.z, 1.0f);
-        c::page::text = ImColor(tMut.x, tMut.y, tMut.z, 0.96f);
-
-        // Elements tinted from theme bg
-        c::elements::background_hovered = ImColor(
-            ImClamp(bgCh.x + 0.04f, 0.f, 1.f),
-            ImClamp(bgCh.y + 0.04f, 0.f, 1.f),
-            ImClamp(bgCh.z + 0.04f, 0.f, 1.f), 0.86f);
-        c::elements::background = ImColor(bgCo.x, bgCo.y, bgCo.z, 0.70f);
-
-        c::checkbox::mark = ImColor(bgW.x, bgW.y, bgW.z, 1.0f);
-        c::checkbox::background_on = ImColor(GetAccentTint(0.92f, 0.96f));
-        c::checkbox::background_off = ImColor(
-            ImClamp(bgCh.x + 0.06f, 0.f, 1.f),
-            ImClamp(bgCh.y + 0.06f, 0.f, 1.f),
-            ImClamp(bgCh.z + 0.06f, 0.f, 1.f), 0.90f);
-        c::checkbox::circle_inactive = ImColor(
-            ImClamp(tMut.x * 0.75f, 0.f, 1.f),
-            ImClamp(tMut.y * 0.75f, 0.f, 1.f),
-            ImClamp(tMut.z * 0.75f, 0.f, 1.f), 0.90f);
-
-        c::text::text_active = ImColor(tAct.x, tAct.y, tAct.z, 1.0f);
-        c::text::text_hov = ImColor(GetAccentTint(0.90f, 0.92f));
-        c::text::text = ImColor(tMut.x, tMut.y, tMut.z, 0.95f);
-
-        c::widget::background = ImColor(bgCo.x, bgCo.y, bgCo.z, 0.76f);
-        c::widget::outlinecolor = ImColor(
-            ImClamp(bgCh.x + 0.08f, 0.f, 1.f),
-            ImClamp(bgCh.y + 0.08f, 0.f, 1.f),
-            ImClamp(bgCh.z + 0.08f, 0.f, 1.f), 0.68f);
-
-        c::button::background = ImColor(bgCo.x, bgCo.y, bgCo.z, 0.80f);
-        c::button::background_hovered = ImColor(
-            ImClamp(bgCh.x + 0.06f, 0.f, 1.f),
-            ImClamp(bgCh.y + 0.06f, 0.f, 1.f),
-            ImClamp(bgCh.z + 0.06f, 0.f, 1.f), 0.88f);
-        c::button::background_active = ImColor(
-            ImClamp(bgCh.x + 0.10f, 0.f, 1.f),
-            ImClamp(bgCh.y + 0.10f, 0.f, 1.f),
-            ImClamp(bgCh.z + 0.10f, 0.f, 1.f), 0.92f);
-        c::button::outline = ImColor(GetAccentTint(0.55f, 0.48f));
-
-        // Scrollbar tinted from accent
-        ImGuiStyle& style = ImGui::GetStyle();
-        style.ScrollbarSize = 10.0f;
-        style.ScrollbarRounding = 5.0f;
-        const ImVec4& ac = c::accent;
-        style.Colors[ImGuiCol_ScrollbarBg]          = ImVec4(1.0f, 1.0f, 1.0f, 0.05f);
-        style.Colors[ImGuiCol_ScrollbarGrab]         = ImVec4(ac.x, ac.y, ac.z, 0.68f);
-        style.Colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(ac.x, ac.y, ac.z, 0.90f);
-        style.Colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(ac.x, ac.y, ac.z, 1.0f);
+        c::ApplyTheme();
+        c::scale = 1.f;
+        c::widget_scale = 1.f;
+        const auto& palette = g_themes[g_activeTheme];
+        c::accent = GetAccentVec4();
+        c::bg::background = ImGui::ColorConvertU32ToFloat4(palette.bgWindow);
+        c::child::background = ImGui::ColorConvertU32ToFloat4(palette.bgChild);
+        c::child::cap = ImGui::ColorConvertU32ToFloat4(palette.bgCap);
+        c::separator = ImGui::ColorConvertU32ToFloat4(palette.border);
+        c::widget::outlinecolor = c::separator;
+        c::checkbox::background_on = c::accent;
+        c::text::text_active = ImGui::ColorConvertU32ToFloat4(palette.textActive);
+        c::text::text = ImGui::ColorConvertU32ToFloat4(palette.textMuted);
+        c::page::background_active = c::accent;
+        c::page::text = c::text::text;
+        auto& style = ImGui::GetStyle();
+        style.ItemSpacing = ImVec2(8.f, 5.f);
+        style.Colors[ImGuiCol_Text] = c::text::text_hov;
+        style.Colors[ImGuiCol_TextDisabled] = c::text::text;
+        style.Colors[ImGuiCol_Separator] = c::separator;
     }
+
 }
 
 #endif // IMGUI_SETTINGS_H

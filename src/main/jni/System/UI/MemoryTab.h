@@ -26,13 +26,13 @@ inline bool CategoryButton(int index,ImVec2 size) {
     const bool pressed=raw&&(!custom::touch::Applies()||custom::touch::Tap());
     const bool active=static_cast<int>(selected)==index;
     auto* draw=ImGui::GetWindowDrawList();
-    draw->AddRectFilled(lo,lo+size,ImGui::GetColorU32(active?ImVec4(c::accent.x,c::accent.y,c::accent.z,.25f):ImVec4(.14f,.13f,.19f,.80f)),10.f*c::scale);
-    draw->AddRect(lo,lo+size,ImGui::GetColorU32(active?ImVec4(c::accent.x,c::accent.y,c::accent.z,.65f):ImVec4(.8f,.77f,.9f,.14f)),10.f*c::scale);
+    draw->AddRectFilled(lo,lo+size,ImGui::GetColorU32(active?c::accent:c::elements::background),4.f*c::scale);
+    draw->AddRect(lo,lo+size,ImGui::GetColorU32(active?c::accent:c::widget::outlinecolor),4.f*c::scale);
     auto* font=ImGui::GetFont();float fontSize=ImGui::GetFontSize();
     const auto measured=font->CalcTextSizeA(fontSize,FLT_MAX,0,labels[index]);
     fontSize*=ImMin(1.f,ImMax(1.f,size.x-16.f*c::scale)/ImMax(1.f,measured.x));
     const auto textSize=font->CalcTextSizeA(fontSize,FLT_MAX,0,labels[index]);
-    draw->AddText(font,fontSize,lo+(size-textSize)*.5f,ImGui::GetColorU32(active?c::text::text_active:c::text::text_hov),labels[index]);
+    draw->AddText(font,fontSize,lo+(size-textSize)*.5f,ImGui::GetColorU32(active?c::checkbox::mark:c::text::text_hov),labels[index]);
     if(pressed) {selected=static_cast<Category>(index);ui_sounds::Play(ui_sounds::Cue::Click);}
     ImGui::PopID();return pressed;
 }

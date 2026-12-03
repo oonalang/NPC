@@ -40,6 +40,7 @@
 #include "Trigger/TriggerOverlay.h"
 #include "CaptureOverlay/HideRecord.h"
 #include "System/UI/TriggerTab.h"
+#include "System/UI/CompactShell.h"
 #include "System/UI/AuthenticateFlow.h"
 #include "System/UI/ReducedMotion.h"
 #include "System/UI/HomeTab.h"
@@ -230,7 +231,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         font::inter_semibold = io.Fonts->AddFontFromMemoryTTF(
             (void*)inter_semibold,
             sizeof(inter_semibold),
-            20.f,
+            16.f,
             &inter_config
         );
 
@@ -573,7 +574,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
             float openAlpha = 0.2f + 0.8f * openEase;
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, openAlpha);
 
-            ImVec2 mainWindowSize = ImVec2(1220.f, 540.f);
+            ImVec2 mainWindowSize = compact_ui::WindowSize(displaySize);
             mainWindowSize.x = ImMin(mainWindowSize.x, displaySize.x);
             mainWindowSize.y = ImMin(mainWindowSize.y, displaySize.y);
             ImGui::SetNextWindowPos(viewportCenter, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -584,6 +585,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
                 "@Npc00000000000000000000000000000",
                 nullptr,
                 ImGuiWindowFlags_NoTitleBar |
+                ImGuiWindowFlags_NoResize |
                 ImGuiWindowFlags_NoBringToFrontOnFocus |
                 ImGuiWindowFlags_NoScrollbar |
                 ImGuiWindowFlags_NoSavedSettings |
@@ -611,97 +613,14 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
                     c::UpdateTheme(runtimeState.dark, menu, ImGui::GetIO().DeltaTime);
                     main_runtime_theme::ApplyThemeState();
 
-                    const ImVec2 runtimeWindowSize = ImGui::GetWindowSize();
-                    const ImVec2 runtimeWindowPos = ImGui::GetWindowPos();
-                    ImDrawList *runtimeDrawList = ImGui::GetWindowDrawList();
-
-                    {
-                        const ImVec2 shellMin(runtimeWindowPos.x + 1.0f, runtimeWindowPos.y + 1.0f);
-                        const ImVec2 shellMax(runtimeWindowPos.x + runtimeWindowSize.x - 1.0f, runtimeWindowPos.y + runtimeWindowSize.y - 1.0f);
-                        clay::Backdrop(runtimeDrawList, shellMin, shellMax, 28.f, .76f);
-
-                    }
-
-                    const float outerPad = 14.0f;
-                    const float layoutGap = 8.0f;
-                    const float contentPadding = 10.0f;
-                    const float columnGap = 10.0f;
-                    const float headerHeight = 64.0f;
-                    const float sidebarWidth = 190.0f;
-                    const float closeHeaderWidth = 72.0f;
-
-                    const float sidebarLeft = runtimeWindowPos.x + outerPad;
-                    const float contentLeft = sidebarLeft + sidebarWidth + layoutGap;
-                    const float contentRight = runtimeWindowPos.x + runtimeWindowSize.x - outerPad;
-                    const float headerTop = runtimeWindowPos.y + outerPad;
-                    const float headerWidth = contentRight - contentLeft;
-                    const float headerMainWidth = ImMax(0.0f, headerWidth - closeHeaderWidth - layoutGap);
-                    const ImVec2 headerMin(contentLeft, headerTop);
-                    const ImVec2 headerMax(contentLeft + headerMainWidth, headerTop + headerHeight);
-                    const ImVec2 closeCardMin(headerMax.x + layoutGap, headerTop);
-                    const ImVec2 closeCardSize(closeHeaderWidth, headerHeight);
-
-                    const ImVec2 hostMin(contentLeft, headerTop + headerHeight + layoutGap);
-                    const ImVec2 hostMax(contentRight, runtimeWindowPos.y + runtimeWindowSize.y - outerPad);
-                    const ImVec2 contentInnerMin(hostMin.x + contentPadding, hostMin.y + contentPadding);
-                    const ImVec2 contentInnerSize(
-                        ImMax(0.0f, (hostMax.x - hostMin.x) - contentPadding * 2.0f),
-                        ImMax(0.0f, (hostMax.y - hostMin.y) - contentPadding * 2.0f)
-                    );
-
-                    runtimeState.page = ImClamp(runtimeState.page, 1, 7);
-                    runtimeState.activeTab = ImClamp(runtimeState.activeTab, 1, 7);
-
-                    custom::shell::DrawBrandHeader(headerMin, headerMax);
-
-                    if (custom::shell::DrawCloseCard(closeCardMin, closeCardSize)) {
-                        runtime_preview_menu::CollapseMenu(runtimeState);
-                    }
-
-                    const ImVec2 railMin(sidebarLeft, headerTop);
-                    const ImVec2 railMax(sidebarLeft + sidebarWidth, hostMax.y);
-
-                    clay::Backdrop(runtimeDrawList, railMin, railMax, 22.f, .88f);
-
-                    static const char *sidebarIcons[] = {
-                        ICON_FA_HOME,
-                        ICON_FA_EYE,
-                        ICON_FA_CROSSHAIRS,
-                        ICON_FA_BULLSEYE,
-                        ICON_FA_MICROCHIP,
-                        ICON_FA_MAGIC,
-                        ICON_FA_COG
-                    };
-                    static const char *sidebarLabels[] = {
-                        "Home", "ESP", "Aimbot", "Trigger", "Memory", "Skins", "Settings"
-                    };
-                    const int sidebarButtonCount = IM_ARRAYSIZE(sidebarIcons);
-                    const float sidebarButtonGap = 6.0f;
-                    const float sidebarTopInset = 12.0f;
-                    const float sidebarBottomInset = 12.0f;
-                    const float availableRailHeight = ImMax(0.0f, (railMax.y - railMin.y) - sidebarTopInset - sidebarBottomInset - sidebarButtonGap * (sidebarButtonCount - 1));
-                    const float sidebarButtonHeight = ImClamp(availableRailHeight / (float)sidebarButtonCount, 30.0f, 64.0f);
-                    const float sidebarStartY = railMin.y + sidebarTopInset;
-                    const ImVec2 sidebarButtonSize(sidebarWidth, sidebarButtonHeight);
-                    for (int i = 0; i < sidebarButtonCount; ++i) {
-                        const ImVec2 buttonMin(railMin.x, sidebarStartY + i * (sidebarButtonHeight + sidebarButtonGap));
-                        if (runtime_preview_menu::DrawRuntimeSidebarButton(("##runtime_sidebar_" + std::to_string(i)).c_str(), sidebarIcons[i], sidebarLabels[i], runtimeState.page == (i + 1), buttonMin, sidebarButtonSize)) {
-                            runtimeState.page = i + 1;
-                        }
-                    }
-
-                    runtimeState.tabAlpha = ImClamp(
-                        runtimeState.tabAlpha + (4.0f * ImGui::GetIO().DeltaTime * (runtimeState.page == runtimeState.activeTab ? 1.0f : -1.0f)),
-                        0.0f,
-                        1.0f
-                    );
-                    if (runtimeState.tabAlpha == 0.0f && runtimeState.tabAdd == 0.0f) {
-                        runtimeState.activeTab = runtimeState.page;
-                    }
-
-                    clay::Backdrop(runtimeDrawList, hostMin, hostMax, 22.f, .93f);
-
-                    ImGui::SetCursorScreenPos(contentInnerMin + ImVec2((1.0f - runtimeState.tabAlpha) * 14.0f, (1.0f - runtimeState.tabAlpha) * 4.0f));
+                    const auto shell = compact_ui::Draw(runtimeState.page);
+                    if (shell.collapse) CollapseMenu(runtimeState);
+                    runtimeState.activeTab = runtimeState.page;
+                    runtimeState.tabAlpha = 1.f;
+                    runtimeState.tabAdd = 0.f;
+                    const float columnGap = 8.f;
+                    const ImVec2 contentInnerSize = shell.contentSize;
+                    ImGui::SetCursorScreenPos(shell.contentMin);
                     ImGui::BeginChild("##RuntimeContentHost", contentInnerSize, false, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar);
                     {
                         const bool pushedContentFont = (font::inter_semibold != nullptr);

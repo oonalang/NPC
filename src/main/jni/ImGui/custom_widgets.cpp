@@ -690,54 +690,27 @@ namespace custom
         if (size.x <= 0.0f) size.x = ImMax(content_avail.x + size.x, 4.0f * c::scale);
         if (size.y <= 0.0f) size.y = ImMax(content_avail.y + size.y, 4.0f * c::scale);
 
-        const float rounding = 11.0f * c::scale;
-        const float cap_height = cap ? 34.0f * c::scale : 0.0f;
+        const float rounding = velocity_style::cardRounding * c::scale;
+        const float cap_height = cap ? 30.f * c::scale : 0.f;
         const ImVec2 panel_min = parent_window->DC.CursorPos;
         const ImVec2 panel_max = panel_min + size;
-        SetNextWindowPos(panel_min + ImVec2(0.0f, cap_height));
-        SetNextWindowSize(size - ImVec2(0.0f, cap_height));
-
+        SetNextWindowPos(panel_min + ImVec2(0.f, cap_height));
+        SetNextWindowSize(size - ImVec2(0.f, cap_height));
         ImDrawList* draw = GetWindowDrawList();
-        clay::Surface(draw, panel_min, panel_max, rounding, true);
-
+        draw->AddRectFilled(panel_min, panel_max, GetColorU32(c::child::background), rounding);
+        draw->AddRect(panel_min, panel_max, GetColorU32(c::widget::outlinecolor), rounding);
         if (cap) {
-            const ImVec2 cap_max(panel_max.x, panel_min.y + cap_height);
-            draw->AddRectFilled(panel_min, cap_max, IM_COL32(48, 46, 63, 210), rounding, ImDrawFlags_RoundCornersTop);
-
             const char* name_end = name ? FindRenderedTextEnd(name) : nullptr;
-            if (name != nullptr && name_end != name) {
-                const ImVec2 title_size = CalcTextSize(name, name_end);
-                float text_x = 12.0f * c::scale;
-                if (F107 != nullptr) {
-                    const char* icon = GetChildCapIcon(name, name_end);
-                    if (icon != nullptr) {
-                        const float icon_size = 10.8f * c::scale;
-                        const ImVec2 icon_text_size = F107->CalcTextSizeA(icon_size, FLT_MAX, 0.0f, icon);
-                        draw->AddText(
-                            F107,
-                            icon_size,
-                            panel_min + ImVec2(text_x, ImMax(6.0f * c::scale, (cap_height - icon_text_size.y) * 0.5f - 1.0f * c::scale)),
-                            GetColorU32(c::accent),
-                            icon
-                        );
-                        text_x += icon_text_size.x + 7.0f * c::scale;
-                    }
-                }
-                const ImVec2 title_pos = panel_min + ImVec2(text_x, ImMax(6.0f * c::scale, (cap_height - title_size.y) * 0.5f - 2.0f * c::scale));
-                draw->AddText(title_pos, GetColorU32(c::text::text_active), name, name_end);
-                draw->AddLine(
-                    ImVec2(title_pos.x, title_pos.y + title_size.y + 2.0f * c::scale),
-                    ImVec2(title_pos.x + title_size.x + 3.0f * c::scale, title_pos.y + title_size.y + 1.0f * c::scale),
-                    main_runtime_theme::GetAccentTintU32(0.85f, 0.65f),
-                    1.0f * c::scale
-                );
+            if (name && name_end != name) {
+                const auto title_size = CalcTextSize(name, name_end);
+                draw->PushClipRect(panel_min, panel_max, true);
+                draw->AddText(panel_min + ImVec2(10.f * c::scale, (cap_height - title_size.y) * .5f),
+                    GetColorU32(c::text::text), name, name_end);
+                draw->PopClipRect();
             }
-            draw->AddLine(
-                ImVec2(panel_min.x + 12.0f * c::scale, cap_max.y - 0.5f),
-                ImVec2(panel_max.x - 12.0f * c::scale, cap_max.y - 0.5f),
-                IM_COL32(255, 255, 255, 10),
-                1.0f
-            );
+            draw->AddLine(panel_min + ImVec2(1.f, cap_height),
+                ImVec2(panel_max.x - 1.f, panel_min.y + cap_height),
+                GetColorU32(c::widget::outlinecolor));
         }
 
         const char* temp_window_name;
@@ -1220,76 +1193,30 @@ namespace custom
     {
         ImGuiWindow* window = GetCurrentWindow();
         if (window->SkipItems) return false;
-
-        ImGuiContext& g = *GImGui;
         const ImGuiID id = window->GetID(label);
-        const float height = 30.0f * c::scale;
-        const float pillW = 60.0f * c::scale;
-        const float pillH = 24.0f * c::scale;
-        const float w = GetContentRegionMax().x - GetStyle().WindowPadding.x;
-
+        const float height = ImMax(28.f * c::scale, GetFontSize() + 8.f * c::scale);
+        const float side = 13.f * c::scale;
         const ImVec2 pos = window->DC.CursorPos;
-        const ImRect total(pos, pos + ImVec2(w, height));
+        const ImRect total(pos, pos + ImVec2(GetContentRegionAvail().x, height));
         ItemSize(total);
         if (!ItemAdd(total, id)) return false;
-
         bool hovered, held;
-        bool pressed = GestureButtonBehavior(total, id, &hovered, &held,0,*v?ui_sounds::Cue::ToggleOff:ui_sounds::Cue::ToggleOn);
-        if (pressed) {
-            *v = !*v;
-            MarkItemEdited(id);
-        }
-
-        struct switch_state { float knob; float press; float hover; clay::Spring position, expansion; };
-        static std::map<ImGuiID, switch_state> anim;
-        auto it = anim.find(id);
-        if (it == anim.end()) {
-            switch_state init;
-            init.knob = *v ? 1.0f : 0.0f;
-            init.press = 0.0f;
-            init.hover = 0.0f;
-            init.position.value = init.knob;
-            anim.insert({ id, init });
-            it = anim.find(id);
-        }
-        switch_state& state = it->second;
-        const float dt = g.IO.DeltaTime;
-        state.position.Step(*v ? 1.f : 0.f, dt);
-        state.knob = ImClamp(state.position.value, 0.f, 1.f);
-        const float moving = ImClamp(std::fabs((*v ? 1.f : 0.f) - state.knob) * 5.f, 0.f, 1.f);
-        state.expansion.Step(held ? 1.f : moving, dt);
-        state.press = ImLerp(state.press, held ? 1.0f : 0.0f, ImMin(1.0f, dt * 20.0f));
-        state.hover = ImLerp(state.hover, hovered ? 1.0f : 0.0f, ImMin(1.0f, dt * 14.0f));
-
-        ImDrawList* draw = window->DrawList;
-        const float grow = state.press * 2.0f * c::scale;
-        const float pillX = total.Max.x - pillW;
-        const float pillY = pos.y + (height - pillH) * 0.5f - grow * 0.5f;
-        const ImVec2 pMin(pillX, pillY);
-        const ImVec2 pMax(pillX + pillW, pillY + pillH + grow);
-        const float rounding = (pMax.y - pMin.y) * 0.5f;
-
-        const ImVec4 track = ImLerp(ImVec4(0.17f, 0.17f, 0.21f, 1.0f), c::accent, state.knob);
-        draw->AddRectFilled(pMin, pMax, GetColorU32(track), rounding);
-        draw->AddRectFilled(pMin, pMax, GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.05f + state.hover * 0.04f + state.press * 0.10f)), rounding);
-        draw->AddRect(pMin, pMax, GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.10f + state.hover * 0.06f + state.press * 0.12f)), rounding, 0, 1.0f);
-
-        const float expansion = ImClamp(state.expansion.value, 0.f, 1.f);
-        const float inset = 3.f * c::scale;
-        const float knobH = pillH - inset * 2.f + expansion * 3.f * c::scale;
-        const float knobW = knobH * (1.f + expansion * .52f);
-        const float centerX = ImLerp(pMin.x + inset + knobW * .5f,
-                                    pMax.x - inset - knobW * .5f, state.knob);
-        const float centerY = (pMin.y + pMax.y) * .5f;
-        clay::Glass(draw, ImVec2(centerX - knobW*.5f, centerY - knobH*.5f),
-                    ImVec2(centerX + knobW*.5f, centerY + knobH*.5f), knobH*.5f, expansion);
-
-        draw->AddText(
-            ImVec2(pos.x, pos.y + (height - CalcTextSize(label).y) * 0.5f),
-            GetColorU32(ImLerp(c::text::text_hov, c::text::text_active, state.hover)),
-            label
-        );
-
+        const bool pressed = GestureButtonBehavior(total, id, &hovered, &held, 0,
+            *v ? ui_sounds::Cue::ToggleOff : ui_sounds::Cue::ToggleOn);
+        if (pressed) {*v = !*v; MarkItemEdited(id);}
+        auto* draw = window->DrawList;
+        const ImVec2 box = pos + ImVec2(0, (height - side) * .5f);
+        draw->AddRectFilled(box, box + ImVec2(side, side),
+            GetColorU32(*v ? c::checkbox::background_on : c::checkbox::background_off), velocity_style::checkboxRounding);
+        draw->AddRect(box, box + ImVec2(side, side),
+            GetColorU32(hovered ? c::accent : c::widget::outlinecolor), velocity_style::checkboxRounding);
+        const char* label_end = FindRenderedTextEnd(label);
+        const auto label_size = CalcTextSize(label, label_end);
+        const ImVec2 label_pos = pos + ImVec2(side + 9.f * c::scale, (height - label_size.y) * .5f);
+        draw->PushClipRect(label_pos, total.Max, true);
+        draw->AddText(label_pos, GetColorU32(hovered ? c::text::text_active : c::text::text_hov), label, label_end);
+        draw->PopClipRect();
+        if (hovered && label_pos.x + label_size.x > total.Max.x) SetTooltip("%.*s", int(label_end - label), label);
         return pressed;
     }
 
@@ -1406,6 +1333,7 @@ namespace custom
             anim.insert({ id, begin_state() });
             it_anim = anim.find(id);
             it_anim->second.want_open = false;
+            it_anim->second.text = c::text::text_active;
         }
 
         bool popup_open = IsPopupOpen(popup_id, ImGuiPopupFlags_None);
@@ -1450,17 +1378,12 @@ namespace custom
 
         it_anim->second.opened_combo = popup_open;
 
-        const float field_rounding = 12.f * control_scale;
+        const float field_rounding = 4.f * control_scale;
         GetWindowDrawList()->AddText(total_bb.Min, GetColorU32(WithAlpha(c::text::text_hov, 0.9f)), label, label_end);
-        GetWindowDrawList()->AddRectFilled(field_bb.Min + ImVec2(0, 3.f * control_scale),
-            field_bb.Max + ImVec2(0, 3.f * control_scale), GetColorU32(ImVec4(0, 0, 0, .20f)), field_rounding);
         GetWindowDrawList()->AddRectFilled(field_bb.Min, field_bb.Max,
-            GetColorU32(ImVec4(.085f + .015f * it_anim->second.field_emphasis,
-                              .081f + .015f * it_anim->second.field_emphasis,
-                              .10f + .02f * it_anim->second.field_emphasis, .98f)), field_rounding);
+            GetColorU32(c::widget::background), field_rounding);
         GetWindowDrawList()->AddRect(field_bb.Min, field_bb.Max,
-            popup_open ? GetColorU32(AccentLift(.08f), .8f)
-                       : GetColorU32(ImVec4(.58f, .55f, .65f, hovered ? .40f : .24f)),
+            popup_open || hovered ? GetColorU32(c::accent) : GetColorU32(c::widget::outlinecolor),
             field_rounding, 0, 1.f * control_scale);
 
         PushClipRect(field_bb.Min, field_bb.Max - ImVec2(30.f * control_scale, 0), true);
@@ -1510,11 +1433,11 @@ namespace custom
         const ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar;
 
-        PushStyleColor(ImGuiCol_PopupBg, ImVec4(.085f, .081f, .10f, .98f));
-        PushStyleColor(ImGuiCol_WindowBg, ImVec4(.085f, .081f, .10f, .98f));
-        PushStyleColor(ImGuiCol_Border, ImVec4(.58f, .55f, .65f, .24f));
+        PushStyleColor(ImGuiCol_PopupBg, c::child::background);
+        PushStyleColor(ImGuiCol_WindowBg, c::child::background);
+        PushStyleColor(ImGuiCol_Border, c::widget::outlinecolor);
         PushStyleVar(ImGuiStyleVar_Alpha, g.Style.Alpha * it_anim->second.popup_alpha);
-        PushStyleVar(ImGuiStyleVar_PopupRounding, 16.f * control_scale);
+        PushStyleVar(ImGuiStyleVar_PopupRounding, 5.f * control_scale);
         PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(popup_padding, popup_padding));
         PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f * control_scale);
         PushStyleVar(ImGuiStyleVar_ScrollbarSize, 8.f * control_scale);
@@ -2733,12 +2656,12 @@ namespace custom
             value_buf
         );
 
-        const float track_thickness = 4.0f * control_scale;
+        const float track_thickness = 3.f * control_scale;
         const auto geometry=MakeSliderGeometry(slider_bb.Min.x+track_margin,slider_bb.Max.x-track_margin,
-            ImLerp(7.f*control_scale,17.f*control_scale,it_anim->second.active_t),ratio);
+            2.f * control_scale,ratio);
         const float knob_half_width=geometry.halfWidth;
         it_anim->second.slow=geometry.fill-geometry.start;
-        const float knob_half_height = ImLerp(6.0f * control_scale, 10.0f * control_scale, it_anim->second.active_t);
+        const float knob_half_height = ImLerp(3.f, 5.f, it_anim->second.active_t) * control_scale;
         const ImVec2 track_start(slider_bb.Min.x + track_margin, frame_bb.Min.y + box_height * 0.5f);
         const ImVec2 track_end(slider_bb.Max.x - track_margin, track_start.y);
         GetWindowDrawList()->AddRectFilled(
@@ -2764,8 +2687,8 @@ namespace custom
                 knob_half_height + 2.0f * control_scale
             );
         }
-        clay::Glass(GetWindowDrawList(), knob_min, knob_max, knob_half_height,
-                    it_anim->second.active_t);
+        if (hovered || active_slider) GetWindowDrawList()->AddRectFilled(knob_min, knob_max,
+            GetColorU32(c::accent), 1.f * control_scale);
 
         if(IsItemDeactivatedAfterEdit()) ui_sounds::Play(ui_sounds::Cue::Slider);
         return value_changed;
