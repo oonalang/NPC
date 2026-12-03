@@ -39,16 +39,17 @@ with tempfile.TemporaryDirectory(prefix="shaihub-renderer-startup-") as director
     subprocess.run([str(binary)], env=environment, check=True)
 
     imgui = root / "src/main/jni/ImGui"
-    binary = output / "opengl-context"
     link = ["-Wl,-l:libEGL.so.1,-l:libGLESv2.so.2"]
     if library_directory:
         link = ["-L" + library_directory, "-Wl,-rpath," + library_directory, *link]
-    subprocess.run([*compiler, "-std=c++17", "-O1", "-g", "-DIMGUI_IMPL_OPENGL_ES3", "-DETHNIR_LITE=1",
-        "-ffunction-sections", "-fdata-sections", "-I" + str(headers), "-I" + str(imgui),
-        "-I" + str(root / "src/main/jni"), "-I" + str(root / "src/main/jni/System"),
-        str(root / "tests/renderer_context_test.cpp"),
-        *(str(imgui / name) for name in ("imgui.cpp", "imgui_draw.cpp", "imgui_widgets.cpp",
-            "imgui_tables.cpp", "imgui_impl_opengl3.cpp")),
-        "-Wl,--gc-sections", *link, "-o", str(binary)], check=True)
     environment["LIBGL_ALWAYS_SOFTWARE"] = "true"
-    subprocess.run([str(binary)], env=environment, check=True)
+    for fixture in ("renderer_context_test", "graphics_probe_test"):
+        binary = output / fixture
+        subprocess.run([*compiler, "-std=c++17", "-O1", "-g", "-DIMGUI_IMPL_OPENGL_ES3", "-DETHNIR_LITE=1",
+            "-ffunction-sections", "-fdata-sections", "-I" + str(headers), "-I" + str(imgui),
+            "-I" + str(root / "src/main/jni"), "-I" + str(root / "src/main/jni/System"),
+            str(root / f"tests/{fixture}.cpp"),
+            *(str(imgui / name) for name in ("imgui.cpp", "imgui_draw.cpp", "imgui_widgets.cpp",
+                "imgui_tables.cpp", "imgui_impl_opengl3.cpp")),
+            "-Wl,--gc-sections", *link, "-o", str(binary)], check=True)
+        subprocess.run([str(binary)], env=environment, check=True)

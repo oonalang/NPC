@@ -202,6 +202,9 @@ static void PollLiteTouch(ImGuiIO& io) {
 }
 
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+    static const bool firstCallbackLogged =
+        (LOGI("SHAIHUB first EGL callback: context=%p", eglGetCurrentContext()), true);
+    (void)firstCallbackLogged;
     if (!old_eglSwapBuffers) return EGL_FALSE;
     if (dpy == EGL_NO_DISPLAY || surface == EGL_NO_SURFACE ||
         eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy) {
@@ -468,13 +471,15 @@ static void RequestLicensedFeatures() {
 
 void Init_Thread()
 {
+    LOGI("SHAIHUB renderer worker started, waiting for Unity");
     while (!m_unity)
     {
         m_unity = Tools::GetBaseAddress("libunity.so");
         sleep(1);
     }
     LOGI("libunity.so: %p", m_unity);
-    UpdateAllOffset();    
+    UpdateAllOffset();
+    LOGI("SHAIHUB Unity metadata initialization returned");
 
 	
     Patches.A1 = MemoryPatch::createWithHex("libunity.so", 0x55655CC, "1F 20 03 D5 E0 03 13 AA");
@@ -521,11 +526,14 @@ MemoryPatch::createWithHex("libanogs.so", 0x501210, "00 00 80 D2 C0 03 5F D6").M
 
 __attribute__((constructor))
 void native_Init(JNIEnv *env, jclass clazz, jobject mContext) {
+    LOGI("SHAIHUB native library mapped");
 }
 
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
 {
+    LOGI("SHAIHUB JNI_OnLoad entered: pointerBits=%zu pageSize=%ld",
+        sizeof(void*) * 8, sysconf(_SC_PAGESIZE));
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK) return JNI_ERR;
     jvm = vm;
     VM = vm;
@@ -533,5 +541,6 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     std::thread(Init_Thread).detach();
     std::thread(Init_Thread2).detach();
     std::thread(Skins_Thread).detach();
+    LOGI("SHAIHUB JNI_OnLoad completed");
     return JNI_VERSION_1_6;
 }
