@@ -22,6 +22,10 @@ if LC_ALL=C grep -Fq -e 'NPC EXECUTIVE AUTH' -e 'ESP PREVIEW' "$library"; then
     printf '%s\n' 'Full NPC UI is present. Rebuild Lite before using this library.' >&2
     exit 1
 fi
+if LC_ALL=C grep -Fqi -e 'triggerbot' -e 'Hitbox Size' -e 'No Slide Fatigue' -e 'No Sprint Fire Delay' -e 'BLUEPRINT UNLOCK FILTER' "$library"; then
+    printf '%s\n' 'Removed buyer-edition features are present. Rebuild the current source.' >&2
+    exit 1
+fi
 size=$(wc -c < "$library" | tr -d '[:space:]')
 if [ "$size" -gt 5242880 ]; then
     printf 'Lite library exceeds the 5 MiB release budget: %s bytes. Check stripping and build inputs.\n' "$size" >&2

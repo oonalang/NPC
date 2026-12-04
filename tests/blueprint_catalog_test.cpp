@@ -29,25 +29,25 @@ int main() {
         rows[i][0x22]=colors[i];
         weaponConfInstance.push_back(rows[i].data());
     }
-    BlueprintTierFilter::SetMask(BlueprintTierFilter::Mythic|BlueprintTierFilter::Legendary);
     std::array<unsigned char,0x48> late{};
     weaponConfInstance.push_back(late.data());
-    BlueprintEquipment::RefreshTierCatalog(0.0);
+    BlueprintEquipment::RefreshCatalog(0.0);
     assert(!loadskinhack && itemData.empty());
     assert(BlueprintEquipment::CatalogContains(101));
     assert(BlueprintEquipment::CatalogContains(102));
-    assert(!BlueprintEquipment::CatalogContains(103));
+    assert(BlueprintEquipment::CatalogContains(103));
     const uint32_t lateId=104;
     std::memcpy(late.data()+0x40,&lateId,4);late[0x22]=4;
-    BlueprintEquipment::RefreshTierCatalog(.1);
+    BlueprintEquipment::RefreshCatalog(.1);
     assert(!BlueprintEquipment::CatalogContains(104));
-    BlueprintEquipment::RefreshTierCatalog(.6);
+    BlueprintEquipment::RefreshCatalog(.6);
     assert(BlueprintEquipment::CatalogContains(104));
     BlueprintEquipment::pendingId.store(101);
     BlueprintEquipment::ApplyPending();
     assert(applied==0 && BlueprintEquipment::pendingId.load()==101);
     itemData.push_back({"Mythic",{1,5,101,0,0}});
     itemData.push_back({"Legendary",{2,4,102,0,0}});
+    itemData.push_back({"Epic",{3,3,103,0,0}});
     loadskinhack=true;
     license_test::allowed=false;BlueprintEquipment::ApplyPending();assert(applied==0);
     license_test::allowed=true;
@@ -58,5 +58,5 @@ int main() {
     assert(applied==102 && BlueprintEquipment::IsEquipped(nullptr,2,102,-1,nullptr));
     BlueprintEquipment::pendingId.store(103);
     BlueprintEquipment::ApplyPending();
-    assert(applied==102);
+    assert(applied==103 && BlueprintEquipment::IsEquipped(nullptr,3,103,-1,nullptr));
 }

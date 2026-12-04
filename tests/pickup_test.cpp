@@ -162,7 +162,7 @@ static void Profile(const char* path) {
         source.seekg(segment.p_offset);
         source.read(reinterpret_cast<char*>(bytes.data()), bytes.size());
         assert(source);
-        buildMatches = buildMatches || PhantomTrigger::NativeProfileDetail::MatchesBuildIdNote(bytes.data(), bytes.size());
+        buildMatches = buildMatches || native_validation::MatchesBuildIdNote(bytes.data(), bytes.size());
     }
     assert(buildMatches);
     for (const auto& check : pickup::profile) {
