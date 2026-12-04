@@ -84,24 +84,53 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private final class CatalogTask extends AsyncTask<Void,Void,List<OnlineRelease>> {
-        private String error;
-        @Override protected void onPreExecute() { ui.showProgress("Checking published editions…", null, 0); }
-        @Override protected List<OnlineRelease> doInBackground(Void... unused) {
-            try { return OnlineRelease.catalog(); }
-            catch (Exception failure) { error = OnlineRelease.describe(failure); return null; }
+
+    private static final class CatalogResult {
+        final List<OnlineRelease> releases;
+        final PanelPresentation presentation;
+        final String error;
+
+        CatalogResult(List<OnlineRelease> releases, PanelPresentation presentation, String error) {
+            this.releases = releases;
+            this.presentation = presentation;
+            this.error = error;
         }
-        @Override protected void onPostExecute(final List<OnlineRelease> releases) {
+    }
+
+    private final class CatalogTask extends AsyncTask<Void,Void,CatalogResult> {
+        @Override protected void onPreExecute() { ui.showProgress("Checking published editions…", null, 0); }
+
+        @Override protected CatalogResult doInBackground(Void... unused) {
+            List<OnlineRelease> releases = null;
+            String error = null;
+            try { releases = OnlineRelease.catalog(); }
+            catch (Exception failure) { error = OnlineRelease.describe(failure); }
+
+            PanelPresentation presentation = PanelPresentation.EMPTY;
+            try { presentation = PanelPresentation.fetch(); }
+            catch (Exception failure) { Log.w(TAG, "Panel category metadata unavailable", failure); }
+
+            return new CatalogResult(releases, presentation, error);
+        }
+
+        @Override protected void onPostExecute(final CatalogResult result) {
             ui.dismiss();
             loading = false;
             if (isFinishing() || isDestroyed()) return;
-            if (releases == null) { showFailure("Release catalog unavailable", error); return; }
-            if (releases.isEmpty()) { showFailure("No editions published", "Upload a library in the ETHNIR panel and retry."); return; }
-            ui.showCatalog(releases, new ReleaseUi.Selection() {
+            if (result.releases == null) {
+                showFailure("Release catalog unavailable",
+                    result.error + "\nLoader catalog: " + OnlineRelease.API);
+                return;
+            }
+            if (result.releases.isEmpty() && result.presentation.categories.isEmpty()) {
+                showFailure("No editions published", "Neither the category feed nor the loader catalog contains an edition.");
+                return;
+            }
+            ui.showCatalog(result.releases, result.presentation.categories, new ReleaseUi.Selection() {
                 @Override public void choose(OnlineRelease selected) {
                     if (loading || isFinishing() || isDestroyed()) return;
                     if (!selected.active()) { showCatalog(); return; }
-                    loading=true;
+                    loading = true;
                     new FileDownloadTask(selected).execute();
                 }
             }, refreshAction(), closeAction());
