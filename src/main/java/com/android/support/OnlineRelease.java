@@ -28,7 +28,7 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
 final class OnlineRelease {
-    static final String BASE = "https://shaii.x10.mx";
+    static final String BASE = "https://ethnir.x10.mx";
     static final String API = BASE + "/loader/catalog";
     static final long MAX_LIBRARY = 64L * 1024L * 1024L;
     private static final int MAX_CATALOG = 262144;
@@ -132,7 +132,8 @@ final class OnlineRelease {
         if (!"CODMGR".equals(entry.optString("TYPE", "")))
             throw new GeneralSecurityException("License type mismatch");
         String authorization = entry.optString("URL", "");
-        if (! (BASE + "/connect").equals(authorization))
+        if (! (BASE + "/connect").equals(authorization)
+            && ! (BASE + "/connect.php").equals(authorization))
             throw new GeneralSecurityException("Unsupported license endpoint");
         String mode = entry.getString("STATUS").toUpperCase(Locale.US);
         if (!"ACTIVE".equals(mode) && !"MAINTENANCE".equals(mode))
