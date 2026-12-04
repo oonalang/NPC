@@ -29,7 +29,6 @@ import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
-/** SHAI's Base64 catalog plus its independently signed Online LIB manifests. */
 final class OnlineRelease {
     static final String BASE = PanelConfig.BASE;
     static final String API = PanelConfig.RELEASE_API;

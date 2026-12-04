@@ -3,7 +3,6 @@ namespace App\Controllers;
 
 use App\Libraries\BuyerSession;
 
-/** Adds NPC's signed protocol without changing /connect for existing clients. */
 final class LauncherConnect extends Connect
 {
     public function index_post()
@@ -19,7 +18,6 @@ final class LauncherConnect extends Connect
             return $this->response->setStatusCode(503)->setJSON(['status' => false, 'reason' => 'Signed login is not configured.']);
         }
 
-        // Keep maintenance, active status, expiry, first-use duration, and device limits in one place.
         $response = parent::index_post();
         try {
             $body = json_decode($response->getJSON(), true, 32, JSON_THROW_ON_ERROR);

@@ -11,7 +11,6 @@
 #include "System/UI/SkinTab.h"
 #include "System/UI/MemoryTab.h"
 #include "System/UI/Keyboard.h"
-#include "System/UI/Logo.h"
 #include "System/UI/MusicPlayer.h"
 
 #include "AstralPrtctn/StrEnc.h"

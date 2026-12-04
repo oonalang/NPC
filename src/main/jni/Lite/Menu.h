@@ -7,7 +7,7 @@
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "../System/Hooks/FrameRate.h"
-#include "../Trigger/TriggerDotStyle.h"
+#include "../System/UI/DotCrosshairStyle.h"
 #include <cstdint>
 
 namespace lite_ui {
@@ -407,12 +407,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                 });
                 Panel("crosshair", 300, [&] {
                     lite_widgets::Checkbox("Dot Crosshair",&Config.ESPMenu.Crosshair);
-                    auto& dot=TriggerDotStyle::appearance;
+                    auto& dot=DotCrosshairStyle::appearance;
                     lite_widgets::SliderFloat("Dot Size",&dot.radius,1,12,"%.1f");
                     lite_widgets::SliderFloat("Outline Size",&dot.outline,0,5,"%.1f");
                     lite_widgets::SliderFloat("Dot Opacity",&dot.opacity,.1f,1,"%.2f");
                     ImGui::ColorEdit3("Dot Color",dot.color,ImGuiColorEditFlags_NoInputs);
-                    TriggerDotStyle::Normalize(dot);
+                    DotCrosshairStyle::Normalize(dot);
                 });
                 break;
             case Tab::Memory:

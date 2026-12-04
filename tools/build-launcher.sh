@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build the Java download launcher without bundling or loading the native library.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}

@@ -1,7 +1,6 @@
 <?php
 namespace App\Libraries;
 
-/** Signed NPC leases issued only after the panel's existing key/device checks succeed. */
 final class BuyerSession
 {
     private \OpenSSLAsymmetricKey $key;
@@ -46,7 +45,6 @@ final class BuyerSession
         $request = self::request($request);
         $now = time();
         if ($expiry <= $now || $expiry > 253402300799) throw new \InvalidArgumentException('Expired or invalid key.');
-        // This buyer edition uses the panel's paid keys; all native capabilities require this lease.
         $payload = implode('|', ['v2', 'CODMGR', '1', $request['user_key'], $request['serial'], $request['nonce'],
             (string) $now, (string) min($now + 180, $expiry), (string) $expiry, '7', $this->keyId]);
         if (!openssl_sign($payload, $signature, $this->key, OPENSSL_ALGO_SHA256)) throw new \RuntimeException('Signing unavailable.');

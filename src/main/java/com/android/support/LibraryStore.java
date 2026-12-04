@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import javax.net.ssl.HttpsURLConnection;
 
-/** One verified cache per edition; partial downloads never replace a working library. */
 final class LibraryStore {
     interface Progress { void update(int percent); }
 
@@ -27,7 +26,6 @@ final class LibraryStore {
             try {
                 try (InputStream input = binary.getInputStream();
                      FileOutputStream output = new FileOutputStream(pending)) {
-                    // Android requires downloaded code to be read-only before writing its contents.
                     if (!pending.setReadOnly()) throw new IOException("Cannot protect download");
                     byte[] buffer = new byte[16384];
                     long count = 0;

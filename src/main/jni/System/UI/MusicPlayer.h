@@ -9,7 +9,6 @@
 #include "../../Fonts/Icon.h"
 #include "MusicTextDialog.h"
 #include "../Audio/DriveMusic.h"
-#include "../Audio/UiSounds.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -277,7 +276,7 @@ class Service {
                 const auto folder=player.ExternalMusicFolder();
                 if(!folder.empty()) {
                     state.appFolder=folder;mkdir(folder.c_str(),0700);defaultResolved=true;
-                    ui_sounds::Configure(folder);
+
                     if(drive.Configure(folder+"/.drive-cache")) {
                         remote=drive.Restore();if(remote.source) state.driveLink=drive_music::Canonical(remote.source);
                         if(state.driveMode) library();
@@ -406,7 +405,7 @@ inline bool Matches(const Track& track,const std::string& filter) {
 inline bool TapButton(const char* id,ImVec2 size) {
     const bool pressed=ImGui::InvisibleButton(id,size);
     const bool accepted=pressed&&(!custom::touch::Applies()||custom::touch::Tap());
-    if(accepted) ui_sounds::Play(ui_sounds::Cue::Click);
+
     return accepted;
 }
 inline bool IconButton(const char* id,const char* icon,ImVec2 size,bool primary=false,bool disabled=false) {
@@ -485,7 +484,7 @@ inline void Draw() {
     const bool dragging=ImGui::IsItemActive() && (!custom::touch::Applies() || custom::touch::Horizontal());
     if(dragging || released) {
         seekPreview=state.length*ImClamp((ImGui::GetIO().MousePos.x-seekMin.x)/ImMax(1.f,width),0.f,1.f);
-        if(released) {Seek(seekPreview);ui_sounds::Play(ui_sounds::Cue::Slider);}
+        if(released) {Seek(seekPreview);}
     }
     if(dragging || released) shown=seekPreview;
     const float ratio=state.length>0?ImClamp(shown/state.length,0.f,1.f):0.f;

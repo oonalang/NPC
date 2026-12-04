@@ -33,7 +33,6 @@
 
 #include "MainFeatureIncludes.h"
 #include "BlueprintEquipment.h"
-#include "Trigger/NativeProfile.h"
 #include "System/UI/DotCrosshair.h"
 #include "CaptureOverlay/HideRecord.h"
 #include "Lite/Fonts.h"

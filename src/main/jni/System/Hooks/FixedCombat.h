@@ -1,6 +1,5 @@
 #pragma once
 
-// Fixed toggle behavior from ZUCHIZZ-SRC-MOD e3b715c. Installed through license::Guard.
 inline bool (*orig_SingleLineCheckPhysics)(void* instance, int hitType, void* hitTarget, void* hitCollider, Vector3 startPos, Vector3 dir, void* impactInfo) = nullptr;
 inline bool SingleLineCheckPhysics(void* instance, int hitType, void* hitTarget, void* hitCollider, Vector3 startPos, Vector3 dir, void* impactInfo) {
     if (instance != NULL) {

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Prepare a small overlay for the supplied CodeIgniter panel; never copy live secrets."""
 import argparse
 from pathlib import Path, PurePosixPath
 import stat
 import zipfile
 
-parser = argparse.ArgumentParser(description=__doc__)
+parser = argparse.ArgumentParser(description='Prepare the buyer panel update')
 parser.add_argument('--source-panel', type=Path, required=True)
 parser.add_argument('--out', type=Path, required=True)
 args = parser.parse_args()

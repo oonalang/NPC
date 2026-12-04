@@ -8,7 +8,7 @@
 
 #include "../foxcheats/include/json.hpp"
 #include "../../Hacks/Feature/Init_Hacks.h"
-#include "../../Trigger/TriggerDotStyle.h"
+#include "../UI/DotCrosshairStyle.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -67,8 +67,8 @@ bool SaveConfiguration(const std::string& filename) {
     config["ExtraMenu"]["Switch"] = Config.ExtraMenu.Switch;
     config["ExtraMenu"]["KineticArmor"] = Config.ExtraMenu.Kinetic;
     config["ExtraMenu"]["Blueprints"] = Config.ExtraMenu.Blueprints;
-    auto& dotStyle = TriggerDotStyle::appearance;
-    TriggerDotStyle::Normalize(dotStyle);
+    auto& dotStyle = DotCrosshairStyle::appearance;
+    DotCrosshairStyle::Normalize(dotStyle);
     config["TriggerDot"]["Radius"] = dotStyle.radius;
     config["TriggerDot"]["Outline"] = dotStyle.outline;
     config["TriggerDot"]["Opacity"] = dotStyle.opacity;
@@ -155,7 +155,7 @@ bool LoadConfiguration(const std::string& filename) {
         }
 
         if (config.contains("TriggerDot") && config["TriggerDot"].is_object()) {
-            auto& dotStyle = TriggerDotStyle::appearance;
+            auto& dotStyle = DotCrosshairStyle::appearance;
             const auto& stored = config["TriggerDot"];
             if (stored.contains("Radius") && stored["Radius"].is_number())
                 dotStyle.radius = stored["Radius"].get<float>();
@@ -169,7 +169,7 @@ bool LoadConfiguration(const std::string& filename) {
                 dotStyle.color[1] = stored["Green"].get<float>();
             if (stored.contains("Blue") && stored["Blue"].is_number())
                 dotStyle.color[2] = stored["Blue"].get<float>();
-            TriggerDotStyle::Normalize(dotStyle);
+            DotCrosshairStyle::Normalize(dotStyle);
         }
 
         if(config.contains("FrameRate")&&config["FrameRate"].is_object()) {

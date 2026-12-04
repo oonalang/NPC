@@ -999,7 +999,6 @@ inline void InitializeAllHooks() {
     //-- Quick Switch
     LICENSE_HOOK_LIB("libunity.so", "0x54760F0", get_EquipTime, orig_get_EquipTime);
 
-    //-- Fixed hitbox
     LICENSE_HOOK_LIB("libunity.so", "0xC2BE0C8", SingleLineCheckPhysics, orig_SingleLineCheckPhysics);
 
     //-- Red Wallhack

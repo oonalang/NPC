@@ -7,7 +7,6 @@
 #include "../../ImGui/custom_widgets.hpp"
 #include "../../ImGui/TouchScroll.h"
 #include "../Hooks/Pickup.h"
-#include "../Audio/UiSounds.h"
 #include <algorithm>
 
 extern float SlideRange,SnowBsize,speedHackMultiplier,jumpHeightMultiplier,MpBsize;
@@ -30,7 +29,7 @@ inline bool CategoryButton(int index,ImVec2 size) {
     fontSize*=ImMin(1.f,ImMax(1.f,size.x-16.f*c::scale)/ImMax(1.f,measured.x));
     const auto textSize=font->CalcTextSizeA(fontSize,FLT_MAX,0,labels[index]);
     draw->AddText(font,fontSize,lo+(size-textSize)*.5f,ImGui::GetColorU32(active?c::text::text_active:c::text::text_hov),labels[index]);
-    if(pressed) {selected=static_cast<Category>(index);ui_sounds::Play(ui_sounds::Cue::Click);}
+    if(pressed) {selected=static_cast<Category>(index);}
     ImGui::PopID();return pressed;
 }
 inline void Movement() {
