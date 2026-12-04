@@ -2,16 +2,13 @@
 
 #include <iomanip>
 #include "../Hooks/FrameRate.h"
-#include "../Hooks/SlideFatigue.h"
 #include "../Hooks/Pickup.h"
 #include <sstream>
 #include <ctime>
 
 #include "../foxcheats/include/json.hpp"
 #include "../../Hacks/Feature/Init_Hacks.h"
-#include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
-#include "../Hooks/Hitbox.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -54,13 +51,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
     config["ExtraMenu"]["Fire"] = Config.ExtraMenu.Fire;
     config["ExtraMenu"]["UnliAmmo"] = Config.ExtraMenu.UnliAmmo;
-    config["ExtraMenu"]["NoSprintFire"] = Config.ExtraMenu.NoSprintFire;
     config["ExtraMenu"]["Hit"] = Config.ExtraMenu.Hit;
-    config["ExtraMenu"]["HitboxScale"] = hitbox::NormalizeScale(Config.ExtraMenu.HitboxScale);
+    config["ExtraMenu"]["RedWallhack"] = Config.ExtraMenu.RedWallhack;
+    config["ESPMenu"]["Crosshair"] = Config.ESPMenu.Crosshair;
     config["ExtraMenu"]["Rpd"] = Config.ExtraMenu.Rpd;
     config["ExtraMenu"]["Parachute"] = Config.ExtraMenu.Parachute;
     config["ExtraMenu"]["NoCrouch"] = Config.ExtraMenu.NoCrouch;
-    config["ExtraMenu"]["NoSlideFatigue"] = Config.ExtraMenu.NoSlideFatigue;
     config["ExtraMenu"]["FastPickup"] = Config.ExtraMenu.FastPickup;
     config["ExtraMenu"]["PickupRange"] = pickup::NormalizeRange(Config.ExtraMenu.PickupRange);
     config["ExtraMenu"]["Recoil"] = Config.ExtraMenu.Recoil;
@@ -71,7 +67,6 @@ bool SaveConfiguration(const std::string& filename) {
     config["ExtraMenu"]["Switch"] = Config.ExtraMenu.Switch;
     config["ExtraMenu"]["KineticArmor"] = Config.ExtraMenu.Kinetic;
     config["ExtraMenu"]["Blueprints"] = Config.ExtraMenu.Blueprints;
-    config["ExtraMenu"]["BlueprintTiers"] = BlueprintTierFilter::GetMask();
     auto& dotStyle = TriggerDotStyle::appearance;
     TriggerDotStyle::Normalize(dotStyle);
     config["TriggerDot"]["Radius"] = dotStyle.radius;
@@ -136,20 +131,18 @@ bool LoadConfiguration(const std::string& filename) {
             Config.Aim.size = config["Aim"]["size"].get<float>();
         }
 
+        if (config.contains("ESPMenu")) Config.ESPMenu.Crosshair = config["ESPMenu"].value("Crosshair", false);
+
         if (config.contains("ExtraMenu")) {
             Config.ExtraMenu.Flash = config["ExtraMenu"]["Flash"].get<bool>();
             Config.ExtraMenu.Diving = config["ExtraMenu"]["Diving"].get<bool>();
             Config.ExtraMenu.Fire = config["ExtraMenu"]["Fire"].get<bool>();
             Config.ExtraMenu.UnliAmmo = config["ExtraMenu"].value("UnliAmmo", false);
-            Config.ExtraMenu.NoSprintFire = config["ExtraMenu"].value("NoSprintFire", false);
-            Config.ExtraMenu.Hit = config["ExtraMenu"]["Hit"].get<bool>();
-            Config.ExtraMenu.HitboxScale = hitbox::NormalizeScale(config["ExtraMenu"].value("HitboxScale",hitbox::defaultScale));
-            hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
+            Config.ExtraMenu.Hit = config["ExtraMenu"].value("Hit", false);
+            Config.ExtraMenu.RedWallhack = config["ExtraMenu"].value("RedWallhack", false);
             Config.ExtraMenu.Rpd = config["ExtraMenu"]["Rpd"].get<bool>();
             Config.ExtraMenu.Parachute = config["ExtraMenu"]["Parachute"].get<bool>();
             Config.ExtraMenu.NoCrouch = config["ExtraMenu"].value("NoCrouch", false);
-            Config.ExtraMenu.NoSlideFatigue = config["ExtraMenu"].value("NoSlideFatigue", false);
-            slide_fatigue::Publish(Config.ExtraMenu.NoSlideFatigue);
             Config.ExtraMenu.Recoil = config["ExtraMenu"]["Recoil"].get<bool>();
             Config.ExtraMenu.Shake = config["ExtraMenu"]["Shake"].get<bool>();
             Config.ExtraMenu.Spread = config["ExtraMenu"]["Spread"].get<bool>();
@@ -159,8 +152,6 @@ bool LoadConfiguration(const std::string& filename) {
             Config.ExtraMenu.Kinetic = config["ExtraMenu"].value("Kinetic",config["ExtraMenu"].value("KineticArmor",false));
             if (config["ExtraMenu"].contains("Blueprints"))
                 Config.ExtraMenu.Blueprints = config["ExtraMenu"]["Blueprints"].get<bool>();
-            if (config["ExtraMenu"].contains("BlueprintTiers"))
-                BlueprintTierFilter::SetMask(config["ExtraMenu"]["BlueprintTiers"].get<uint32_t>());
         }
 
         if (config.contains("TriggerDot") && config["TriggerDot"].is_object()) {

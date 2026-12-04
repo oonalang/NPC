@@ -6,15 +6,13 @@
 #include "StartupView.h"
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
-#include "../System/UI/TriggerDiagnostics.h"
 #include "../System/Hooks/FrameRate.h"
-#include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
 #include <cstdint>
 
 namespace lite_ui {
 
-enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
+enum class Tab { Home, Esp, Aim, Memory, Skins, Settings };
 struct State {
     Tab tab = Tab::Home;
     bool minimized = false, music = false, hideRecord = false;
@@ -43,7 +41,7 @@ struct View {
 };
 struct Actions {
     bool submit = false, paste = false, loadKey = false;
-    bool saveConfig = false, loadConfig = false, retryTrigger = false;
+    bool saveConfig = false, loadConfig = false;
 };
 struct Layout {
     ImVec2 size;
@@ -188,7 +186,6 @@ inline void Sidebar(State& state, const View& view) {
     SideTab("players", Tab::Esp, state);
     group("combat");
     SideTab("aimbot", Tab::Aim, state);
-    SideTab("trigger", Tab::Trigger, state);
     group("misc");
     SideTab("memory", Tab::Memory, state);
     SideTab("skins", Tab::Skins, state);
@@ -408,23 +405,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     Config.Aim.Trigger=static_cast<EAimTrigger>(trigger); Config.Aim.Target=static_cast<EAimTarget>(target); Config.Aim.By=static_cast<EAim>(method);
                     lite_widgets::SliderFloat("FOV Size",&Config.Aim.Cross,0,100,"%.0f");
                 });
-                break;
-            case Tab::Trigger:
-                Panel("triggerbot", 300, [&] {
-                    auto settings=PhantomTrigger::GetSettings();
-                    const bool changed=lite_widgets::Checkbox("Triggerbot",&settings.enabled);
-                    static const char* modes[]{"Both","ADS Only"};
-                    int mode=settings.mode==PhantomTrigger::Mode::ADSOnly?1:0;
-                    Combo("Mode",mode,modes,2); settings.mode=mode?PhantomTrigger::Mode::ADSOnly:PhantomTrigger::Mode::Both;
-                    PhantomTrigger::SetSettings(settings);
-                    actions.retryTrigger=changed&&settings.enabled;
-                    ImGui::TextWrapped("%s",PhantomTrigger::DecisionStatusText(PhantomTrigger::GetDecisionStatus()));
-                    if (lite_widgets::Button("Retry setup",{0,0})) actions.retryTrigger=true;
-                    if(settings.enabled) RenderTriggerDiagnostics(PhantomTrigger::GetDecisionStatus());
-                });
                 Panel("crosshair", 300, [&] {
-                    auto settings=PhantomTrigger::GetSettings();
-                    lite_widgets::Checkbox("Dot Crosshair",&settings.showDot); PhantomTrigger::SetSettings(settings);
+                    lite_widgets::Checkbox("Dot Crosshair",&Config.ESPMenu.Crosshair);
                     auto& dot=TriggerDotStyle::appearance;
                     lite_widgets::SliderFloat("Dot Size",&dot.radius,1,12,"%.1f");
                     lite_widgets::SliderFloat("Outline Size",&dot.outline,0,5,"%.1f");

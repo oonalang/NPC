@@ -4,11 +4,12 @@
 #include <cstring>
 #include <cstdio>
 #include <android/log.h>
+#include "PanelConfig.h"
 
 namespace AntiChangePanel {
 
     inline std::string GetExpectedUrl() {
-        return "https://ethnir.x10.mx/connect.php";
+        return panel_config::licenseUrl;
     }
 
     inline bool IsVirtualInjectionDetected() {

@@ -4,11 +4,9 @@
 #include "FrameRate.h"
 #include "../../Security/Access.h"
 #define LICENSE_HOOK_LIB(lib, offset, ptr, orig) hook((void*)getAbsoluteAddress(OBFUSCATE(lib),string2Offset(OBFUSCATE(offset))),reinterpret_cast<void*>(&license::Guard<ptr,&orig>::Invoke),reinterpret_cast<void**>(&orig))
-#include "SlideFatigue.h"
 #include "Pickup.h"
-#include "Hitbox.h"
+#include "FixedCombat.h"
 #include <cstring>
-#include "../../BlueprintTierFilter.h"
 #include <string>
 
 extern bool MpB;
@@ -195,16 +193,6 @@ inline float get_FireInterval(void * instance) {
     return orig_get_FireInterval(instance);
 }
 
-inline float (*orig_get_DelaySprintFire)(void *) = nullptr;
-inline float get_DelaySprintFire(void * instance) {
-    if (instance != NULL) {
-        if (Config.ExtraMenu.NoSprintFire || Config.ExtraMenu.Fire) {
-            return 0.00001f;
-        }
-    }
-    return orig_get_DelaySprintFire(instance);
-}
-
 //-- High Jump
 inline float (*orig_GetMaxJumpHeight)(void*) = nullptr;
 inline float hook_GetMaxJumpHeight(void* instance) {
@@ -335,27 +323,6 @@ inline float get_UnequipTime(void* instance) {
     return orig_get_UnequipTime(instance);
 }
 
-//-- Red Wallhack
-bool (*orig_IsInEM3Eye)(void *instance);
-bool get_IsInEM3Eye(void *instance) {
-    if (instance != NULL) {
-        if (Config.ExtraMenu.RedWallhack) {
-            return true;
-        }
-    }
-    return orig_IsInEM3Eye(instance);
-}
-
-float (*orig_GetAccDistance)(void *instance);
-float GetAccDistance(void *instance) {
-    if (instance != NULL) {
-        if (Config.ExtraMenu.RedWallhack) {
-            return 50.0f;
-        }
-    }
-    return orig_GetAccDistance(instance);
-}
-
 //-- Skip Tutorial
 inline bool (*orig_IsTutorialEnabled)(void*, const void*) = nullptr;
 inline bool IsTutorialEnabled(void*, const void*) {
@@ -459,19 +426,7 @@ inline float DisperseBase(void * instance) {
 
 inline bool (*orig_IsUnlocked)(void *instance);
 inline bool IsUnlocked(void *instance) {
-    if (instance && Config.ExtraMenu.Blueprints) {
-        if (BlueprintTierFilter::GetMask() == 0) return true;
-        const auto* bytes = static_cast<const unsigned char*>(instance);
-        if (Tools::IsPtrValid(instance) &&
-            Tools::IsPtrValid(const_cast<unsigned char*>(bytes + 0x24))) {
-            uint32_t baseId = 0;
-            uint32_t blueprintId = 0;
-            std::memcpy(&baseId, bytes + 0x20, sizeof(baseId));
-            std::memcpy(&blueprintId, bytes + 0x24, sizeof(blueprintId));
-            if (baseId != 0 && blueprintId != 0 && baseId != blueprintId &&
-                BlueprintTierFilter::Allows(blueprintId)) return true;
-        }
-    }
+    if (instance && Config.ExtraMenu.Blueprints) return true;
     return orig_IsUnlocked ? orig_IsUnlocked(instance) : false;
 }
 
@@ -1017,7 +972,6 @@ inline void InitializeAllHooks() {
     //-- Firerate Speed
     LICENSE_HOOK_LIB("libunity.so", "0x54AC7A0", get_FireBoltTime, orig_get_FireBoltTime);
     LICENSE_HOOK_LIB("libunity.so", "0x548DF60", get_FireInterval, orig_get_FireInterval);
-    LICENSE_HOOK_LIB("libunity.so", "0x54C9924", get_DelaySprintFire, orig_get_DelaySprintFire);
 
     //-- High Jump
     LICENSE_HOOK_LIB("libunity.so", "0x53F7E7C", hook_GetMaxJumpHeight, orig_GetMaxJumpHeight);
@@ -1044,6 +998,9 @@ inline void InitializeAllHooks() {
 
     //-- Quick Switch
     LICENSE_HOOK_LIB("libunity.so", "0x54760F0", get_EquipTime, orig_get_EquipTime);
+
+    //-- Fixed hitbox
+    LICENSE_HOOK_LIB("libunity.so", "0xC2BE0C8", SingleLineCheckPhysics, orig_SingleLineCheckPhysics);
 
     //-- Red Wallhack
     LICENSE_HOOK_LIB("libunity.so", "0xA0B6018", get_IsInEM3Eye, orig_IsInEM3Eye);

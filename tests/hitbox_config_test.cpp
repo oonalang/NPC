@@ -12,26 +12,28 @@ float jumpHeightMultiplier=1.f,SnowBsize=0.f,speedHackMultiplier=1.f;
 
 int main(int argc,char** argv) {
     assert(argc==2);androidFilesDir=std::string(argv[1])+"/";
-    Config.ExtraMenu.Hit=true;Config.ExtraMenu.HitboxScale=2.75f;Config.ExtraMenu.Kinetic=true;
-    SaveConfiguration("hitbox");
-    Config.ExtraMenu.Hit=false;Config.ExtraMenu.HitboxScale=1.f;Config.ExtraMenu.Kinetic=false;
-    assert(LoadConfiguration("hitbox"));
-    assert(Config.ExtraMenu.Hit&&Config.ExtraMenu.HitboxScale==2.75f&&Config.ExtraMenu.Kinetic);
-    assert(hitbox::Read().enabled&&std::fabs(hitbox::Read().scale-2.75f)<.0001f);
+    Config.ExtraMenu.Hit=true;Config.ExtraMenu.RedWallhack=true;Config.ExtraMenu.Kinetic=true;
+    Config.ESPMenu.Crosshair=true;
+    assert(SaveConfiguration("fixed"));
+    Config.ExtraMenu.Hit=false;Config.ExtraMenu.RedWallhack=false;Config.ExtraMenu.Kinetic=false;
+    Config.ESPMenu.Crosshair=false;
+    assert(LoadConfiguration("fixed"));
+    assert(Config.ExtraMenu.Hit&&Config.ExtraMenu.RedWallhack&&Config.ExtraMenu.Kinetic&&Config.ESPMenu.Crosshair);
     nlohmann::json stored;
-    {std::ifstream file(androidFilesDir+"configs/hitbox.json");file>>stored;}
+    {std::ifstream file(androidFilesDir+"configs/fixed.json");file>>stored;}
     assert(!stored["FrameRate"].contains("Unlock"));
-    auto write=[&] {std::ofstream file(androidFilesDir+"configs/old.json");file<<stored;};
-    stored["FrameRate"]["Unlock"]=false;write();
-    assert(LoadConfiguration("old")&&frame_rate::Read().unlock);
-    stored["ExtraMenu"].erase("HitboxScale");write();
-    Config.ExtraMenu.HitboxScale=4.f;assert(LoadConfiguration("old"));
-    assert(Config.ExtraMenu.HitboxScale==1.f&&Config.ExtraMenu.Hit);
-    stored["ExtraMenu"]["HitboxScale"]=99.f;stored["ExtraMenu"]["Kinetic"]=false;write();
-    assert(LoadConfiguration("old")&&Config.ExtraMenu.HitboxScale==5.f&&!Config.ExtraMenu.Kinetic);
-    stored["ExtraMenu"]["HitboxScale"]=-2.f;write();
-    assert(LoadConfiguration("old")&&Config.ExtraMenu.HitboxScale==1.f);
-    Config.ExtraMenu.HitboxScale=INFINITY;SaveConfiguration("invalid");
-    assert(LoadConfiguration("invalid")&&Config.ExtraMenu.HitboxScale==1.f);
-    std::puts("Hitbox config: JSON round trip, legacy defaults, bounds, nonfinite values and Kinetic key compatibility passed");
+    for(const char* key:{"HitboxScale","NoSlideFatigue","NoSprintFire","BlueprintTiers"}) {
+        assert(!stored["ExtraMenu"].contains(key));
+        stored["ExtraMenu"][key]="removed setting";
+    }
+    stored["ExtraMenu"].erase("RedWallhack");
+    stored["ExtraMenu"]["Kinetic"]=false;
+    {std::ofstream file(androidFilesDir+"configs/old.json");file<<stored;}
+    assert(LoadConfiguration("old"));
+    assert(Config.ExtraMenu.Hit&&!Config.ExtraMenu.RedWallhack&&!Config.ExtraMenu.Kinetic);
+    assert(SaveConfiguration("migrated"));
+    {std::ifstream file(androidFilesDir+"configs/migrated.json");file>>stored;}
+    for(const char* key:{"HitboxScale","NoSlideFatigue","NoSprintFire","BlueprintTiers"})
+        assert(!stored["ExtraMenu"].contains(key));
+    std::puts("Fixed toggles and crosshair round-trip; legacy adjustment/removed-feature keys are ignored and omitted on save");
 }
