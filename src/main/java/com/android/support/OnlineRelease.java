@@ -15,6 +15,10 @@ import java.net.UnknownHostException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,8 +32,8 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLException;
 
 final class OnlineRelease {
-    static final String BASE = "https://shaii.x10.mx";
-    static final String API = BASE + "/loader/catalog";
+    static final String BASE = "https://ethnir.x10.mx";
+    static final String API = BASE + "/online-release.php?action=launcher-catalog";
     static final long MAX_LIBRARY = 64L * 1024L * 1024L;
     private static final int MAX_CATALOG = 262144;
     final String edition, name, label, version, downloadUrl, status;
@@ -37,16 +41,16 @@ final class OnlineRelease {
     private final boolean knownLength;
     private final byte[] hash;
 
-    private OnlineRelease(String edition, String label, String version, String url,
-                          String status, long length, boolean knownLength, byte[] hash) {
+    private OnlineRelease(String edition, String name, String label, String version, String url,
+                          String status, long length, byte[] hash) {
         this.edition = edition;
-        this.name = "libshai-" + edition + ".so";
+        this.name = name;
         this.label = label;
         this.version = version;
         this.downloadUrl = url;
         this.status = status;
         this.length = length;
-        this.knownLength = knownLength;
+        this.knownLength = true;
         this.hash = hash;
     }
 
@@ -97,87 +101,120 @@ final class OnlineRelease {
         }
     }
 
-    private static String editionFor(String label) throws GeneralSecurityException {
-        String flat = label.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
-        if (flat.contains("shaicomopt")) return "shaicomopt";
-        if (flat.contains("shaicom")) return "shaicom";
-        if (flat.contains("shaisim")) return "shaisim";
-        if (flat.contains("noir")) return "noir";
-        if (flat.contains("lite")) return "lite";
-        String slug = label.toLowerCase(Locale.US).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        if (!slug.matches("[a-z0-9][a-z0-9-]{0,47}"))
-            throw new GeneralSecurityException("Invalid release label");
-        return slug;
+    private static byte[] decodeCanonical(String encoded, int limit) throws GeneralSecurityException {
+        if (encoded == null || encoded.isEmpty() || encoded.length() > limit)
+            throw new GeneralSecurityException("Invalid signed manifest encoding");
+        byte[] decoded;
+        try { decoded = Base64.decode(encoded, Base64.DEFAULT); }
+        catch (IllegalArgumentException error) { throw new GeneralSecurityException("Invalid Base64", error); }
+        if (!Base64.encodeToString(decoded, Base64.NO_WRAP).equals(encoded))
+            throw new GeneralSecurityException("Noncanonical signed metadata");
+        return decoded;
     }
 
     private static byte[] parseHash(String value) throws GeneralSecurityException {
-        if (value.isEmpty()) return null;
-        if (!value.matches("[0-9a-fA-F]{64}"))
-            throw new GeneralSecurityException("Invalid SHA-256 metadata");
+        if (value == null || !value.matches("[0-9a-f]{64}"))
+            throw new GeneralSecurityException("Invalid signed SHA-256 hash");
         byte[] result = new byte[32];
         for (int i = 0; i < 32; i++)
             result[i] = (byte) Integer.parseInt(value.substring(i * 2, i * 2 + 2), 16);
         return result;
     }
 
-    private static OnlineRelease parseEntry(JSONObject entry)
-            throws IOException, JSONException, GeneralSecurityException {
-        String label = entry.getString("NAME").trim();
-        if (label.isEmpty() || label.length() > 120) throw new GeneralSecurityException("Invalid edition name");
-        String edition = editionFor(label);
-        String link = entry.getString("DOWNLOAD").trim();
-        validateHttps(link);
-        if (!"64bit".equals(entry.optString("ARCH", "")))
-            throw new GeneralSecurityException("Unsupported ABI");
-        if (!"CODMGR".equals(entry.optString("TYPE", "")))
-            throw new GeneralSecurityException("License type mismatch");
-        String authorization = entry.optString("URL", "");
-        if (! (BASE + "/connect").equals(authorization))
-            throw new GeneralSecurityException("Unsupported license endpoint");
-        String mode = entry.getString("STATUS").toUpperCase(Locale.US);
-        if (!"ACTIVE".equals(mode) && !"MAINTENANCE".equals(mode))
-            throw new GeneralSecurityException("Edition not published");
-        String version = entry.optString("VERSION", "latest");
-        if (version.isEmpty()) version = "latest";
-        if (version.length() > 50) throw new GeneralSecurityException("Invalid version");
-        long declared = entry.optLong("SIZE", 0);
-        boolean knownLength = declared > 0;
-        if (knownLength && (declared < 64 || declared > MAX_LIBRARY))
-            throw new GeneralSecurityException("Invalid library size");
-        byte[] hash = parseHash(entry.optString("SHA256", ""));
-        return new OnlineRelease(edition, label, version, link, mode.toLowerCase(Locale.US),
-            knownLength ? declared : MAX_LIBRARY, knownLength, hash);
+    private static PublicKey rootKey() throws GeneralSecurityException {
+        try {
+            byte[] encoded = decodeCanonical(LicenseRoot.PUBLIC_KEY, 2048);
+            return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(encoded));
+        } catch (GeneralSecurityException error) {
+            throw new GeneralSecurityException("Panel signing root is invalid", error);
+        }
     }
 
-    static List<OnlineRelease> catalog() throws IOException, GeneralSecurityException, JSONException {
+    private static OnlineRelease parseSigned(JSONObject manifest, JSONObject category, PublicKey root)
+            throws JSONException, GeneralSecurityException, IOException {
+        if (!"RSA-PKCS1-v1_5-SHA256".equals(manifest.getString("algorithm"))
+            || !LicenseRoot.KEY_ID.equals(manifest.getString("key_id")))
+            throw new GeneralSecurityException("Unrecognized panel signing key");
+
+        byte[] payload = decodeCanonical(manifest.getString("payload"), 8192);
+        byte[] signatureBytes = decodeCanonical(manifest.getString("signature"), 2048);
+        Signature verifier = Signature.getInstance("SHA256withRSA");
+        verifier.initVerify(root);
+        verifier.update(payload);
+        if (!verifier.verify(signatureBytes))
+            throw new GeneralSecurityException("Panel manifest signature invalid");
+
+        JSONObject meta = new JSONObject(new String(payload, StandardCharsets.UTF_8));
+        if (meta.getInt("schema") != 1 || meta.getInt("elf_machine") != 183)
+            throw new GeneralSecurityException("Unsupported signed library metadata");
+        String edition = meta.getString("edition");
+        String name = meta.getString("name");
+        String version = meta.getString("version");
+        String id = meta.getString("release_id");
+        String status = meta.getString("status");
+        long length = meta.getLong("size");
+        String link = meta.getString("download_url");
+
+        if (!edition.matches("[a-z0-9][a-z0-9-]{0,23}")
+            || !name.matches("[A-Za-z0-9][A-Za-z0-9_+\\-]{0,58}\\.so")
+            || !id.matches("[0-9a-f]{32}") || version.length() > 50 || version.isEmpty()
+            || length < 64 || length > MAX_LIBRARY
+            || (!"active".equals(status) && !"maintenance".equals(status) && !"down".equals(status)))
+            throw new GeneralSecurityException("Invalid signed release fields");
+
+        String expected = BASE + "/online-release.php?edition=" + edition + "&action=download&id=" + id;
+        if (!expected.equals(link)) throw new GeneralSecurityException("Signed download URL does not match panel");
+        validateHttps(link);
+
+        if (!category.getBoolean("published")
+            || !edition.equals(category.getString("id"))
+            || !name.equals(category.getString("name"))
+            || !id.equals(category.getString("release_id"))
+            || !status.equals(category.getString("status")))
+            throw new GeneralSecurityException("Panel category and release metadata disagree");
+
+        String label = category.getString("label").trim();
+        if (label.length() < 2 || label.length() > 120)
+            throw new GeneralSecurityException("Invalid category label");
+        return new OnlineRelease(edition, name, label, version, link, status, length,
+            parseHash(meta.getString("sha256")));
+    }
+
+    static List<OnlineRelease> catalog()
+            throws IOException, GeneralSecurityException, JSONException {
         HttpsURLConnection connection = open(API);
         byte[] raw;
         try { raw = bounded(connection.getInputStream(), MAX_CATALOG); }
         finally { connection.disconnect(); }
-        String envelope = new String(raw, StandardCharsets.US_ASCII).trim();
-        byte[] decoded;
-        try {
-            decoded = Base64.decode(envelope, Base64.DEFAULT);
-            if (!Base64.encodeToString(decoded, Base64.NO_WRAP).equals(envelope))
-                throw new GeneralSecurityException("Invalid catalog encoding");
-        } catch (IllegalArgumentException error) {
-            throw new GeneralSecurityException("Invalid catalog encoding", error);
+        JSONObject payload = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+        if (payload.getInt("schema") != 1)
+            throw new GeneralSecurityException("Unknown ETHNIR catalog schema");
+        JSONArray categories = payload.getJSONArray("categories");
+        JSONArray manifests = payload.getJSONArray("releases");
+        if (categories.length() > 100 || manifests.length() > 100)
+            throw new GeneralSecurityException("Panel catalog too large");
+
+        Map<String, JSONObject> byId = new LinkedHashMap<>();
+        for (int i = 0; i < categories.length(); i++) {
+            JSONObject cat = categories.getJSONObject(i);
+            String id = cat.getString("id");
+            if (!id.matches("[a-z0-9][a-z0-9-]{0,23}") || byId.put(id, cat) != null)
+                throw new GeneralSecurityException("Invalid or repeated category ID");
         }
-        if (decoded.length > MAX_CATALOG) throw new GeneralSecurityException("Catalog too large");
-        JSONObject payload = new JSONObject(new String(decoded, StandardCharsets.UTF_8));
-        JSONArray rows = payload.getJSONArray("DATA");
-        if (rows.length() > 64) throw new GeneralSecurityException("Too many editions");
+
+        PublicKey root = rootKey();
         List<OnlineRelease> result = new ArrayList<>();
-        HashSet<String> editions = new HashSet<>();
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject item = rows.getJSONObject(i);
-            String status = item.optString("STATUS", "");
-            if (!"ACTIVE".equals(status) && !"MAINTENANCE".equals(status)) continue;
-            if (!"64bit".equals(item.optString("ARCH", "")) ||
-                !"CODMGR".equals(item.optString("TYPE", ""))) continue;
-            OnlineRelease release = parseEntry(item);
-            if (!editions.add(release.edition))
-                throw new GeneralSecurityException("Duplicate release name " + release.edition);
+        HashSet<String> seen = new HashSet<>();
+        for (int i = 0; i < manifests.length(); i++) {
+            JSONObject manifest = manifests.getJSONObject(i);
+            byte[] signedData = decodeCanonical(manifest.getString("payload"), 8192);
+            JSONObject meta = new JSONObject(new String(signedData, StandardCharsets.UTF_8));
+            JSONObject category = byId.get(meta.getString("edition"));
+            if (category == null)
+                throw new GeneralSecurityException("Signed release missing its panel category");
+            OnlineRelease release = parseSigned(manifest, category, root);
+            if (!seen.add(release.edition))
+                throw new GeneralSecurityException("Duplicate signed release");
             result.add(release);
         }
         return result;
@@ -198,7 +235,7 @@ final class OnlineRelease {
     }
 
     boolean active() { return "active".equals(status); }
-    String statusLabel() { return active() ? "Active" : "Maintenance"; }
+    String statusLabel() { return active() ? "Active" : "down".equals(status) ? "Down" : "Maintenance"; }
     boolean hasVerifiableMetadata() { return hash != null; }
 
     void requireCurrentActive() throws IOException, GeneralSecurityException, JSONException {
