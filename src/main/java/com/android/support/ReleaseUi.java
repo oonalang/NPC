@@ -45,14 +45,11 @@ import java.util.Locale;
 final class ReleaseUi {
     private static final int BG = 0xff000000;
     private static final int SURFACE = 0x73080808;
-    private static final String VIDEO_URL = "https://i.imgur.com/bmOzoOQ.mp4";
+    private String videoUrl = "";
     private static final int BORDER = 0xff8a8a8a;
     private static final int WHITE = 0xffffffff;
     private static final int MUTED = 0xffa0a0a0;
     private static final int DIM = 0xff777777;
-    private static final int MAX_VIDEO_BYTES = 32 * 1024 * 1024;
-    private static boolean cacheRunning;
-    private static final String CACHE_NAME = "shai-bmOzoOQ-v1.mp4";
 
     interface Selection {
         void choose(OnlineRelease release);
@@ -557,28 +554,51 @@ final class ReleaseUi {
         }
     }
 
+    void setVideoUrl(String candidate) {
+        String next = candidate == null ? "" : candidate.trim();
+        if (!next.isEmpty()) {
+            try {
+                URL parsed = new URL(next);
+                if (!"https".equalsIgnoreCase(parsed.getProtocol()) || parsed.getHost().isEmpty()
+                    || parsed.getUserInfo() != null || (parsed.getPort() != -1 && parsed.getPort() != 443)
+                    || parsed.getRef() != null || !parsed.getPath().toLowerCase(Locale.US).endsWith(".mp4")
+                    || next.length() > 500) next = "";
+            } catch (Exception invalid) {
+                next = "";
+            }
+        }
+        if (next.equals(videoUrl)) return;
+        videoUrl = next;
+        if (stage != null) {
+            stage.video.release();
+            stage.video.failed = false;
+            stage.video.setVisibility(videoUrl.isEmpty() ? View.GONE : View.VISIBLE);
+            if (!videoUrl.isEmpty() && stage.video.isAvailable())
+                stage.video.open(stage.video.getSurfaceTexture());
+        }
+    }
+
     private final class VideoBackground extends TextureView implements TextureView.SurfaceTextureListener {
         private MediaPlayer player;
         private Surface output;
-        private boolean prepared, failed, usingCache, cacheChecked, skipCache;
+        private boolean prepared, failed;
         private int videoWidth, videoHeight;
 
         VideoBackground() {
             super(activity);
             setOpaque(true);
+            setVisibility(videoUrl.isEmpty() ? View.GONE : View.VISIBLE);
             setFocusable(false);
             setClickable(false);
             setSurfaceTextureListener(this);
         }
 
         private void open(SurfaceTexture texture) {
-            if (player != null || failed || !alive() || texture == null) return;
+            if (player != null || failed || videoUrl.isEmpty() || !alive() || texture == null) return;
             try {
                 final MediaPlayer media = new MediaPlayer();
                 player = media;
                 output = new Surface(texture);
-                File cached = new File(activity.getCacheDir(), CACHE_NAME);
-                usingCache = !skipCache && cached.isFile() && cached.length() > 16 && cached.length() <= MAX_VIDEO_BYTES;
                 media.setSurface(output);
                 media.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                     @Override public void onPrepared(MediaPlayer ready) {
@@ -609,8 +629,7 @@ final class ReleaseUi {
                         return true;
                     }
                 });
-                if (usingCache) media.setDataSource(cached.getAbsolutePath());
-                else media.setDataSource(VIDEO_URL);
+                media.setDataSource(videoUrl);
                 media.prepareAsync();
             } catch (Exception failure) {
                 Log.w("ReleaseUi", "Video background unavailable", failure);
@@ -619,15 +638,8 @@ final class ReleaseUi {
         }
 
         private void recoverVideo() {
-            boolean retry = usingCache;
             release();
-            usingCache = false;
-            if (retry) {
-                skipCache = true;
-                new File(activity.getCacheDir(), CACHE_NAME).delete();
-                failed = false;
-                if (isAvailable()) open(getSurfaceTexture());
-            } else failed = true;
+            failed = true;
         }
 
         private void crop() {
@@ -669,12 +681,8 @@ final class ReleaseUi {
             release();
             return true;
         }
-        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
-            if (prepared && !usingCache && !cacheChecked) {
-                cacheChecked = true;
-                cacheVideo(activity.getCacheDir());
-            }
-        }
+        @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+
         @Override protected void onWindowVisibilityChanged(int visibility) {
             super.onWindowVisibilityChanged(visibility);
             if (visibility == View.VISIBLE && isAvailable()) open(getSurfaceTexture());
@@ -788,52 +796,6 @@ final class ReleaseUi {
                 cx + rx + expand, cy + ry + expand, paint);
             if (isShown()) postInvalidateOnAnimation();
         }
-    }
-
-    private static synchronized void cacheVideo(final File directory) {
-        final File destination = new File(directory, CACHE_NAME);
-        if (cacheRunning || (destination.isFile() && destination.length() > 16)) return;
-        cacheRunning = true;
-        new Thread(new Runnable() {
-            @Override public void run() {
-                HttpsURLConnection connection = null;
-                File pending = null;
-                try {
-                    pending = File.createTempFile("shai-video-", ".part", directory);
-                    connection = (HttpsURLConnection)new URL(VIDEO_URL).openConnection();
-                    connection.setInstanceFollowRedirects(false);
-                    connection.setConnectTimeout(8000);
-                    connection.setReadTimeout(10000);
-                    connection.setRequestProperty("Accept", "video/mp4");
-                    if (connection.getResponseCode() != 200) return;
-                    long length = connection.getContentLength();
-                    if (length > MAX_VIDEO_BYTES) return;
-                    int count = 0;
-                    byte[] prefix = new byte[12];
-                    byte[] buffer = new byte[16384];
-                    try (InputStream input = connection.getInputStream();
-                         FileOutputStream output = new FileOutputStream(pending)) {
-                        int read;
-                        while ((read = input.read(buffer)) != -1) {
-                            if (read > MAX_VIDEO_BYTES - count) return;
-                            if (count < prefix.length) System.arraycopy(buffer, 0, prefix, count,
-                                Math.min(read, prefix.length - count));
-                            count += read;
-                            output.write(buffer, 0, read);
-                        }
-                    }
-                    if (count < prefix.length || (length >= 0 && length != count)
-                        || prefix[4] != 'f' || prefix[5] != 't' || prefix[6] != 'y' || prefix[7] != 'p') return;
-                    if (!pending.renameTo(destination)) Log.w("ReleaseUi", "Video cache rename failed");
-                } catch (Exception failure) {
-                    Log.w("ReleaseUi", "Video cache unavailable", failure);
-                } finally {
-                    if (connection != null) connection.disconnect();
-                    if (pending != null && pending.exists()) pending.delete();
-                    synchronized (ReleaseUi.class) { cacheRunning = false; }
-                }
-            }
-        }, "SHAI-video-cache").start();
     }
 
     private void present(LinearLayout panel, Runnable cancel) {
