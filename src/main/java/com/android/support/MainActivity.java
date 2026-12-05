@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
             ui.dismiss();
             loading = false;
             if (isFinishing() || isDestroyed()) return;
+            ui.setVideoUrl(result.presentation.videoUrl);
             if (result.releases == null) {
                 showFailure("Release catalog unavailable",
                     result.error + "\nLoader catalog: " + OnlineRelease.API);
