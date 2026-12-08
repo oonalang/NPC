@@ -1024,6 +1024,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
     }
     
     BlueprintEquipment::ApplyPending();
+    KillDecorations::Tick();
     UpdateCamoOverride();
     ApplyWorldVisualsRuntime();
     InstallBRClassEspConfigHook();
