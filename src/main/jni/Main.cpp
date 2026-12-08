@@ -377,7 +377,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (musicWasEnabled && !g_LiteState.music) music_player::Stop();
     musicWasEnabled = g_LiteState.music;
     BlueprintEquipment::ApplyPending();
-    kill_icon::native::SyncLocal();
+    KillDecorations::Tick();
     UpdateCamoOverride();
     ApplyWorldVisualsRuntime();
     InstallBRClassEspConfigHook();
