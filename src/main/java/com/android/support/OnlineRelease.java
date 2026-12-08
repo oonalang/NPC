@@ -33,7 +33,8 @@ import javax.net.ssl.SSLException;
 
 final class OnlineRelease {
     static final String BASE = "https://ethnir.x10.mx";
-    static final String API = BASE + "/online-release.php?action=launcher-catalog";
+    static final String GAME = "global";
+    static final String API = BASE + "/online-release.php?action=launcher-catalog&game=" + GAME;
     static final long MAX_LIBRARY = 64L * 1024L * 1024L;
     private static final int MAX_CATALOG = 262144;
     final String edition, name, label, version, downloadUrl, status;
@@ -147,6 +148,8 @@ final class OnlineRelease {
         JSONObject meta = new JSONObject(new String(payload, StandardCharsets.UTF_8));
         if (meta.getInt("schema") != 1 || meta.getInt("elf_machine") != 183)
             throw new GeneralSecurityException("Unsupported signed library metadata");
+        String game = meta.getString("game");
+        if (!GAME.equals(game)) throw new GeneralSecurityException("Release is not for Global");
         String edition = meta.getString("edition");
         String name = meta.getString("name");
         String version = meta.getString("version");
@@ -162,11 +165,13 @@ final class OnlineRelease {
             || (!"active".equals(status) && !"maintenance".equals(status) && !"down".equals(status)))
             throw new GeneralSecurityException("Invalid signed release fields");
 
-        String expected = BASE + "/online-release.php?edition=" + edition + "&action=download&id=" + id;
+        String expected = BASE + "/online-release.php?edition=" + edition
+            + "&game=" + GAME + "&action=download&id=" + id;
         if (!expected.equals(link)) throw new GeneralSecurityException("Signed download URL does not match panel");
         validateHttps(link);
 
-        if (!category.getBoolean("published")
+        if (!GAME.equals(category.getString("game"))
+            || !category.getBoolean("published")
             || !edition.equals(category.getString("id"))
             || !name.equals(category.getString("name"))
             || !id.equals(category.getString("release_id"))
@@ -197,6 +202,8 @@ final class OnlineRelease {
         Map<String, JSONObject> byId = new LinkedHashMap<>();
         for (int i = 0; i < categories.length(); i++) {
             JSONObject cat = categories.getJSONObject(i);
+            if (!GAME.equals(cat.getString("game")))
+                throw new GeneralSecurityException("Catalog contains another game region");
             String id = cat.getString("id");
             if (!id.matches("[a-z0-9][a-z0-9-]{0,23}") || byId.put(id, cat) != null)
                 throw new GeneralSecurityException("Invalid or repeated category ID");
