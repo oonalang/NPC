@@ -689,7 +689,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     if (state.section == 0) Panel("movement", "Movement", fit(430), [] { memory_tab::Movement(); });
                     else if (state.section == 1) Panel("movement tuning", "Tuning", fit(330), [] { memory_tab::MovementTuning(); });
                     else if (state.section == 2) Panel("weapon", "Weapon", fit(430), [] { memory_tab::WeaponControl(); memory_tab::WeaponHandling(); });
-                    else Panel("world", "World", fit(330), [] { memory_tab::Protection(); memory_tab::Camera(); });
+                    else Panel("world", "World", fit(330), [] { memory_tab::Protection(); memory_tab::Camera(); memory_tab::CodPoints(); });
                     break;
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });

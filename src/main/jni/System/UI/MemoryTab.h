@@ -12,6 +12,7 @@
 #include "../Hooks/Hitbox.h"
 #include "../Audio/UiSounds.h"
 #include <algorithm>
+#include "CurrencyDisplayControls.h"
 
 extern float SlideRange,SnowBsize,speedHackMultiplier,jumpHeightMultiplier,MpBsize;
 
@@ -99,6 +100,11 @@ inline void Camera() {
     custom::Checkbox("Camera POV",&Config.ExtraMenu.CameraPov);
     if(Config.ExtraMenu.CameraPov) custom::SliderFloat("Camera POV Size",&Config.ExtraMenu.CameraPovSize,0.f,150.f,"%.0f");
     custom::SliderFloat("MP POV",&MpBsize,0.f,150.f,"%.1f");
+}
+inline void CodPoints() {
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Cod Points");
+    currency_display::ui::CurrencyDisplayControls();
 }
 inline void Blueprints() {
     custom::Checkbox("Unlock Blueprints", &Config.ExtraMenu.Blueprints);

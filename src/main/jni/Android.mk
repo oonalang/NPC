@@ -94,6 +94,7 @@ FILE_LIST              += $(LOCAL_PATH)/Lite/WidgetBindings.cpp
 FILE_LIST              += $(LOCAL_PATH)/Lite/FrostedSidebar.cpp
 FILE_LIST              += $(LOCAL_PATH)/Security/LicenseRuntime.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/Hitbox.cpp
+FILE_LIST              += $(LOCAL_PATH)/System/Hooks/CurrencyDisplay.cpp
 FILE_LIST              += $(LOCAL_PATH)/Trigger/TriggerRuntime.cpp
 FILE_LIST              += $(LOCAL_PATH)/Trigger/TriggerCompatibility.cpp
 FILE_LIST              += $(LOCAL_PATH)/Trigger/NativeProfile.cpp

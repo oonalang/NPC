@@ -413,6 +413,58 @@ void ValidateLogoVideo() {
     assert(hi.x <= 1.f && hi.y <= 1.f && lo.x < hi.x && lo.y < hi.y);
 }
 
+void ValidateCurrencyDisplay() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    state={};state.tab=lite_ui::Tab::Memory;state.section=3;
+    view.ready=view.authorized=view.interactive=true;view.startup={};
+    for(int i=0;i<14;++i) Frame();
+    auto* world=Find("/world_");assert(world);
+    const auto locate=[&](ImGuiWindow* window,const char* label,float fraction=.5f) {
+        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+        const auto id=window->GetID(label);
+        const float x=window->InnerRect.Min.x+window->InnerRect.GetWidth()*fraction;
+        const float step=ImMax(1.f,window->InnerRect.GetHeight()*.5f);
+        for(float scroll=0;scroll<=window->ScrollMax.y+step;scroll+=step) {
+            window->Scroll.y=ImMin(scroll,window->ScrollMax.y);window->ScrollTarget.y=FLT_MAX;
+            Frame();Frame();
+            for(float y=window->InnerClipRect.Min.y+4;y<window->InnerClipRect.Max.y-4;y+=2) {
+                io.AddMousePosEvent(x,y);Frame();
+                if(GImGui->HoveredId==id) return ImVec2(x,y);
+            }
+        }
+        std::fprintf(stderr,"CP control not reachable: %s\n",label);assert(false);return ImVec2();
+    };
+    ImGuiWindow* keypad=nullptr;
+    const auto reopen=[&] {
+        const auto point=locate(world,"##cod_points");
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);Frame();Frame();
+        keypad=Find("##cp_amount");assert(keypad);
+    };
+    const auto press=[&](const char* label) {
+        float fraction=.5f;
+        if(!std::strcmp(label,"Clear") || !std::strcmp(label,"1")) fraction=1.f/6.f;
+        else if(!std::strcmp(label,"Cancel")) fraction=.25f;
+        else if(!std::strcmp(label,"Apply")) fraction=.75f;
+        const auto point=locate(keypad,label,fraction);
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);
+    };
+    const auto field=locate(world,"##cod_points");
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);io.AddMousePosEvent(field.x,field.y);Frame();
+    io.AddMouseButtonEvent(0,true);Frame();io.AddMousePosEvent(field.x,field.y-60);Frame();
+    io.AddMouseButtonEvent(0,false);Frame();Frame();assert(!Find("##cp_amount"));
+    reopen();press("Clear");press("1");press("2");press("0");press("Apply");
+    assert(currency_display::requested && currency_display::amount==120);
+    state.minimized=true;for(int i=0;i<14;++i) Frame();
+    state.minimized=false;for(int i=0;i<14;++i) Frame();
+    assert(currency_display::requested && currency_display::amount==120);
+    reopen();press("Clear");press("0");press("Cancel");
+    assert(currency_display::amount==120);
+    reopen();press("Clear");press("0");press("Apply");
+    assert(currency_display::requested && currency_display::amount==0);
+    reopen();press("Clear");press("Apply");assert(!currency_display::requested);
+    state={};
+    std::puts("Cod Points: Comic field/keypad, swipe rejection, apply/cancel/zero/clear and minimize/reopen retention passed");
+}
 void ValidateBudget() {
     auto& io = ImGui::GetIO(); io.DisplaySize = {1280,720}; state = {}; view.ready = true;
     for (int i = 0; i < 150; ++i) Frame();
@@ -573,7 +625,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCurrencyDisplay(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();
