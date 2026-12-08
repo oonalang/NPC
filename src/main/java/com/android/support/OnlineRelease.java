@@ -130,6 +130,23 @@ final class OnlineRelease {
         }
     }
 
+    private static void validateDownloadUrl(String link, String edition, String id, String game, boolean requireGame)
+            throws GeneralSecurityException {
+        String prefix = BASE + "/online-release.php?";
+        if (!link.startsWith(prefix) || link.length() > 2048)
+            throw new GeneralSecurityException("Signed download URL does not match panel");
+        HashSet<String> required = new HashSet<>(Arrays.asList(
+            "edition=" + edition, "action=download", "id=" + id));
+        boolean gameSeen = false;
+        for (String part : link.substring(prefix.length()).split("&", -1)) {
+            if (part.equals("game=" + game) && !gameSeen) gameSeen = true;
+            else if (!required.remove(part))
+                throw new GeneralSecurityException("Signed download URL does not match panel");
+        }
+        if (!required.isEmpty() || (requireGame && !gameSeen))
+            throw new GeneralSecurityException("Signed download URL does not match panel");
+    }
+
     private static OnlineRelease parseSigned(JSONObject manifest, JSONObject category, PublicKey root)
             throws JSONException, GeneralSecurityException, IOException {
         if (!"RSA-PKCS1-v1_5-SHA256".equals(manifest.getString("algorithm"))
@@ -162,8 +179,10 @@ final class OnlineRelease {
             || (!"active".equals(status) && !"maintenance".equals(status) && !"down".equals(status)))
             throw new GeneralSecurityException("Invalid signed release fields");
 
-        String expected = BASE + "/online-release.php?edition=" + edition + "&action=download&id=" + id;
-        if (!expected.equals(link)) throw new GeneralSecurityException("Signed download URL does not match panel");
+        if (!"garena".equals(meta.optString("game", "garena"))
+            || !"garena".equals(category.optString("game", "garena")))
+            throw new GeneralSecurityException("Release is not for Garena");
+        validateDownloadUrl(link, edition, id, "garena", false);
         validateHttps(link);
 
         if (!category.getBoolean("published")
