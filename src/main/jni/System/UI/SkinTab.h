@@ -85,6 +85,8 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         }
                     }
                 }
+                KillDecorations::RegisterWeapon(baseID,skinID,getitem.Item2Inventory[2],
+                    {baseID,extraID,itemID,lootID},getitem.WeaponConf[1]==5,getitem.WeaponConf[3]);
                 if (getitem.WeaponExtra[4] > 0)
                 {
                     activeKillEffects[baseID] = getitem.WeaponExtra[4];
