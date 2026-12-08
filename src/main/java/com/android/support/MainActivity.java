@@ -3,9 +3,6 @@ package com.android.support;
 import android.app.Activity;
 import android.content.Intent;
 import android.util.Log;
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
@@ -20,15 +17,9 @@ import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
-    private static final String[] GAME_ACTIVITIES = {
-        "com.garena.game.codm.MainActivity",
-        "com.garena.game.codm.CODMainActivity",
-        "com.tencent.tmgp.cod.CODMainActivity",
-        "com.activision.callofduty.shooter.MainActivity",
-        "com.activision.callofduty.shooter.CODMainActivity"
-    };
+    private static final String GAME_PACKAGE = "com.activision.callofduty.shooter";
 
-    private static final String TAG = "EthnirLauncher";
+    private static final String TAG = "ShaiGlobalLauncher";
     public boolean hasLaunched = false;
     private boolean loading;
     private ReleaseUi ui;
@@ -108,31 +99,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String gameActivity() {
-        for (String candidate : GAME_ACTIVITIES) {
-            if (resolves(candidate)) return candidate;
-        }
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES);
-            if (info.activities == null) return null;
-            for (ActivityInfo activity : info.activities) {
-                String name = activity.name;
-                if (name == null || name.equals(MainActivity.class.getName()) || !name.endsWith("MainActivity")) continue;
-                if (resolves(name)) return name;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
 
-    private static boolean resolves(String className) {
-        try {
-            Class.forName(className);
-            return true;
-        } catch (Throwable missing) {
-            return false;
-        }
-    }
 
 
     private final class FileDownloadTask extends AsyncTask<Void,Integer,Boolean> {
@@ -189,15 +156,15 @@ public class MainActivity extends Activity {
             if (!result) { loading=false; showFailure("Download failed",error); return; }
             try {
                 if (library==null || !release.matches(library)) throw new GeneralSecurityException("Unverified library");
-                String game=gameActivity();
-                if (game==null) throw new ClassNotFoundException("Game activity");
+                Intent gameIntent = getPackageManager().getLaunchIntentForPackage(GAME_PACKAGE);
+                if (gameIntent == null) throw new IllegalStateException("Global game is not installed or cannot be launched");
                 if (Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(MainActivity.this)) {
                     startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName())));
                 }
                 Log.i(TAG, "Loading verified edition " + release.edition);
                 System.load(library.getAbsolutePath());
-                Log.i(TAG, "Native load returned; starting activity");
-                startActivity(new Intent(MainActivity.this,Class.forName(game)));
+                Log.i(TAG, "Native load returned; starting Global game");
+                startActivity(gameIntent);
             } catch (Exception failure) {
                 launchFailure(failure);
             } catch (LinkageError failure) {
