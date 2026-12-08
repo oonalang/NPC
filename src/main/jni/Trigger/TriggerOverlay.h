@@ -3,39 +3,65 @@
 #include "TriggerRuntime.h"
 #include "TriggerDotStyle.h"
 #include "../ImGui/imgui.h"
+#include <algorithm>
 #include <cmath>
 
 namespace PhantomTrigger {
 
-inline void DrawStyledDot(ImDrawList* draw, const ImVec2& center) {
-    if (!draw) return;
-    auto& style = TriggerDotStyle::appearance;
+inline void DrawCrosshairShape(ImDrawList* draw, const ImVec2& center, TriggerDotStyle::Appearance style) {
+    if (!draw || !std::isfinite(center.x) || !std::isfinite(center.y)) return;
     TriggerDotStyle::Normalize(style);
-    const int segments = 24;
-    if (style.outline > 0.0f)
-        draw->AddCircleFilled(center, style.radius + style.outline,
-                              ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, style.opacity)), segments);
-    draw->AddCircleFilled(center, style.radius,
-                          ImGui::GetColorU32(ImVec4(style.color[0], style.color[1],
-                                                   style.color[2], style.opacity)), segments);
+    const auto color = ImGui::GetColorU32(ImVec4(style.color[0], style.color[1], style.color[2], style.opacity));
+    const auto outline = ImGui::GetColorU32(ImVec4(style.outlineColor[0],style.outlineColor[1],style.outlineColor[2],style.opacity));
+    const auto dot = [&](float radius) {
+        if (style.outline > 0) draw->AddCircleFilled(center, radius + style.outline, outline, 32);
+        draw->AddCircleFilled(center, radius, color, 32);
+    };
+    if (style.shape == TriggerDotStyle::Shape::Dot) {
+        dot(style.radius);
+        return;
+    }
+    const auto line = [&](ImVec2 start, ImVec2 end) {
+        start.x-=.5f;start.y-=.5f;end.x-=.5f;end.y-=.5f;
+        if (style.outline > 0) draw->AddLine(start, end, outline, style.thickness + style.outline * 2);
+        draw->AddLine(start, end, color, style.thickness);
+    };
+    if (style.shape == TriggerDotStyle::Shape::Circle || style.shape == TriggerDotStyle::Shape::CircleCross) {
+        if (style.outline > 0)
+            draw->AddCircle(center, style.radius, outline, 48, style.thickness + style.outline * 2);
+        draw->AddCircle(center, style.radius, color, 48, style.thickness);
+    }
+    if (style.shape != TriggerDotStyle::Shape::Circle) {
+        const float inner = style.gap + style.thickness * .5f;
+        const float outer = inner + style.radius;
+        line({center.x - outer, center.y}, {center.x - inner, center.y});
+        line({center.x + inner, center.y}, {center.x + outer, center.y});
+        line({center.x, center.y + inner}, {center.x, center.y + outer});
+        if (style.shape != TriggerDotStyle::Shape::TShape)
+            line({center.x, center.y - outer}, {center.x, center.y - inner});
+    }
+    if (style.centerDot) dot(style.centerDotRadius);
 }
 
-inline void DrawTriggerDot(ImDrawList* draw, float width, float height) {
+inline void DrawStyledDot(ImDrawList* draw, const ImVec2& center) {
+    auto style = TriggerDotStyle::appearance;
+    style.shape = TriggerDotStyle::Shape::Dot;
+    DrawCrosshairShape(draw, center, style);
+}
+
+inline void DrawCrosshair(ImDrawList* draw, float width, float height) {
     if (!draw || !GetSettings().showDot || !std::isfinite(width) ||
         !std::isfinite(height) || width <= 0.0f || height <= 0.0f)
         return;
 
-    float normalizedX = 0.5f;
-    float normalizedY = 0.5f;
-    GetViewportCenter(normalizedX, normalizedY);
-    if (!std::isfinite(normalizedX) || !std::isfinite(normalizedY) ||
-        normalizedX < 0.0f || normalizedX > 1.0f ||
-        normalizedY < 0.0f || normalizedY > 1.0f) {
-        normalizedX = 0.5f;
-        normalizedY = 0.5f;
-    }
+    auto style = TriggerDotStyle::appearance;
+    TriggerDotStyle::Normalize(style);
+    const ImVec2 center(width*.5f+style.offsetX,height*.5f+style.offsetY);
+    DrawCrosshairShape(draw, center, style);
+}
 
-    DrawStyledDot(draw, ImVec2(normalizedX * width, normalizedY * height));
+inline void DrawTriggerDot(ImDrawList* draw, float width, float height) {
+    DrawCrosshair(draw, width, height);
 }
 
 }

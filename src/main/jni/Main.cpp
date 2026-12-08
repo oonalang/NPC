@@ -331,7 +331,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (ready && features && lite_ui::EspEnabled())
         DrawESP(ImGui::GetBackgroundDrawList(),g_GlWidth,g_GlHeight,get_dpi());
     else { ApplySpeedhack(); ApplyNoGravityRuntime(); }
-    if (ready) PhantomTrigger::DrawTriggerDot(ImGui::GetBackgroundDrawList(),screenWidth,screenHeight);
+    if (ready) PhantomTrigger::DrawCrosshair(ImGui::GetBackgroundDrawList(),screenWidth,screenHeight);
     if(features&&Config.ExtraMenu.WallHack) Patches.A1.Modify();else Patches.A1.Restore();
     if(features&&Config.ExtraMenu.NoCrouch) Patches.NoCrouch.Modify();else Patches.NoCrouch.Restore();
     static auto sampledAt=now;

@@ -12,6 +12,6 @@ compile "$project_dir/tests/launcher_tracking_test.cpp" "$project_dir/src/main/j
 run
 compile "$project_dir/tests/launcher_vehicle_queries_test.cpp" "$project_dir/src/main/jni/Trigger/LauncherQueries.cpp"
 run
-compile -I"$project_dir/src/main/jni/System" "$project_dir/tests/launcher_config_test.cpp"
+compile -I"$project_dir/src/main/jni/System" "$project_dir/tests/launcher_config_test.cpp" "$project_dir/src/main/jni/Trigger/TriggerRuntime.cpp"
 run "$config_dir"
 printf '%s\n' 'Auto Track projectile hooks, MP/BR targets, FOV and configuration passed'

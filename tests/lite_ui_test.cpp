@@ -430,6 +430,54 @@ ImVec2 FindControl(ImGuiWindow* window,const char* label,float fraction=.5f,ImGu
     std::fprintf(stderr,"UI control not reachable: %s\n",label);assert(false);return ImVec2();
 }
 
+void ValidateCrosshairControls() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    auto settings=PhantomTrigger::GetSettings();settings.showDot=false;settings.enabled=false;
+    PhantomTrigger::SetSettings(settings);TriggerDotStyle::appearance={};
+    state={};state.tab=lite_ui::Tab::Trigger;state.section=1;
+    view.ready=view.authorized=view.interactive=true;view.startup={};
+    for(int i=0;i<14;++i) Frame();
+    auto* panel=Find("/crosshair_");assert(panel);
+    const auto touch=[&](ImVec2 point) {io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);};
+    touch(FindControl(panel,"Crosshair"));
+    assert(PhantomTrigger::GetSettings().showDot && !PhantomTrigger::GetSettings().enabled);
+    const auto choose=[&](int index,const char* label) {
+        const auto seed=panel->GetID("Crosshair style");
+        touch(FindControl(panel,"Crosshair style",.5f,ImHashStr("Crosshair style",0,seed)));
+        Frame();Frame();assert(GImGui->OpenPopupStack.Size);
+        auto* popup=GImGui->OpenPopupStack.back().Window;assert(popup);
+        const auto id=ImHashStr(label,0,ImHashData(&index,sizeof(index),popup->IDStack.back()));
+        touch(FindControl(popup,label,.5f,id));
+    };
+    choose(1,"Cross");auto& style=TriggerDotStyle::appearance;
+    assert(style.shape==TriggerDotStyle::Shape::Cross);
+    touch(FindControl(panel,"Size",.65f));assert(style.radius>12 && style.radius<=32);
+    touch(FindControl(panel,"Gap",.65f));assert(style.gap>3 && style.gap<=24);
+    touch(FindControl(panel,"Thickness",.65f));assert(style.thickness>2 && style.thickness<=8);
+    touch(FindControl(panel,"Center dot"));assert(style.centerDot);
+    touch(FindControl(panel,"Center dot size",.65f));assert(style.centerDotRadius>2);
+    touch(FindControl(panel,"Horizontal offset",.65f));assert(style.offsetX>0);
+    touch(FindControl(panel,"Vertical offset",.1f));assert(style.offsetY<0);
+    touch(FindControl(panel,"Recenter"));assert(style.offsetX==0 && style.offsetY==0 && style.shape==TriggerDotStyle::Shape::Cross);
+    choose(4,"T-shape");assert(style.shape==TriggerDotStyle::Shape::TShape);
+    state.minimized=true;for(int i=0;i<14;++i) Frame();
+    state.minimized=false;for(int i=0;i<14;++i) Frame();
+    assert(style.shape==TriggerDotStyle::Shape::TShape && PhantomTrigger::GetSettings().showDot);
+    touch(FindControl(panel,"Reset crosshair"));
+    assert(style.shape==TriggerDotStyle::Shape::Dot && style.radius==3 && style.gap==3 && !style.centerDot);
+    assert(PhantomTrigger::GetSettings().showDot);
+    for(const auto size:std::array<ImVec2,4>{{{1280,720},{640,360},{360,780},{320,568}}}) {
+        io.DisplaySize=size;state.placement={};
+        for(int index=0;index<5;++index) {
+            style.shape=static_cast<TriggerDotStyle::Shape>(index);Frame();Frame();ValidateIslands();
+        }
+    }
+    io.DisplaySize={1280,720};Frame();Frame();panel=Find("/crosshair_");assert(panel);
+    touch(FindControl(panel,"Crosshair"));assert(!PhantomTrigger::GetSettings().showDot);
+    TriggerDotStyle::appearance={};state={};
+    std::puts("Crosshair UI: five styles, touch dropdown, size/gap/thickness, center dot, offsets, recenter/reset, conditional controls, four layouts and minimize retention passed");
+}
+
 void ValidateLauncherControls() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     Config.Aim.LauncherTracking=false;Config.Aim.AimSilent=false;
@@ -657,7 +705,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCurrencyDisplay(); ValidateLauncherControls(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCurrencyDisplay(); ValidateLauncherControls(); ValidateCrosshairControls(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();
