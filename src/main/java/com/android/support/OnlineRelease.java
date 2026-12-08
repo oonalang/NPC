@@ -239,6 +239,24 @@ final class OnlineRelease {
         return result;
     }
 
+    static String[] backgroundVideo() throws IOException, JSONException {
+        HttpsURLConnection connection = open(BASE + "/online-release.php?action=catalog");
+        byte[] raw;
+        try { raw = bounded(connection.getInputStream(), MAX_CATALOG); }
+        finally { connection.disconnect(); }
+        JSONObject data = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+        if (data.getInt("schema") != 1) throw new IOException("Unknown presentation schema");
+        String revision = data.getString("revision");
+        if (!revision.matches("[0-9a-f]{16}")) throw new IOException("Invalid presentation revision");
+        String video = data.getJSONObject("video").optString("url", "").trim();
+        if (!video.isEmpty()) {
+            URL url = validateHttps(video);
+            if (!url.getPath().toLowerCase(Locale.US).endsWith(".mp4"))
+                throw new IOException("Invalid background video URL");
+        }
+        return new String[] { revision, video };
+    }
+
     static final class Presentation {
         final String videoUrl;
         final Map<String,String> categories;

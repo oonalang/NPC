@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "EthnirLauncher";
     public boolean hasLaunched = false;
-    private boolean loading;
+    private boolean loading, videoLoading;
     private ReleaseUi ui;
 
     @Override protected void onCreate(Bundle state) {
@@ -46,6 +46,26 @@ public class MainActivity extends Activity {
         if (loading || isFinishing() || isDestroyed()) return;
         loading = true;
         new CatalogTask().execute();
+        refreshVideo();
+    }
+
+    private void refreshVideo() {
+        if (videoLoading || isFinishing() || isDestroyed()) return;
+        videoLoading = true;
+        new AsyncTask<Void, Void, String[]>() {
+            @Override protected String[] doInBackground(Void... unused) {
+                try { return OnlineRelease.backgroundVideo(); }
+                catch (Exception failure) {
+                    Log.w(TAG, "Panel background video unavailable", failure);
+                    return null;
+                }
+            }
+            @Override protected void onPostExecute(String[] result) {
+                videoLoading = false;
+                if (result != null && !isFinishing() && !isDestroyed())
+                    ui.setVideo(result[0], result[1]);
+            }
+        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
     private Runnable closeAction() {
