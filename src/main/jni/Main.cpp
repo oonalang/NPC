@@ -47,6 +47,7 @@
 
 static void RequestTriggerInitialization();
 static void RequestLicensedFeatures();
+static void RequestCurrencyDisplayInitialization();
 void Init_Thread2();
 
 
@@ -322,6 +323,13 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface)
         Init_Thread2();
     }
     frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
+    static auto lastCurrencyProbe=frameTime-std::chrono::seconds(1);
+    if(currency_display::requested.load(std::memory_order_acquire) &&
+        !currency_display::available.load(std::memory_order_acquire) &&
+        frameTime-lastCurrencyProbe>=std::chrono::seconds(1)) {
+        lastCurrencyProbe=frameTime;
+        RequestCurrencyDisplayInitialization();
+    }
     const bool authorized=license::Allows(license::Capability::Menu);
     static bool previousAuthorization=false;
     if(previousAuthorization&&!authorized) {
@@ -1095,6 +1103,21 @@ void Init_Thread2()
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;
+    }).detach();
+}
+
+static void RequestCurrencyDisplayInitialization() {
+    static std::atomic<bool> running{false};
+    if(!license::Allows(license::Capability::Features) || !m_unity ||
+        currency_display::status.load()==currency_display::Status::Unsupported || running.exchange(true)) return;
+    std::thread([base=static_cast<std::uintptr_t>(m_unity)] {
+        for(unsigned attempt=0;attempt<40 && currency_display::requested.load() &&
+            license::Allows(license::Capability::Features);++attempt) {
+            if(currency_display::Install(base) ||
+                currency_display::status.load()==currency_display::Status::Unsupported) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+        running.store(false,std::memory_order_release);
     }).detach();
 }
 

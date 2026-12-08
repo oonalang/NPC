@@ -38,11 +38,11 @@ static void Touch(ImVec2 point,ImVec2 size) {
     auto& io=ImGui::GetIO();io.AddMousePosEvent(point.x,point.y);Frame(size);
     io.AddMouseButtonEvent(0,true);Frame(size);io.AddMouseButtonEvent(0,false);Frame(size);Frame(size);
 }
-static ImVec2 FindControl(ImGuiWindow* window,const char* label,ImVec2 size) {
+static ImVec2 FindControl(ImGuiWindow* window,const char* label,ImVec2 size,float fraction=.5f) {
     auto& io=ImGui::GetIO();
     io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
     const auto id=window->GetID(label);
-    const float x=window->InnerRect.GetCenter().x;
+    const float x=window->InnerRect.Min.x+window->InnerRect.GetWidth()*fraction;
     const float step=ImMax(1.f,window->InnerRect.GetHeight()*.5f);
     for(float scroll=0;scroll<=window->ScrollMax.y+step;scroll+=step) {
         window->Scroll.y=ImMin(scroll,window->ScrollMax.y);window->ScrollTarget.y=FLT_MAX;Pump(size);
@@ -94,6 +94,34 @@ int main() {
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     Touch({movement->InnerRect.Max.x-30.f,slider.y},size);
     assert(Config.ExtraMenu.PickupRange>1.f&&pickup::Read().range==Config.ExtraMenu.PickupRange);
+    memory_tab::selected=memory_tab::Category::Blueprints;Pump(size);
+    auto* blueprints=Find("memory_blueprints");assert(blueprints);
+    const auto field=FindControl(blueprints,"##cod_points",size);
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Touch(field,size);Pump(size);
+    auto* keypad=Find("##cp_amount");assert(keypad);
+    const auto press=[&](const char* label) {
+        float fraction=.5f;
+        if(!std::strcmp(label,"Clear") || !std::strcmp(label,"1")) fraction=1.f/6.f;
+        else if(!std::strcmp(label,"Cancel")) fraction=.25f;
+        else if(!std::strcmp(label,"Apply")) fraction=.75f;
+        const auto point=FindControl(keypad,label,size,fraction);
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Touch(point,size);
+    };
+    press("Clear");press("1");press("2");press("0");press("Apply");
+    assert(currency_display::requested && currency_display::amount==120);
+    memory_tab::selected=memory_tab::Category::Movement;Pump(size);
+    memory_tab::selected=memory_tab::Category::Blueprints;Pump(size);
+    assert(currency_display::requested && currency_display::amount==120);
+    const auto reopen=[&] {
+        const auto point=FindControl(blueprints,"##cod_points",size);
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Touch(point,size);Pump(size);
+        keypad=Find("##cp_amount");assert(keypad);
+    };
+    reopen();press("Clear");press("0");press("Cancel");
+    assert(currency_display::requested && currency_display::amount==120);
+    reopen();press("Clear");press("0");press("Apply");
+    assert(currency_display::requested && currency_display::amount==0);
+    reopen();press("Clear");press("Apply");assert(!currency_display::requested);
     ImGui::DestroyContext();
-    std::puts("Four Memory categories fit landscape/narrow layouts; movement scrolls silently and pickup toggle/range controls accept input");
+    std::puts("Four Memory categories fit landscape/narrow layouts; scrolling, pickup input and CP touch keypad apply/cancel/zero/clear/session retention passed");
 }

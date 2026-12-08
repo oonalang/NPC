@@ -12,6 +12,7 @@
 #include "../Hooks/Hitbox.h"
 #include "../Audio/UiSounds.h"
 #include <algorithm>
+#include "CurrencyDisplayControls.h"
 
 extern float SlideRange,SnowBsize,speedHackMultiplier,jumpHeightMultiplier,MpBsize;
 
@@ -100,6 +101,9 @@ inline void Camera() {
     custom::SliderFloat("MP POV",&MpBsize,0.f,150.f,"%.1f");
 }
 inline void Blueprints() {
+    ImGui::TextUnformatted("Cod Points");
+    currency_display::ui::CurrencyDisplayControls();
+    ImGui::Spacing();
     custom::Checkbox("Unlock Blueprints", &Config.ExtraMenu.Blueprints);
     ImGui::TextColored(c::accent, "BLUEPRINT UNLOCK FILTER");
     const std::string selectedTiers = BlueprintTierFilter::Preview();
