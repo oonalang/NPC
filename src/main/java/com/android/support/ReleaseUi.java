@@ -148,7 +148,7 @@ final class ReleaseUi {
         panel.setPadding(padding, dp(14), padding, dp(18));
         panel.setBackground(new FrameDrawable(SURFACE, 0xffa0a0a0, FrameDrawable.PANEL));
         LinearLayout header = row();
-        TextView brand = text("SHAI.", compact() ? 19 : 24, WHITE, false);
+        TextView brand = text("SHAI GLOBAL", compact() ? 19 : 24, WHITE, false);
         brand.setTypeface(LauncherFonts.display(activity));
         brand.setLetterSpacing(0.27f);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
@@ -208,13 +208,7 @@ final class ReleaseUi {
         add(panel, footer, 12);
     }
 
-    private String editionNumber(OnlineRelease release) {
-        if ("noir".equals(release.edition)) return "01";
-        if ("lite".equals(release.edition)) return "02";
-        return "03";
-    }
-
-    private View edition(final OnlineRelease release, final Selection selection) {
+    private View edition(final OnlineRelease release, final Selection selection, int position) {
         boolean active = release.active();
         LinearLayout item = row();
         item.setMinimumHeight(dp(48));
@@ -222,7 +216,7 @@ final class ReleaseUi {
         item.setBackground(active ? clickableSurface(SURFACE, 0xffa0a0a0, 0x73333333, true)
             : new FrameDrawable(SURFACE, BORDER, FrameDrawable.EDITION));
 
-        TextView number = text(editionNumber(release), 13, MUTED, true);
+        TextView number = text(String.format(Locale.US, "%02d", position + 1), 13, MUTED, true);
         number.setGravity(Gravity.CENTER);
         number.setPadding(0, 0, dp(compact() ? 9 : 13), 0);
         item.addView(number, new LinearLayout.LayoutParams(dp(compact() ? 34 : 48), -2));
@@ -269,8 +263,8 @@ final class ReleaseUi {
     void showCatalog(List<OnlineRelease> releases, Selection selection,
                      Runnable refresh, Runnable close) {
         LinearLayout panel = frame();
-        heading(panel, "Select edition.", "Choose your preferred experience.");
-        for (OnlineRelease release : releases) add(panel, edition(release, selection), 10);
+        heading(panel, "Global releases.", "Select a published Global library.");
+        for (int i = 0; i < releases.size(); i++) add(panel, edition(releases.get(i), selection, i), 10);
         line(panel, 14);
         actions(panel, "Refresh", refresh, "Close", close);
         present(panel, close);
