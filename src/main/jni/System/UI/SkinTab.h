@@ -83,12 +83,8 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         }
                     }
                 }
-                for (int weaponId : {baseID, extraID, skinID, itemID, lootID})
-                {
-                    if (weaponId > 0)
-                        kill_icon::Remember(static_cast<std::uint32_t>(weaponId),
-                                            static_cast<std::uint32_t>(getitem.killIcon));
-                }
+                KillDecorations::RegisterWeapon(baseID,skinID,getitem.Item2Inventory[2],
+                    {baseID,extraID,itemID,lootID},getitem.WeaponConf[1]==5,getitem.WeaponConf[3]);
                 if (getitem.WeaponExtra[4] > 0)
                 {
                     activeKillEffects[baseID] = getitem.WeaponExtra[4];
