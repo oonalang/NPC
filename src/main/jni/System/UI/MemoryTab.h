@@ -6,11 +6,7 @@
 #include "../../ImGui/imgui_settings.h"
 #include "../../ImGui/custom_widgets.hpp"
 #include "../../ImGui/TouchScroll.h"
-#include "../../BlueprintTierFilter.h"
-#include "../Hooks/SlideFatigue.h"
 #include "../Hooks/Pickup.h"
-#include "../Hooks/Hitbox.h"
-#include "../Audio/UiSounds.h"
 #include <algorithm>
 
 extern float SlideRange,SnowBsize,speedHackMultiplier,jumpHeightMultiplier,MpBsize;
@@ -33,16 +29,11 @@ inline bool CategoryButton(int index,ImVec2 size) {
     fontSize*=ImMin(1.f,ImMax(1.f,size.x-16.f*c::scale)/ImMax(1.f,measured.x));
     const auto textSize=font->CalcTextSizeA(fontSize,FLT_MAX,0,labels[index]);
     draw->AddText(font,fontSize,lo+(size-textSize)*.5f,ImGui::GetColorU32(active?c::text::text_active:c::text::text_hov),labels[index]);
-    if(pressed) {selected=static_cast<Category>(index);ui_sounds::Play(ui_sounds::Cue::Click);}
+    if(pressed) {selected=static_cast<Category>(index);}
     ImGui::PopID();return pressed;
 }
 inline void Movement() {
     custom::Checkbox("No Crouch",&Config.ExtraMenu.NoCrouch);
-    ImGui::BeginDisabled(!slide_fatigue::available.load());
-    if(custom::Checkbox("No Slide Fatigue",&Config.ExtraMenu.NoSlideFatigue)) slide_fatigue::Publish(Config.ExtraMenu.NoSlideFatigue);
-    ImGui::EndDisabled();
-    if(!slide_fatigue::available.load()&&ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Unavailable for this game build");
-    custom::Checkbox("No Sprint Fire Delay",&Config.ExtraMenu.NoSprintFire);
     custom::Checkbox("No Parachute",&Config.ExtraMenu.Parachute);
     custom::Checkbox("Fast Dive",&Config.ExtraMenu.Diving);
     custom::Checkbox("Unlimited Fly",&Config.ExtraMenu.UnlimitedFly);
@@ -67,13 +58,6 @@ inline void MovementTuning() {
 }
 inline void WeaponControl() {
     custom::Checkbox("Hitbox",&Config.ExtraMenu.Hit);
-    if(Config.ExtraMenu.Hit) {
-        custom::SliderFloat("Hitbox Size",&Config.ExtraMenu.HitboxScale,hitbox::minimumScale,hitbox::maximumScale,"%.2fx");
-        Config.ExtraMenu.HitboxScale=hitbox::NormalizeScale(Config.ExtraMenu.HitboxScale);
-        if(!hitbox::available.load()) ImGui::TextDisabled("%s",hitbox::status.load()==hitbox::Status::Waiting?"Waiting for game hit checks":"Hitbox unavailable for this build");
-        else if(!hitbox::sphereAvailable.load()) ImGui::TextDisabled("%s",hitbox::sphereStatus.load()==hitbox::Status::Waiting?"Sphere scaling pending":"Sphere scaling unavailable for this build");
-    }
-    hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
     custom::Checkbox("No Recoil",&Config.ExtraMenu.Recoil);
     custom::Checkbox("No Spread",&Config.ExtraMenu.Spread);
     custom::Checkbox("No Shake",&Config.ExtraMenu.Shake);
@@ -102,32 +86,7 @@ inline void Camera() {
 }
 inline void Blueprints() {
     custom::Checkbox("Unlock Blueprints", &Config.ExtraMenu.Blueprints);
-    ImGui::TextColored(c::accent, "BLUEPRINT UNLOCK FILTER");
-    const std::string selectedTiers = BlueprintTierFilter::Preview();
-    bool allBlueprints = BlueprintTierFilter::GetMask() == 0;
-    bool mythicTier = BlueprintTierFilter::HasSelection(BlueprintTierFilter::Mythic);
-    bool legendaryTier = BlueprintTierFilter::HasSelection(BlueprintTierFilter::Legendary);
-    bool epicTier = BlueprintTierFilter::HasSelection(BlueprintTierFilter::Epic);
-    bool commonTier = BlueprintTierFilter::HasSelection(BlueprintTierFilter::Common);
-    const auto tierOptions = ImGuiSelectableFlags_DontClosePopups;
-    if (custom::BeginCombo("Unlock tiers", selectedTiers.c_str(), 5)) {
-        if (custom::Selectable("All blueprints", &allBlueprints, tierOptions, ImVec2(0, 0),
-                custom::MenuItemDecoration::Ring(IM_COL32(185, 182, 198, 255))))
-            BlueprintTierFilter::SetMask(0);
-        if (custom::Selectable("Mythic", &mythicTier, tierOptions, ImVec2(0, 0),
-                custom::MenuItemDecoration::Circle(IM_COL32(239, 77, 91, 255))))
-            BlueprintTierFilter::Toggle(BlueprintTierFilter::Mythic);
-        if (custom::Selectable("Legendary", &legendaryTier, tierOptions, ImVec2(0, 0),
-                custom::MenuItemDecoration::Circle(IM_COL32(255, 208, 70, 255))))
-            BlueprintTierFilter::Toggle(BlueprintTierFilter::Legendary);
-        if (custom::Selectable("Epic", &epicTier, tierOptions, ImVec2(0, 0),
-                custom::MenuItemDecoration::Circle(IM_COL32(181, 119, 245, 255))))
-            BlueprintTierFilter::Toggle(BlueprintTierFilter::Epic);
-        if (custom::Selectable("Common", &commonTier, tierOptions, ImVec2(0, 0),
-                custom::MenuItemDecoration::Circle(IM_COL32(74, 222, 128, 255))))
-            BlueprintTierFilter::Toggle(BlueprintTierFilter::Common);
-        custom::EndCombo();
-    }
+
 }
 inline void Section(const char* label) {
     ImGui::Dummy({0,8.f*c::scale});

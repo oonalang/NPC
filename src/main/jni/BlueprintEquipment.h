@@ -8,7 +8,8 @@
 #include <unordered_map>
 #include <vector>
 #include <chrono>
-#include "BlueprintTierFilter.h"
+#include <memory>
+#include <unordered_set>
 #include "Security/Access.h"
 
 namespace BlueprintEquipment {
@@ -52,38 +53,40 @@ inline bool Read(const void* at, T& value) {
 inline std::atomic<std::size_t> builtCatalogSize{0};
 
 inline double nextCatalogRefresh=0.0;
+inline std::shared_ptr<const std::unordered_set<uint32_t>> catalog;
 
-inline void RefreshTierCatalog(double now=-1.0) {
+inline void RefreshCatalog(double now=-1.0) {
     std::vector<void*> configs;
     {
         std::lock_guard<std::mutex> lock(g_dataMutex);
         const auto count=weaponConfInstance.size();
-        if(count==0 || (BlueprintTierFilter::catalogReady.load(std::memory_order_acquire) &&
+        if(count==0 || (std::atomic_load_explicit(&catalog, std::memory_order_acquire) != nullptr &&
             builtCatalogSize.load(std::memory_order_acquire)==count)) return;
         if(now<0.0) now=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         if(now<nextCatalogRefresh) return;
         nextCatalogRefresh=now+.5;
         configs=weaponConfInstance;
     }
-    BlueprintTierFilter::TierCatalog updated;
+    std::unordered_set<uint32_t> updated;
     updated.reserve(configs.size());
     std::size_t initialized=0;
     for(const auto* conf : configs) {
         const auto* fields=static_cast<const unsigned char*>(conf);
         uint32_t id=0;
-        uint8_t color=0;
-        if(!conf || !Read(fields+0x40,id) || !Read(fields+0x22,color) || id==0) continue;
+        if(!conf || !Read(fields+0x40,id) || id==0) continue;
         ++initialized;
-        BlueprintTierFilter::RecordTier(updated,id,BlueprintTierFilter::TierFromColorId(color));
+        updated.insert(id);
     }
     if(updated.empty()) return;
-    BlueprintTierFilter::Publish(std::move(updated));
+    std::shared_ptr<const std::unordered_set<uint32_t>> snapshot =
+        std::make_shared<const std::unordered_set<uint32_t>>(std::move(updated));
+    std::atomic_store_explicit(&catalog, std::move(snapshot), std::memory_order_release);
     builtCatalogSize.store(initialized==configs.size()?configs.size():0, std::memory_order_release);
 }
 
 inline bool CatalogContains(uint32_t blueprintId) {
-    return BlueprintTierFilter::Contains(blueprintId) &&
-           BlueprintTierFilter::Allows(blueprintId);
+    const auto snapshot = std::atomic_load_explicit(&catalog, std::memory_order_acquire);
+    return blueprintId != 0 && snapshot && snapshot->count(blueprintId) != 0;
 }
 
 inline bool SelectBlueprint(void* controller, uint32_t& blueprintId, int& diyIndex) {
@@ -158,7 +161,7 @@ inline bool OnItemClick(void* controller, void* list, void* item,
 
 inline bool IsEquipped(void* controller, uint32_t baseId, uint32_t blueprintId,
                        int diyIndex, void* method) {
-    if (Enabled() && BlueprintTierFilter::Allows(blueprintId)) {
+    if (Enabled()) {
         std::lock_guard<std::mutex> lock(equippedMutex);
         const auto found = equipped.find(baseId);
         if (found != equipped.end())
@@ -178,7 +181,6 @@ inline bool IsInfoEquipped(void* info, bool& result) {
     auto* fields = static_cast<unsigned char*>(info);
     if (!Read(fields + 0x20, baseId) || !Read(fields + 0x24, blueprintId) ||
         !Read(fields + 0x28, diyIndex)) return false;
-    if (!BlueprintTierFilter::Allows(blueprintId)) return false;
     std::lock_guard<std::mutex> lock(equippedMutex);
     const auto found = equipped.find(baseId);
     if (found == equipped.end()) return false;
@@ -210,7 +212,7 @@ inline bool IsQuickItemEquipped(void* view, void* info, void* method) {
 
 inline void ApplyPending() {
     if (!Enabled()) return;
-    RefreshTierCatalog();
+    RefreshCatalog();
     if (!loadskinhack) return;
     const uint32_t blueprintId = pendingId.exchange(0, std::memory_order_acq_rel);
     if (blueprintId == 0) return;
@@ -219,7 +221,7 @@ inline void ApplyPending() {
         return item.WeaponConf[0] > 0 &&
                static_cast<uint32_t>(item.WeaponConf[2]) == blueprintId;
     });
-    if (found == itemData.end() || !BlueprintTierFilter::Allows(blueprintId)) return;
+    if (found == itemData.end()) return;
     for (const auto& item : itemData) {
         if (item.WeaponConf[0] == found->WeaponConf[0])
             sBool[item.itemName] = item.WeaponConf[2] == found->WeaponConf[2];

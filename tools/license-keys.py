@@ -26,7 +26,7 @@ for line in pem.splitlines():
     header += '    "' + line + '\\n"\n'
 header += ';\ninline constexpr char kKeyId[] = "' + fingerprint + '";\n}\n'
 (root/'src/main/jni/Security/LicenseRoot.h').write_text(header)
-java = 'package com.android.support;\n\nfinal class LicenseRoot {\n    static final String PUBLIC_KEY = "' + base64.b64encode(der).decode() + '";\n    static final String KEY_ID = "' + fingerprint + '";\n    private LicenseRoot() {}\n}\n'
+java = 'package com.android.support;\n\nfinal class LicenseRoot {\n    static final String PUBLIC_KEY = "' + base64.b64encode(der).decode() + '";\n    static final String KEY_ID = "' + fingerprint + '";\n    static final String RELEASE_KEY_ID = \"' + hashlib.sha256(pem.encode()).hexdigest() + '\";\n    private LicenseRoot() {}\n}\n'
 (root/'src/main/java/com/android/support/LicenseRoot.java').write_text(java)
 print('Public root updated. Key ID:', fingerprint)
 print('Private key saved outside git:', key)
