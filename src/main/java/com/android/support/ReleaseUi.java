@@ -528,6 +528,7 @@ final class ReleaseUi {
             setFocusable(false);
             setClickable(false);
             setSurfaceTextureListener(this);
+            setVisibility(videoUrl.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         }
 
         private void open(SurfaceTexture texture) {
@@ -584,7 +585,8 @@ final class ReleaseUi {
             failed = false;
             videoWidth = videoHeight = 0;
             setTransform(new Matrix());
-            if (isAvailable()) open(getSurfaceTexture());
+            setVisibility(videoUrl.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            if (!videoUrl.isEmpty() && isAvailable()) open(getSurfaceTexture());
         }
 
         private void crop() {
