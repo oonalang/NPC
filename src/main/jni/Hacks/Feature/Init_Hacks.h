@@ -97,6 +97,9 @@ struct sWeaponAim {
         bool Aimbot360;
         float AimAssistSize;
         bool AimSilent;
+        bool LauncherTracking=false;
+        int LauncherTargets=0;
+        float LauncherFov=120.f;
         EAimTarget Target;
         EAimTrigger Trigger;
         EAim By;

@@ -12,6 +12,7 @@
 #include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../Hooks/Hitbox.h"
+#include "../Hooks/LauncherTracking.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -44,6 +45,9 @@ bool SaveConfiguration(const std::string& filename) {
     
     config["Aim"]["Aimbot360"] = Config.Aim.Aimbot360;
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
+    config["AutoTrack"]["Enabled"]=Config.Aim.LauncherTracking;
+    config["AutoTrack"]["Targets"]=launcher_tracking::NormalizeTargetIndex(Config.Aim.LauncherTargets);
+    config["AutoTrack"]["Fov"]=launcher_tracking::NormalizeFov(Config.Aim.LauncherFov);
     config["Aim"]["AimAssistSize"] = Config.Aim.AimAssistSize;
     config["Aim"]["Target"] = static_cast<int>(Config.Aim.Target);
     config["Aim"]["Trigger"] = static_cast<int>(Config.Aim.Trigger);
@@ -219,6 +223,22 @@ bool LoadConfiguration(const std::string& filename) {
         Config.ExtraMenu.FastPickup = fastPickup;
         Config.ExtraMenu.PickupRange = pickupRange;
         pickup::Publish(fastPickup, pickupRange);
+        Config.Aim.LauncherTracking=false;
+        Config.Aim.LauncherTargets=0;
+        Config.Aim.LauncherFov=launcher_tracking::defaultFov;
+        const auto autoTrack=config.find("AutoTrack");
+        if(autoTrack!=config.end() && autoTrack->is_object()) {
+            const auto enabled=autoTrack->find("Enabled"),targets=autoTrack->find("Targets"),fov=autoTrack->find("Fov");
+            if(enabled!=autoTrack->end() && enabled->is_boolean()) Config.Aim.LauncherTracking=enabled->get<bool>();
+            if(targets!=autoTrack->end() && targets->is_number_integer()) {
+                const auto value=targets->get<double>();
+                if(value>=0 && value<=2) Config.Aim.LauncherTargets=static_cast<int>(value);
+            }
+            if(fov!=autoTrack->end() && fov->is_number())
+                Config.Aim.LauncherFov=launcher_tracking::NormalizeFov(fov->get<float>());
+        }
+        launcher_tracking::Publish(Config.Aim.LauncherTracking,Config.Aim.LauncherFov,
+            static_cast<launcher_tracking::Targets>(Config.Aim.LauncherTargets+1));
         return true;
     }
     catch (const std::exception& e) {

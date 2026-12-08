@@ -413,30 +413,62 @@ void ValidateLogoVideo() {
     assert(hi.x <= 1.f && hi.y <= 1.f && lo.x < hi.x && lo.y < hi.y);
 }
 
+ImVec2 FindControl(ImGuiWindow* window,const char* label,float fraction=.5f,ImGuiID forcedId=0) {
+    auto& io=ImGui::GetIO();
+    io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
+    const auto id=forcedId?forcedId:window->GetID(label);
+    const float x=window->InnerRect.Min.x+window->InnerRect.GetWidth()*fraction;
+    const float step=ImMax(1.f,window->InnerRect.GetHeight()*.5f);
+    for(float scroll=0;scroll<=window->ScrollMax.y+step;scroll+=step) {
+        window->Scroll.y=ImMin(scroll,window->ScrollMax.y);window->ScrollTarget.y=FLT_MAX;
+        Frame();Frame();
+        for(float y=window->InnerClipRect.Min.y+4;y<window->InnerClipRect.Max.y-4;y+=2) {
+            io.AddMousePosEvent(x,y);Frame();
+            if(GImGui->HoveredId==id) return ImVec2(x,y);
+        }
+    }
+    std::fprintf(stderr,"UI control not reachable: %s\n",label);assert(false);return ImVec2();
+}
+
+void ValidateLauncherControls() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    Config.Aim.LauncherTracking=false;Config.Aim.AimSilent=false;
+    Config.Aim.LauncherTargets=0;Config.Aim.LauncherFov=120;
+    state={};state.tab=lite_ui::Tab::Aim;view.ready=view.authorized=view.interactive=true;view.startup={};
+    for(int i=0;i<14;++i) Frame();
+    auto* panel=Find("/aimbot_");assert(panel);
+    const auto touch=[&](ImVec2 point) {io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);};
+    touch(FindControl(panel,"Auto Track"));
+    assert(Config.Aim.LauncherTracking && !Config.Aim.AimSilent && Config.Aim.LauncherFov==120);
+    const auto comboSeed=panel->GetID("Auto Track targets");
+    const auto comboId=ImHashStr("Auto Track targets",0,comboSeed);
+    touch(FindControl(panel,"Auto Track targets",.5f,comboId));Frame();Frame();
+    assert(GImGui->OpenPopupStack.Size);
+    auto* popup=GImGui->OpenPopupStack.back().Window;assert(popup);
+    const int index=1;
+    const auto optionId=ImHashStr("Vehicles",0,ImHashData(&index,sizeof(index),popup->IDStack.back()));
+    touch(FindControl(popup,"Vehicles",.5f,optionId));
+    assert(Config.Aim.LauncherTargets==1);
+    auto slider=FindControl(panel,"Auto Track FOV",.7f);
+    touch(slider);assert(Config.Aim.LauncherFov>120 && Config.Aim.LauncherFov<=500);
+    const float radius=Config.Aim.LauncherFov;
+    state.minimized=true;for(int i=0;i<14;++i) Frame();
+    state.minimized=false;for(int i=0;i<14;++i) Frame();
+    assert(Config.Aim.LauncherTracking && Config.Aim.LauncherTargets==1 && Config.Aim.LauncherFov==radius);
+    touch(FindControl(panel,"Auto Track"));assert(!Config.Aim.LauncherTracking && !Config.Aim.AimSilent);
+    state={};
+    std::puts("Auto Track UI: independent toggle, target dropdown, adjustable FOV and minimize/reopen retention passed");
+}
+
 void ValidateCurrencyDisplay() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     state={};state.tab=lite_ui::Tab::Memory;state.section=3;
     view.ready=view.authorized=view.interactive=true;view.startup={};
     for(int i=0;i<14;++i) Frame();
     auto* world=Find("/world_");assert(world);
-    const auto locate=[&](ImGuiWindow* window,const char* label,float fraction=.5f) {
-        io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
-        const auto id=window->GetID(label);
-        const float x=window->InnerRect.Min.x+window->InnerRect.GetWidth()*fraction;
-        const float step=ImMax(1.f,window->InnerRect.GetHeight()*.5f);
-        for(float scroll=0;scroll<=window->ScrollMax.y+step;scroll+=step) {
-            window->Scroll.y=ImMin(scroll,window->ScrollMax.y);window->ScrollTarget.y=FLT_MAX;
-            Frame();Frame();
-            for(float y=window->InnerClipRect.Min.y+4;y<window->InnerClipRect.Max.y-4;y+=2) {
-                io.AddMousePosEvent(x,y);Frame();
-                if(GImGui->HoveredId==id) return ImVec2(x,y);
-            }
-        }
-        std::fprintf(stderr,"CP control not reachable: %s\n",label);assert(false);return ImVec2();
-    };
     ImGuiWindow* keypad=nullptr;
     const auto reopen=[&] {
-        const auto point=locate(world,"##cod_points");
+        const auto point=FindControl(world,"##cod_points");
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);Frame();Frame();
         keypad=Find("##cp_amount");assert(keypad);
     };
@@ -445,10 +477,10 @@ void ValidateCurrencyDisplay() {
         if(!std::strcmp(label,"Clear") || !std::strcmp(label,"1")) fraction=1.f/6.f;
         else if(!std::strcmp(label,"Cancel")) fraction=.25f;
         else if(!std::strcmp(label,"Apply")) fraction=.75f;
-        const auto point=locate(keypad,label,fraction);
+        const auto point=FindControl(keypad,label,fraction);
         io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);Tap(point);
     };
-    const auto field=locate(world,"##cod_points");
+    const auto field=FindControl(world,"##cod_points");
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);io.AddMousePosEvent(field.x,field.y);Frame();
     io.AddMouseButtonEvent(0,true);Frame();io.AddMousePosEvent(field.x,field.y-60);Frame();
     io.AddMouseButtonEvent(0,false);Frame();Frame();assert(!Find("##cp_amount"));
@@ -625,7 +657,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCurrencyDisplay(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCurrencyDisplay(); ValidateLauncherControls(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();

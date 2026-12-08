@@ -10,6 +10,7 @@
 #include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../Hooks/Hitbox.h"
+#include "../Hooks/LauncherTracking.h"
 
 extern JavaVM* VM;
 
@@ -23,6 +24,9 @@ void LoadConfig() {
 
     std::string line;
     Config.ExtraMenu.HitboxScale = hitbox::defaultScale;
+    Config.Aim.LauncherTracking=false;
+    Config.Aim.LauncherTargets=0;
+    Config.Aim.LauncherFov=launcher_tracking::defaultFov;
     while (std::getline(file, line)) {
         if (line.empty()) {
             continue;
@@ -53,6 +57,15 @@ void LoadConfig() {
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
         else if (key == "Aim.Aimbot360") Config.Aim.Aimbot360 = (valueStr == "1");
         else if (key == "Aim.AimSilent") Config.Aim.AimSilent = (valueStr == "1");
+        else if(key=="Aim.LauncherTracking") Config.Aim.LauncherTracking=valueStr=="1";
+        else if(key=="Aim.LauncherTargets") {
+            std::istringstream value(valueStr);int parsed=0;
+            if(value>>parsed && (value>>std::ws).eof()) Config.Aim.LauncherTargets=launcher_tracking::NormalizeTargetIndex(parsed);
+        }
+        else if(key=="Aim.LauncherFov") {
+            std::istringstream value(valueStr);float parsed=launcher_tracking::defaultFov;
+            if(value>>parsed && (value>>std::ws).eof()) Config.Aim.LauncherFov=launcher_tracking::NormalizeFov(parsed);
+        }
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
@@ -87,6 +100,8 @@ void LoadConfig() {
     file.close();
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
+    launcher_tracking::Publish(Config.Aim.LauncherTracking,Config.Aim.LauncherFov,
+        static_cast<launcher_tracking::Targets>(Config.Aim.LauncherTargets+1));
 }
 
 void SaveConfig() {
@@ -114,6 +129,9 @@ void SaveConfig() {
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";
     file << "Aim.Aimbot360 " << Config.Aim.Aimbot360 << "\n";
     file << "Aim.AimSilent " << Config.Aim.AimSilent << "\n";
+    file << "Aim.LauncherTracking " << Config.Aim.LauncherTracking << "\n";
+    file << "Aim.LauncherTargets " << launcher_tracking::NormalizeTargetIndex(Config.Aim.LauncherTargets) << "\n";
+    file << "Aim.LauncherFov " << launcher_tracking::NormalizeFov(Config.Aim.LauncherFov) << "\n";
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";

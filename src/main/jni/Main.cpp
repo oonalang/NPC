@@ -34,6 +34,8 @@
 #include "MainFeatureIncludes.h"
 #include "BlueprintEquipment.h"
 #include "Trigger/NativeProfile.h"
+#include "Trigger/NativeQueries.h"
+#include "System/Hooks/LauncherTracking.h"
 #include "Trigger/TriggerRuntime.h"
 #include "Trigger/TriggerOverlay.h"
 #include "CaptureOverlay/HideRecord.h"
@@ -48,6 +50,7 @@
 static void RequestTriggerInitialization();
 static void RequestLicensedFeatures();
 static void RequestCurrencyDisplayInitialization();
+static void RequestLauncherTrackingInitialization();
 void Init_Thread2();
 
 
@@ -267,6 +270,14 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     pickup::Publish(Config.ExtraMenu.FastPickup,Config.ExtraMenu.PickupRange);
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
     red_wallhack::Publish(Config.ExtraMenu.RedWallhack,Config.ExtraMenu.RedWallhackRange);
+    launcher_tracking::Publish(Config.Aim.LauncherTracking && license::Allows(license::Capability::Features),
+        launcher_tracking::NormalizeFov(Config.Aim.LauncherFov),
+        static_cast<launcher_tracking::Targets>(launcher_tracking::NormalizeTargetIndex(Config.Aim.LauncherTargets)+1));
+    static auto lastLauncherProbe=now-std::chrono::seconds(1);
+    if(launcher_tracking::Read().enabled && !launcher_tracking::available.load(std::memory_order_acquire) &&
+        now-lastLauncherProbe>=std::chrono::seconds(1)) {
+        lastLauncherProbe=now;RequestLauncherTrackingInitialization();
+    }
     frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,
         Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
     static auto lastProbe=now;
@@ -415,6 +426,42 @@ void Init_Thread2()
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;
+    }).detach();
+}
+
+static PhantomTrigger::AutoTrackContext ReadAutoTrackContext() {
+    using Getter=std::uintptr_t(*)(void*,const void*);
+    const auto base=static_cast<std::uintptr_t>(m_unity);
+    const auto match=base?reinterpret_cast<Getter>(base+0x801191C)(nullptr,nullptr):0;
+    const auto options=launcher_tracking::Read();
+    return {base,match,PhantomTrigger::NativeAutoTrackPawn(base),options.fov,options.targets,license::BootMillis()};
+}
+
+static void RequestLauncherTrackingInitialization() {
+    static std::atomic<bool> running{false};
+    if(!license::Allows(license::Capability::Features) || !m_unity || !launcher_tracking::Read().enabled ||
+        launcher_tracking::status.load()==launcher_tracking::Status::Unsupported || running.exchange(true)) return;
+    std::thread([base=static_cast<std::uintptr_t>(m_unity)] {
+        launcher_tracking::Configure({
+            []()->std::uintptr_t {return PhantomTrigger::NativeAutoTrackPawn(m_unity);},
+            []()->std::uintptr_t {return PhantomTrigger::NativeAutoTrackTarget(ReadAutoTrackContext());},
+            [](std::uintptr_t target)->bool {
+                const auto context=ReadAutoTrackContext();
+                return PhantomTrigger::NativeLauncherTargetEligible(context.base,context.match,context.pawn,
+                    target,context.fov,context.targets);
+            },
+            [](std::uintptr_t target,PhantomTrigger::Point3& point)->bool {
+                const auto context=ReadAutoTrackContext();
+                return PhantomTrigger::NativeLauncherTargetPoint(context.base,context.match,target,point);
+            }
+        });
+        for(unsigned attempt=0;attempt<80 && launcher_tracking::Read().enabled &&
+            license::Allows(license::Capability::Features);++attempt) {
+            if(launcher_tracking::Install(base) ||
+                launcher_tracking::status.load()==launcher_tracking::Status::Unsupported) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+        running.store(false,std::memory_order_release);
     }).detach();
 }
 

@@ -8,6 +8,7 @@
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "../System/Hooks/FrameRate.h"
+#include "../System/Hooks/LauncherTracking.h"
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
@@ -638,6 +639,16 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     if (state.section == 0) Panel("aimbot", "Aimbot", fit(300), [&] {
                         lite_widgets::Checkbox("Aimbot 360",&Config.Aim.Aimbot360);
                         lite_widgets::Checkbox("Bullet Track",&Config.Aim.AimSilent);
+                        lite_widgets::Checkbox("Auto Track",&Config.Aim.LauncherTracking);
+                        if(ImGui::IsItemHovered() && launcher_tracking::status.load()!=launcher_tracking::Status::Ready)
+                            ImGui::SetTooltip("%s",launcher_tracking::StatusText());
+                        if(Config.Aim.LauncherTracking) {
+                            static const char* tracks[]{"Players","Vehicles","Players and vehicles"};
+                            Config.Aim.LauncherTargets=launcher_tracking::NormalizeTargetIndex(Config.Aim.LauncherTargets);
+                            Combo("Auto Track targets",Config.Aim.LauncherTargets,tracks,3);
+                            Config.Aim.LauncherFov=launcher_tracking::NormalizeFov(Config.Aim.LauncherFov);
+                            lite_widgets::SliderFloat("Auto Track FOV",&Config.Aim.LauncherFov,0,launcher_tracking::maximumFov,"%.0f px");
+                        }
                         lite_widgets::SliderFloat("Aim Assist Size",&Config.Aim.AimAssistSize,0,100,"%.0f");
                         lite_widgets::Checkbox("Show FOV",&Config.ESPMenu.ShowFov);
                     });

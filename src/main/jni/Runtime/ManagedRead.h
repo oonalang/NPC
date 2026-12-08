@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -50,4 +52,28 @@ template<class T> inline bool Read(Address object,std::size_t offset,T& value) n
     if(!Copy(object+offset,&copy,sizeof(copy))) return false;
     value=copy;return true;
 }
+template<std::size_t Maximum=512> struct ListSnapshot {
+    std::array<Address,Maximum> entries{};
+    std::size_t count=0;
+    bool Capture(Address list) noexcept {
+        count=0;
+        struct Header {Address klass,monitor,items;std::int32_t count,version;} before{},after{};
+        if(!Read(list,0,before) || before.count<0 || static_cast<std::size_t>(before.count)>Maximum) return false;
+        if(!before.count) return true;
+        std::uint64_t capacity=0;
+        const auto bytes=static_cast<std::size_t>(before.count)*sizeof(Address);
+        if(!Read(before.items,0x18,capacity) || capacity<static_cast<std::uint64_t>(before.count) || capacity>4096 ||
+            before.items>std::numeric_limits<Address>::max()-0x20-bytes) return false;
+        for(std::size_t offset=0;offset<bytes;) {
+            const auto chunk=std::min<std::size_t>(4096,bytes-offset);
+            if(!Copy(before.items+0x20+offset,reinterpret_cast<unsigned char*>(entries.data())+offset,chunk)) return false;
+            offset+=chunk;
+        }
+        if(!Read(list,0,after) || before.items!=after.items || before.count!=after.count || before.version!=after.version) return false;
+        count=static_cast<std::size_t>(before.count);return true;
+    }
+    bool Contains(Address object) const noexcept {
+        return object && std::find(entries.begin(),entries.begin()+count,object)!=entries.begin()+count;
+    }
+};
 }

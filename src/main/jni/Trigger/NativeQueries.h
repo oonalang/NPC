@@ -2,15 +2,33 @@
 
 #include "TriggerRuntime.h"
 #include "WorldQuery.h"
+#include "TargetFov.h"
 #include <cstdint>
 
 namespace PhantomTrigger {
+struct AutoTrackContext {
+    std::uintptr_t base, match, pawn;
+    float fov;
+    TrackingTargets targets;
+    std::uint64_t nowMillis;
+};
+std::uintptr_t NativeAutoTrackPawn(std::uintptr_t base) noexcept;
+std::uintptr_t NativeAutoTrackTarget(const AutoTrackContext& context) noexcept;
+
 
 
 
 bool BuildNativeRay(std::uintptr_t base, ViewRay& ray,
                     float& normalizedX, float& normalizedY, bool sampleViewport = true) noexcept;
 
+
+
+std::uintptr_t NativeLauncherTargetInFov(std::uintptr_t base, std::uintptr_t match,
+    std::uintptr_t pawn, float fov, TrackingTargets targets) noexcept;
+bool NativeLauncherTargetEligible(std::uintptr_t base, std::uintptr_t match, std::uintptr_t pawn,
+    std::uintptr_t target, float fov, TrackingTargets targets) noexcept;
+bool NativeLauncherTargetPoint(std::uintptr_t base, std::uintptr_t match,
+    std::uintptr_t target, Point3& point) noexcept;
 
 
 class NativeTargetQueries final : public TargetQueries {
