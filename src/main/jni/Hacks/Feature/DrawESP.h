@@ -727,18 +727,12 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
-template<typename T>
-static bool FireComponentIsShotgun(T fireComponent) {
-    using ShotGunGroupNumFn = int (*)(uintptr_t);
-    auto groupNum = reinterpret_cast<ShotGunGroupNumFn>(Class_WeaponFireComponent_get_ShotGunGroupNum);
-    return fireComponent && groupNum && groupNum(reinterpret_cast<uintptr_t>(fireComponent)) > 1;
-}
-
 template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
-    const bool shotgun = Config.Aim.SGTrack && FireComponentIsShotgun(thiz);
-    const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
-    const bool turn = Config.Aim.Aimbot360 || (Config.Aim.SGTrack && shotgun);
+    // SG Track bends every shot, so a shotgun hits even when its fire component is
+    // not reported as a pellet weapon. It never moves the view.
+    const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || Config.Aim.SGTrack;
+    const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
     auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
