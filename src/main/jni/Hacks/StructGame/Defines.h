@@ -171,6 +171,7 @@ void UpdateAllOffset(){
 #define Class_WeaponFireComponent_m_ClipAmmoCount (0xB8)
 #define Class_WeaponFireComponent_m_CarriedAmmoCount (0xAC)
 #define Class_WeaponFireComponent_m_BaseClipAmmoCount (0x00)
+#define Class_WeaponFireComponent_get_ShotGunGroupNum (m_unity + 0xC2B5620)
 
 #define Class_BaseGame_EnemyPawns (0x178)
 

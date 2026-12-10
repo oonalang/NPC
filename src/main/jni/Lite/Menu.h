@@ -681,7 +681,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                 case Tab::Aim:
                     if (state.section == 0) Panel("aimbot", "Aimbot", fit(300), [&] {
                         lite_widgets::Checkbox("Aimbot 360",&Config.Aim.Aimbot360);
+                        lite_widgets::Checkbox("Auto Track",&Config.Aim.AutoTrack);
                         lite_widgets::Checkbox("Bullet Track",&Config.Aim.AimSilent);
+                        lite_widgets::Checkbox("SG Track",&Config.Aim.SGTrack);
                         lite_widgets::SliderFloat("Aim Assist Size",&Config.Aim.AimAssistSize,0,100,"%.0f");
                         lite_widgets::Checkbox("Show FOV",&Config.ESPMenu.ShowFov);
                     });

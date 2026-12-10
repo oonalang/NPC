@@ -697,6 +697,84 @@ static inline void DrawVehicleESP(ImDrawList *draw, int sWidth, int sHeight) {
     }
 }
 
+static bool AimTriggerReady(uintptr_t localPawn) {
+    if (Config.Aim.Trigger == EAimTrigger::None) return true;
+    if (Config.Aim.Trigger == EAimTrigger::Shooting) {
+        auto isFiring = (bool(*)(uintptr_t))(Class_Pawn_get_IsFiring);
+        return isFiring && isFiring(localPawn);
+    }
+    auto isAiming = (bool(*)(uintptr_t))(Class_Pawn_IsAiming);
+    return isAiming && isAiming(localPawn);
+}
+
+static bool AimPointForTarget(uintptr_t target, Vector3& point) {
+    auto m_HeadBone = *(Transform**)(target + Class_Pawn_m_HeadBone);
+    if (!m_HeadBone) return false;
+    point = m_HeadBone->get_position();
+    if (Config.Aim.Target == EAimTarget::Chests) point.y -= 0.2f;
+    else if (Config.Aim.Target == EAimTarget::Body) point.y -= 0.4f;
+    return true;
+}
+
+static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
+    auto setAimRotation = (void (*)(uintptr_t, Quaternion))(Class_Pawn_set_AimRotation);
+    if (!setAimRotation) return false;
+    auto main = Camera::get_main();
+    if (!main) return false;
+    auto mainView = ((Component *) main)->get_transform();
+    if (!mainView) return false;
+    setAimRotation(localPawn, Quaternion::LookRotation(point - mainView->get_position(), Vector3::Up()));
+    return true;
+}
+
+template<typename T>
+static bool FireComponentIsShotgun(T fireComponent) {
+    using ShotGunGroupNumFn = int (*)(uintptr_t);
+    auto groupNum = reinterpret_cast<ShotGunGroupNumFn>(Class_WeaponFireComponent_get_ShotGunGroupNum);
+    return fireComponent && groupNum && groupNum(reinterpret_cast<uintptr_t>(fireComponent)) > 1;
+}
+
+template<typename ThisType, typename... Args>
+void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
+    const bool shotgun = Config.Aim.SGTrack && FireComponentIsShotgun(thiz);
+    const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
+    const bool turn = Config.Aim.Aimbot360 || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
+    if (!bend && !turn) return;
+
+    auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
+    if (!Tools::IsPtrValid((void*)get_MatchGame)) return;
+
+    auto LocalPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
+    if (!LocalPawn) return;
+
+    if (!AimTriggerReady(LocalPawn)) return;
+
+    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
+    if (!target) return;
+
+    Vector3 targetPos;
+    if (!AimPointForTarget(target, targetPos)) return;
+
+    auto main = Camera::get_main();
+    if (!main) return;
+    auto mainView = ((Component *) main)->get_transform();
+    if (!mainView) return;
+
+    if (turn) AimTurnTo(LocalPawn, targetPos);
+    if (bend) dir = targetPos - mainView->get_position();
+}
+
+void UpdateAutoTrack() {
+    if (!license::Allows(license::Capability::Features) || !Config.Aim.AutoTrack) return;
+    auto localPawn = (uintptr_t) GamePlay::get_LocalPawn();
+    if (!localPawn || !AimTriggerReady(localPawn)) return;
+    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
+    if (!target) return;
+    Vector3 targetPos;
+    if (!AimPointForTarget(target, targetPos)) return;
+    AimTurnTo(localPawn, targetPos);
+}
+
 void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     totalBots = totalEnemies = 0;
     ApplySpeedhack();
@@ -1074,54 +1152,6 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
 }
 
-
-template<typename ThisType, typename... Args>
-void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
-    if (!Config.Aim.Aimbot360 && !Config.Aim.AimSilent) return;
-
-    auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
-    if (!Tools::IsPtrValid((void*)get_MatchGame)) return;
-
-    auto LocalPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
-    if (!LocalPawn) return;
-
-    bool triggerReady = Config.Aim.Trigger == EAimTrigger::None;
-    if (Config.Aim.Trigger == EAimTrigger::Shooting) {
-        triggerReady = ((bool(*)(uintptr_t))(Class_Pawn_get_IsFiring))(LocalPawn);
-    } else if (Config.Aim.Trigger == EAimTrigger::Scoping) {
-        triggerReady = ((bool(*)(uintptr_t))(Class_Pawn_IsAiming))(LocalPawn);
-    }
-
-    if (!triggerReady) return;
-
-    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
-    if (!target) return;
-
-    Vector3 targetPos;
-    auto m_HeadBone = *(Transform**)(target + Class_Pawn_m_HeadBone);
-    if (!m_HeadBone) return;
-
-    targetPos = m_HeadBone->get_position();
-    if (Config.Aim.Target == EAimTarget::Chests) {
-        targetPos.y -= 0.2f;
-    } else if (Config.Aim.Target == EAimTarget::Body) {
-        targetPos.y -= 0.4f;
-    }
-
-    auto main = Camera::get_main();
-    if (main) {
-        auto mainView = ((Component *) main)->get_transform();
-        if (mainView) {
-            if (Config.Aim.AimSilent) {
-                dir = targetPos - mainView->get_position();
-            }
-            if (Config.Aim.Aimbot360) {
-                auto Pawn_set_AimRotation = (void ( *)(uintptr_t, Quaternion))(Class_Pawn_set_AimRotation);
-                Pawn_set_AimRotation(LocalPawn, Quaternion::LookRotation(targetPos - mainView->get_position(), Vector3::Up()));
-            }
-        }
-    }
-}
 
 void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) {
     WeaponHandlerByAstral(thiz, startPos, dir, isDualFire);

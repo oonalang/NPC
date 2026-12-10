@@ -55,6 +55,8 @@ void LoadConfig() {
         else if (key == "Aim.Size") Config.Aim.size = std::stof(valueStr);
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
         else if (key == "Aim.Aimbot360") Config.Aim.Aimbot360 = (valueStr == "1");
+        else if (key == "Aim.AutoTrack") Config.Aim.AutoTrack = (valueStr == "1");
+        else if (key == "Aim.SGTrack") Config.Aim.SGTrack = (valueStr == "1");
         else if (key == "Aim.AimSilent") Config.Aim.AimSilent = (valueStr == "1");
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
@@ -142,6 +144,8 @@ void SaveConfig() {
     file << "Aim.size " << Config.Aim.size << "\n";
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";
     file << "Aim.Aimbot360 " << Config.Aim.Aimbot360 << "\n";
+    file << "Aim.AutoTrack " << Config.Aim.AutoTrack << "\n";
+    file << "Aim.SGTrack " << Config.Aim.SGTrack << "\n";
     file << "Aim.AimSilent " << Config.Aim.AimSilent << "\n";
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
