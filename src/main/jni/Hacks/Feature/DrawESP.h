@@ -738,7 +738,7 @@ template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
     const bool shotgun = Config.Aim.SGTrack && FireComponentIsShotgun(thiz);
     const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
-    const bool turn = Config.Aim.Aimbot360 || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
+    const bool turn = Config.Aim.Aimbot360 || (Config.Aim.SGTrack && shotgun);
     if (!bend && !turn) return;
 
     auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
@@ -762,17 +762,6 @@ void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args..
 
     if (turn) AimTurnTo(LocalPawn, targetPos);
     if (bend) dir = targetPos - mainView->get_position();
-}
-
-void UpdateAutoTrack() {
-    if (!license::Allows(license::Capability::Features) || !Config.Aim.AutoTrack) return;
-    auto localPawn = (uintptr_t) GamePlay::get_LocalPawn();
-    if (!localPawn || !AimTriggerReady(localPawn)) return;
-    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
-    if (!target) return;
-    Vector3 targetPos;
-    if (!AimPointForTarget(target, targetPos)) return;
-    AimTurnTo(localPawn, targetPos);
 }
 
 void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
