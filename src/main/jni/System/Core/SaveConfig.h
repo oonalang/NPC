@@ -11,6 +11,7 @@
 #include "../../Hacks/Feature/Init_Hacks.h"
 #include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
+#include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
 
 // Externals defined in Main.cpp
@@ -80,6 +81,17 @@ bool SaveConfiguration(const std::string& filename) {
     config["TriggerDot"]["Red"] = dotStyle.color[0];
     config["TriggerDot"]["Green"] = dotStyle.color[1];
     config["TriggerDot"]["Blue"] = dotStyle.color[2];
+    config["TriggerDot"]["Enabled"]=PhantomTrigger::GetSettings().showDot;
+    config["TriggerDot"]["Shape"]=static_cast<int>(dotStyle.shape);
+    config["TriggerDot"]["Gap"]=dotStyle.gap;
+    config["TriggerDot"]["Thickness"]=dotStyle.thickness;
+    config["TriggerDot"]["OffsetX"]=dotStyle.offsetX;
+    config["TriggerDot"]["OffsetY"]=dotStyle.offsetY;
+    config["TriggerDot"]["CenterDot"]=dotStyle.centerDot;
+    config["TriggerDot"]["CenterDotRadius"]=dotStyle.centerDotRadius;
+    config["TriggerDot"]["OutlineRed"]=dotStyle.outlineColor[0];
+    config["TriggerDot"]["OutlineGreen"]=dotStyle.outlineColor[1];
+    config["TriggerDot"]["OutlineBlue"]=dotStyle.outlineColor[2];
 
     config["isJumpAdjustmentEnabled"] = isJumpAdjustmentEnabled;
     config["jumpHeightMultiplier"] = jumpHeightMultiplier;
@@ -164,21 +176,30 @@ bool LoadConfiguration(const std::string& filename) {
         }
 
         if (config.contains("TriggerDot") && config["TriggerDot"].is_object()) {
-            auto& dotStyle = TriggerDotStyle::appearance;
-            const auto& stored = config["TriggerDot"];
-            if (stored.contains("Radius") && stored["Radius"].is_number())
-                dotStyle.radius = stored["Radius"].get<float>();
-            if (stored.contains("Outline") && stored["Outline"].is_number())
-                dotStyle.outline = stored["Outline"].get<float>();
-            if (stored.contains("Opacity") && stored["Opacity"].is_number())
-                dotStyle.opacity = stored["Opacity"].get<float>();
-            if (stored.contains("Red") && stored["Red"].is_number())
-                dotStyle.color[0] = stored["Red"].get<float>();
-            if (stored.contains("Green") && stored["Green"].is_number())
-                dotStyle.color[1] = stored["Green"].get<float>();
-            if (stored.contains("Blue") && stored["Blue"].is_number())
-                dotStyle.color[2] = stored["Blue"].get<float>();
-            TriggerDotStyle::Normalize(dotStyle);
+            TriggerDotStyle::Appearance loaded{};
+            const auto& stored=config["TriggerDot"];
+            const auto number=[&](const char* name,float& target) {
+                const auto value=stored.find(name);
+                if(value!=stored.end() && value->is_number()) target=value->get<float>();
+            };
+            number("Radius",loaded.radius);number("Outline",loaded.outline);number("Opacity",loaded.opacity);
+            number("Red",loaded.color[0]);number("Green",loaded.color[1]);number("Blue",loaded.color[2]);
+            number("Gap",loaded.gap);number("Thickness",loaded.thickness);
+            number("OffsetX",loaded.offsetX);number("OffsetY",loaded.offsetY);
+            number("CenterDotRadius",loaded.centerDotRadius);
+            number("OutlineRed",loaded.outlineColor[0]);number("OutlineGreen",loaded.outlineColor[1]);number("OutlineBlue",loaded.outlineColor[2]);
+            const auto shape=stored.find("Shape"),center=stored.find("CenterDot"),enabled=stored.find("Enabled");
+            if(shape!=stored.end() && shape->is_number_integer()) {
+                const auto value=shape->get<double>();
+                if(value>=0 && value<=4) loaded.shape=static_cast<TriggerDotStyle::Shape>(static_cast<int>(value));
+            }
+            if(center!=stored.end() && center->is_boolean()) loaded.centerDot=center->get<bool>();
+            TriggerDotStyle::Normalize(loaded);TriggerDotStyle::appearance=loaded;
+            if(enabled!=stored.end()) {
+                auto settings=PhantomTrigger::GetSettings();
+                settings.showDot=enabled->is_boolean()?enabled->get<bool>():false;
+                PhantomTrigger::SetSettings(settings);
+            }
         }
 
         if(config.contains("FrameRate")&&config["FrameRate"].is_object()) {

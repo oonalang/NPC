@@ -24,5 +24,20 @@ int main() {
     assert(changed.color[0] == 0.0f);
     assert(changed.color[1] == 1.0f);
     assert(changed.color[2] == 1.0f);
+    changed.shape = TriggerDotStyle::Shape::Cross;
+    changed.radius = 100;
+    changed.gap = -4;
+    changed.thickness = std::numeric_limits<float>::infinity();
+    changed.offsetX = -500;
+    changed.offsetY = std::numeric_limits<float>::quiet_NaN();
+    TriggerDotStyle::Normalize(changed);
+    assert(changed.radius == 32 && changed.gap == 0 && changed.thickness == 2);
+    assert(changed.offsetX == -100 && changed.offsetY == 0);
+    changed.shape = static_cast<TriggerDotStyle::Shape>(99);
+    TriggerDotStyle::Normalize(changed);
+    assert(changed.shape == TriggerDotStyle::Shape::Dot && changed.radius == 12);
+    changed.centerDotRadius=INFINITY;changed.outlineColor[0]=-1;changed.outlineColor[1]=4;changed.outlineColor[2]=NAN;
+    TriggerDotStyle::Normalize(changed);
+    assert(changed.centerDotRadius==2 && changed.outlineColor[0]==0 && changed.outlineColor[1]==1 && changed.outlineColor[2]==0);
     return 0;
 }

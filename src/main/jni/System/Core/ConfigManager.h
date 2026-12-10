@@ -9,6 +9,7 @@
 #include "Hacks/Hacks.h"
 #include "../../BlueprintTierFilter.h"
 #include "../../Trigger/TriggerDotStyle.h"
+#include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
 
 extern JavaVM* VM;
@@ -22,6 +23,8 @@ void LoadConfig() {
     }
 
     std::string line;
+    TriggerDotStyle::Appearance loadedCrosshair{};
+    bool hasCrosshair=false,hasCrosshairToggle=false,crosshairToggle=false;
     Config.ExtraMenu.HitboxScale = hitbox::defaultScale;
     while (std::getline(file, line)) {
         if (line.empty()) {
@@ -77,15 +80,41 @@ void LoadConfig() {
         else if (key == "ExtraMenu.RedWallhackRange") Config.ExtraMenu.RedWallhackRange = std::stof(valueStr);
         else if (key == "ExtraMenu.Blueprints") Config.ExtraMenu.Blueprints = (valueStr == "1");
         else if (key == "ExtraMenu.BlueprintTiers") BlueprintTierFilter::SetMask(static_cast<uint32_t>(std::stoul(valueStr)));
-        else if (key == "TriggerDot.Radius") TriggerDotStyle::appearance.radius = std::stof(valueStr);
-        else if (key == "TriggerDot.Outline") TriggerDotStyle::appearance.outline = std::stof(valueStr);
-        else if (key == "TriggerDot.Opacity") TriggerDotStyle::appearance.opacity = std::stof(valueStr);
-        else if (key == "TriggerDot.Red") TriggerDotStyle::appearance.color[0] = std::stof(valueStr);
-        else if (key == "TriggerDot.Green") TriggerDotStyle::appearance.color[1] = std::stof(valueStr);
-        else if (key == "TriggerDot.Blue") TriggerDotStyle::appearance.color[2] = std::stof(valueStr);
+        else if(key.compare(0,11,"TriggerDot.")==0) {
+            std::istringstream value(valueStr);
+            if(key=="TriggerDot.Enabled") {hasCrosshairToggle=true;crosshairToggle=valueStr=="1";}
+            else if(key=="TriggerDot.CenterDot") {hasCrosshair=true;loadedCrosshair.centerDot=valueStr=="1";}
+            else if(key=="TriggerDot.Shape") {
+                int index=0;hasCrosshair=true;
+                if(value>>index && (value>>std::ws).eof() && index>=0 && index<=4)
+                    loadedCrosshair.shape=static_cast<TriggerDotStyle::Shape>(index);
+            } else {
+                float* target=nullptr;
+                if(key=="TriggerDot.Radius") target=&loadedCrosshair.radius;
+                else if(key=="TriggerDot.Outline") target=&loadedCrosshair.outline;
+                else if(key=="TriggerDot.Opacity") target=&loadedCrosshair.opacity;
+                else if(key=="TriggerDot.Red") target=&loadedCrosshair.color[0];
+                else if(key=="TriggerDot.Green") target=&loadedCrosshair.color[1];
+                else if(key=="TriggerDot.Blue") target=&loadedCrosshair.color[2];
+                else if(key=="TriggerDot.Gap") target=&loadedCrosshair.gap;
+                else if(key=="TriggerDot.Thickness") target=&loadedCrosshair.thickness;
+                else if(key=="TriggerDot.OffsetX") target=&loadedCrosshair.offsetX;
+                else if(key=="TriggerDot.OffsetY") target=&loadedCrosshair.offsetY;
+                else if(key=="TriggerDot.CenterDotRadius") target=&loadedCrosshair.centerDotRadius;
+                else if(key=="TriggerDot.OutlineRed") target=&loadedCrosshair.outlineColor[0];
+                else if(key=="TriggerDot.OutlineGreen") target=&loadedCrosshair.outlineColor[1];
+                else if(key=="TriggerDot.OutlineBlue") target=&loadedCrosshair.outlineColor[2];
+                if(target) {float parsed=0;hasCrosshair=true;if(value>>parsed && (value>>std::ws).eof()) *target=parsed;}
+            }
+        }
     }
     file.close();
+    if(hasCrosshair) TriggerDotStyle::appearance=loadedCrosshair;
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
+    if(hasCrosshairToggle) {
+        auto settings=PhantomTrigger::GetSettings();settings.showDot=crosshairToggle;
+        PhantomTrigger::SetSettings(settings);
+    }
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
 }
 
@@ -145,6 +174,17 @@ void SaveConfig() {
     file << "TriggerDot.Red " << TriggerDotStyle::appearance.color[0] << "\n";
     file << "TriggerDot.Green " << TriggerDotStyle::appearance.color[1] << "\n";
     file << "TriggerDot.Blue " << TriggerDotStyle::appearance.color[2] << "\n";
+    file << "TriggerDot.Enabled " << PhantomTrigger::GetSettings().showDot << "\n";
+    file << "TriggerDot.Shape " << static_cast<int>(TriggerDotStyle::appearance.shape) << "\n";
+    file << "TriggerDot.Gap " << TriggerDotStyle::appearance.gap << "\n";
+    file << "TriggerDot.Thickness " << TriggerDotStyle::appearance.thickness << "\n";
+    file << "TriggerDot.OffsetX " << TriggerDotStyle::appearance.offsetX << "\n";
+    file << "TriggerDot.OffsetY " << TriggerDotStyle::appearance.offsetY << "\n";
+    file << "TriggerDot.CenterDot " << TriggerDotStyle::appearance.centerDot << "\n";
+    file << "TriggerDot.CenterDotRadius " << TriggerDotStyle::appearance.centerDotRadius << "\n";
+    file << "TriggerDot.OutlineRed " << TriggerDotStyle::appearance.outlineColor[0] << "\n";
+    file << "TriggerDot.OutlineGreen " << TriggerDotStyle::appearance.outlineColor[1] << "\n";
+    file << "TriggerDot.OutlineBlue " << TriggerDotStyle::appearance.outlineColor[2] << "\n";
     
     file.close();
 }

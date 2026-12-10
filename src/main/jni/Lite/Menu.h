@@ -11,6 +11,7 @@
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
+#include "../Trigger/TriggerOverlay.h"
 #include <cstdint>
 
 namespace lite_ui {
@@ -408,6 +409,49 @@ inline void Combo(const char* label, int& value, const char* const* items, int c
     ImGui::PopID();
 }
 
+inline void CrosshairControls() {
+    auto settings=PhantomTrigger::GetSettings();
+    if(lite_widgets::Checkbox("Crosshair",&settings.showDot)) PhantomTrigger::SetSettings(settings);
+    if(!settings.showDot) return;
+    auto& style=TriggerDotStyle::appearance;
+    TriggerDotStyle::Normalize(style);
+    static const char* shapes[]{"Dot","Cross","Circle","Circle + Cross","T-shape"};
+    int selected=static_cast<int>(style.shape);
+    Combo("Crosshair style",selected,shapes,5);
+    style.shape=static_cast<TriggerDotStyle::Shape>(selected);
+    lite_widgets::SliderFloat("Size",&style.radius,1,style.shape==TriggerDotStyle::Shape::Dot?12.f:32.f,"%.1f px");
+    if(style.shape!=TriggerDotStyle::Shape::Dot) {
+        if(style.shape!=TriggerDotStyle::Shape::Circle) lite_widgets::SliderFloat("Gap",&style.gap,0,24,"%.1f px");
+        lite_widgets::SliderFloat("Thickness",&style.thickness,1,8,"%.1f px");
+        lite_widgets::Checkbox("Center dot",&style.centerDot);
+        if(style.centerDot) lite_widgets::SliderFloat("Center dot size",&style.centerDotRadius,1,8,"%.1f px");
+    }
+    ImGui::ColorEdit3("Color",style.color,ImGuiColorEditFlags_NoInputs);
+    lite_widgets::SliderFloat("Outline",&style.outline,0,5,"%.1f px");
+    if(style.outline>0) ImGui::ColorEdit3("Outline color",style.outlineColor,ImGuiColorEditFlags_NoInputs);
+    float opacity=style.opacity*100;
+    if(lite_widgets::SliderFloat("Opacity",&opacity,10,100,"%.0f%%")) style.opacity=opacity*.01f;
+    lite_widgets::SliderFloat("Horizontal offset",&style.offsetX,-100,100,"%.0f px");
+    lite_widgets::SliderFloat("Vertical offset",&style.offsetY,-100,100,"%.0f px");
+    if(lite_widgets::Button("Recenter",{0,0})) style.offsetX=style.offsetY=0;
+    if(lite_widgets::Button("Reset crosshair",{0,0})) style={};
+    TriggerDotStyle::Normalize(style);
+    ImGui::Spacing();ImGui::TextUnformatted("Preview");
+    const auto position=ImGui::GetCursorScreenPos();
+    const ImVec2 size(ImGui::GetContentRegionAvail().x,144.f);
+    ImGui::Dummy(size);
+    if(ImGui::IsItemVisible()) {
+        auto* draw=ImGui::GetWindowDrawList();
+        draw->AddRectFilled(position,position+size,ImGui::GetColorU32(IM_COL32(22,24,30,220)),6.f);
+        draw->PushClipRect(position,position+size,true);
+        const auto center=position+size*.5f;
+        draw->AddLine({center.x,position.y+8},{center.x,position.y+size.y-8},ImGui::GetColorU32(IM_COL32(130,138,153,35)));
+        draw->AddLine({position.x+8,center.y},{position.x+size.x-8,center.y},ImGui::GetColorU32(IM_COL32(130,138,153,35)));
+        PhantomTrigger::DrawCrosshairShape(draw,center,style);
+        draw->PopClipRect();
+    }
+}
+
 inline void EspColors(const char* label, float* line, float* box, float* name, float* health, float* distance, float* skeleton) {
     if (!line) return;
     const auto normalize = [](float value) { return ImClamp(value <= 1.f ? value : value / 255.f,0.f,1.f); };
@@ -674,16 +718,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         PhantomTrigger::SetSettings(settings);
                         actions.retryTrigger=changed&&settings.enabled;
                     });
-                    else Panel("crosshair", "Crosshair", fit(330), [&] {
-                        auto settings=PhantomTrigger::GetSettings();
-                        lite_widgets::Checkbox("Dot Crosshair",&settings.showDot); PhantomTrigger::SetSettings(settings);
-                        auto& dot=TriggerDotStyle::appearance;
-                        lite_widgets::SliderFloat("Dot Size",&dot.radius,1,12,"%.1f");
-                        lite_widgets::SliderFloat("Outline Size",&dot.outline,0,5,"%.1f");
-                        lite_widgets::SliderFloat("Dot Opacity",&dot.opacity,.1f,1,"%.2f");
-                        ImGui::ColorEdit3("Dot Color",dot.color,ImGuiColorEditFlags_NoInputs);
-                        TriggerDotStyle::Normalize(dot);
-                    });
+                    else Panel("crosshair", "Crosshair", fit(330), [] { CrosshairControls(); });
                     break;
                 case Tab::Memory:
                     if (state.section == 0) Panel("movement", "Movement", fit(430), [] { memory_tab::Movement(); });
