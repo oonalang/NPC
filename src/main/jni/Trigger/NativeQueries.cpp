@@ -175,6 +175,30 @@ bool BuildNativeRay(Address base, ViewRay& ray,
     return SampleNativeViewRay(camera,ray,normalizedX,normalizedY,sampleViewport);
 }
 
+bool EspWorldVisible(std::uintptr_t base, const Point3& from, const Point3& to) noexcept {
+    if (!base || !Finite(from) || !Finite(to)) return true;
+    Point3 delta{to.x - from.x, to.y - from.y, to.z - from.z};
+    const double lengthSquared = static_cast<double>(delta.x) * delta.x +
+                                 static_cast<double>(delta.y) * delta.y +
+                                 static_cast<double>(delta.z) * delta.z;
+    if (!std::isfinite(lengthSquared) || lengthSquared <= 0.01) return true;
+    const double length = std::sqrt(lengthSquared);
+    if (!std::isfinite(length) || length <= 0.1) return true;
+    const float inverse = static_cast<float>(1.0 / length);
+    const Point3 direction{delta.x * inverse, delta.y * inverse, delta.z * inverse};
+    const float distance = static_cast<float>(length);
+    using WorldTrace = bool(*)(Object, Point3, Point3, float, float*, int, Method);
+    float blockerDistance = 0.f;
+    const bool blocked = Bind<WorldTrace>(base, 0x66F2708)(nullptr, from, direction, distance, &blockerDistance, 0, nullptr);
+    if (!blocked) return true;
+    // ResolveWorldOcclusion form: only a blocker well before the enemy is
+    // hidden. A blocker at the enemy is the enemy/world endpoint. Any bad
+    // distance stays visible.
+    if (!std::isfinite(blockerDistance) || blockerDistance < 0.f || blockerDistance > distance + ContactTolerance(distance)) return true;
+    if (blockerDistance + ContactTolerance(distance) >= distance) return true;
+    return false;
+}
+
 bool NativeTargetQueries::TraceBody(const ContextIdentity& context,
                                    const ViewRay& ray, BodyHit& result) noexcept {
     result = {};

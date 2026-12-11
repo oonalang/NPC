@@ -11,6 +11,12 @@ namespace PhantomTrigger {
 bool BuildNativeRay(std::uintptr_t base, ViewRay& ray,
                     float& normalizedX, float& normalizedY, bool sampleViewport = true) noexcept;
 
+// ESP visibility: is a solid wall between a point (usually the camera) and
+// the target point? Reuses the same world trace as CheckWorld. Returns
+// false (not visible) only when a blocker is found well before the target.
+// Any unknown result returns true (visible), so the set ESP color is kept.
+bool EspWorldVisible(std::uintptr_t base, const Point3& from, const Point3& to) noexcept;
+
 
 
 class NativeTargetQueries final : public TargetQueries {
