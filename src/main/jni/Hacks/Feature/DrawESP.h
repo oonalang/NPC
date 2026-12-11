@@ -727,11 +727,45 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
+// Auto Track is the launcher track. Launchers (SMRS, FHJ-18, Thumper, D13
+// Sector) fire a real projectile that travels and drops, so the shot goes
+// through CreateBulletProjectile, not CreateBulletLine. It bends only that
+// shot, at fire time, from the muzzle. It never moves the view.
+static bool AimLauncherPoint(uintptr_t target, Vector3 startPos, Vector3& point) {
+    Vector3 base;
+    if (!AimPointForTarget(target, base)) return false;
+
+    constexpr float kProjectileSpeed = 110.0f;
+    constexpr float kProjectileGravity = 9.81f;
+    constexpr float kLeadScale = 1.0f;
+
+    Vector3 toTarget = base - startPos;
+    const float distance = Vector3::Magnitude(toTarget);
+    if (!std::isfinite(distance) || distance <= 0.001f) return false;
+
+    const float flightTime = distance / kProjectileSpeed;
+
+    Vector3 velocity = Vector3::zero();
+    auto targetPawn = reinterpret_cast<Pawn *>(target);
+    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
+        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
+    }
+    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z)) {
+        velocity = Vector3::zero();
+    }
+
+    point = base + velocity * (flightTime * kLeadScale);
+    point.y += 0.5f * kProjectileGravity * flightTime * flightTime;
+    return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+}
+
 template<typename ThisType, typename... Args>
-void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
-    // SG Track bends every shot, so a shotgun hits even when its fire component is
-    // not reported as a pellet weapon. It never moves the view.
-    const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || Config.Aim.SGTrack;
+void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool isProjectileShot, Args... args) {
+    // Bullet Track and SG Track bend the hitscan shot. Auto Track bends only
+    // the launcher projectile shot. Aimbot 360 turns the real view, as before.
+    const bool bendHitscan = Config.Aim.AimSilent || Config.Aim.SGTrack;
+    const bool bendLauncher = Config.Aim.AutoTrack && isProjectileShot;
+    const bool bend = bendHitscan || bendLauncher;
     const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
@@ -755,7 +789,19 @@ void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args..
     if (!mainView) return;
 
     if (turn) AimTurnTo(LocalPawn, targetPos);
-    if (bend) dir = targetPos - mainView->get_position();
+    if (bendLauncher) {
+        Vector3 launcherPoint;
+        if (AimLauncherPoint(target, startPos, launcherPoint)) {
+            const float len = Vector3::Magnitude(dir);
+            dir = launcherPoint - startPos;
+            if (std::isfinite(len) && len > 0.001f) {
+                const float newLen = Vector3::Magnitude(dir);
+                if (std::isfinite(newLen) && newLen > 0.001f) dir = dir * (len / newLen);
+            }
+        }
+    } else if (bend) {
+        dir = targetPos - mainView->get_position();
+    }
 }
 
 void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
@@ -1137,14 +1183,14 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
 
 void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) {
-    WeaponHandlerByAstral(thiz, startPos, dir, isDualFire);
+    WeaponHandlerByAstral(thiz, startPos, dir, false, isDualFire);
     oWeaponFireComponent_Instant_CreateBulletLine(thiz, startPos, dir, isDualFire);
     PhantomTrigger::NotifyNativeShot(thiz);
     SmartReloadMarkShotFired();
 }
 
 void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 startPos, Vector3 dir, void* weaponImpact, int itemID, int flySmokeAssetID, bool enableVirtualStartPos, Vector3 virtualStartPos) {
-    WeaponHandlerByAstral(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
+    WeaponHandlerByAstral(thiz, startPos, dir, true, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     oWeaponFireComponent_Instant_CreateBulletProjectile(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     PhantomTrigger::NotifyNativeShot(reinterpret_cast<uintptr_t>(thiz));
     SmartReloadMarkShotFired();
