@@ -751,6 +751,47 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
 // rifles. At fire time it points the launcher shot at the target. The view
 // does not move. Launchers fire a real projectile, so this goes through
 // CreateBulletProjectile, not CreateBulletLine.
+//
+// A launcher projectile is not hitscan: it leaves from the muzzle
+// (startPos, not the camera), travels at the weapon's own speed, drops
+// under gravity, and needs flight time to reach a moving target. Aiming
+// straight at the target from the camera therefore misses low and behind.
+// AimLauncherPoint predicts where the target will be and raises the shot
+// for the drop. The original dir length is kept, so the bend changes only
+// where the shot goes, not how fast it leaves.
+static bool AimLauncherPoint(uintptr_t target, const Vector3& origin, float originalDirLength, Vector3& point) {
+    Vector3 base;
+    if (!AimPointForTarget(target, base)) return false;
+
+    // The incoming dir either is the launch velocity (length = speed in
+    // m/s, which varies per launcher) or a unit direction. Use its length
+    // as the speed when it looks like one, else fall back to 110 m/s, the
+    // published FHJ-18 launch speed.
+    const float speed = (std::isfinite(originalDirLength) && originalDirLength > 2.0f) ? originalDirLength : 110.0f;
+    constexpr float kProjectileGravity = 9.81f;
+
+    Vector3 velocity = Vector3::zero();
+    auto targetPawn = reinterpret_cast<Pawn *>(target);
+    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
+        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
+    }
+    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
+        Vector3::Magnitude(velocity) > 25.0f) {
+        velocity = Vector3::zero();
+    }
+
+    point = base;
+    for (int iter = 0; iter < 3; ++iter) {
+        const float distance = Vector3::Magnitude(point - origin);
+        if (!std::isfinite(distance) || distance <= 0.001f) return false;
+        const float flightTime = distance / speed;
+        Vector3 next = base + velocity * flightTime;
+        next.y += 0.5f * kProjectileGravity * flightTime * flightTime;
+        if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) return false;
+        point = next;
+    }
+    return true;
+}
 template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool isProjectileShot, Args... args) {
     // Bullet Track and SG Track bend the hitscan shot. Auto Track bends only
@@ -780,12 +821,25 @@ void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool i
     if (!mainView) return;
 
     if (turn) AimTurnTo(LocalPawn, targetPos);
-    // Silent aim: point the shot at the target at fire time. This is the
-    // same line Bullet Track uses, for hitscan and launcher shots alike.
-    // The bend branch below used to treat launchers differently. It no
-    // longer does. Aimbot 360 above still turns the real view.
     if (bend) {
-        dir = targetPos - mainView->get_position();
+        if (isProjectileShot) {
+            // Launcher shot: bend from the muzzle and keep the original
+            // dir length, aimed at the predicted point (lead + drop).
+            Vector3 launcherPoint;
+            if (AimLauncherPoint(target, startPos, Vector3::Magnitude(dir), launcherPoint)) {
+                const float len = Vector3::Magnitude(dir);
+                dir = launcherPoint - startPos;
+                if (std::isfinite(len) && len > 0.001f) {
+                    const float newLen = Vector3::Magnitude(dir);
+                    if (std::isfinite(newLen) && newLen > 0.001f) dir = dir * (len / newLen);
+                }
+            } else {
+                dir = targetPos - mainView->get_position();
+            }
+        } else {
+            // Hitscan silent aim: point the shot at the target at fire time.
+            dir = targetPos - mainView->get_position();
+        }
     }
 }
 
