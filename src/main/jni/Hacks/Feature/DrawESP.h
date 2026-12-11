@@ -727,45 +727,16 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
-// Auto Track is the launcher track. Launchers (SMRS, FHJ-18, Thumper, D13
-// Sector) fire a real projectile that travels and drops, so the shot goes
-// through CreateBulletProjectile, not CreateBulletLine. It bends only that
-// shot, at fire time, from the muzzle. It never moves the view.
-static bool AimLauncherPoint(uintptr_t target, Vector3 startPos, Vector3& point) {
-    Vector3 base;
-    if (!AimPointForTarget(target, base)) return false;
-
-    constexpr float kProjectileSpeed = 110.0f;
-    constexpr float kProjectileGravity = 9.81f;
-    constexpr float kLeadScale = 1.0f;
-
-    Vector3 toTarget = base - startPos;
-    const float distance = Vector3::Magnitude(toTarget);
-    if (!std::isfinite(distance) || distance <= 0.001f) return false;
-
-    const float flightTime = distance / kProjectileSpeed;
-
-    Vector3 velocity = Vector3::zero();
-    auto targetPawn = reinterpret_cast<Pawn *>(target);
-    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
-        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
-    }
-    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z)) {
-        velocity = Vector3::zero();
-    }
-
-    point = base + velocity * (flightTime * kLeadScale);
-    point.y += 0.5f * kProjectileGravity * flightTime * flightTime;
-    return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
-}
-
+// Auto Track is silent aim for launchers, the same as Bullet Track is for
+// rifles. At fire time it points the launcher shot at the target. The view
+// does not move. Launchers fire a real projectile, so this goes through
+// CreateBulletProjectile, not CreateBulletLine.
 template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool isProjectileShot, Args... args) {
     // Bullet Track and SG Track bend the hitscan shot. Auto Track bends only
-    // the launcher projectile shot. Aimbot 360 turns the real view, as before.
-    const bool bendHitscan = Config.Aim.AimSilent || Config.Aim.SGTrack;
-    const bool bendLauncher = Config.Aim.AutoTrack && isProjectileShot;
-    const bool bend = bendHitscan || bendLauncher;
+    // the launcher projectile shot, the same way. Aimbot 360 turns the real
+    // view, as before.
+    const bool bend = Config.Aim.AimSilent || Config.Aim.SGTrack || (Config.Aim.AutoTrack && isProjectileShot);
     const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
@@ -789,17 +760,11 @@ void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool i
     if (!mainView) return;
 
     if (turn) AimTurnTo(LocalPawn, targetPos);
-    if (bendLauncher) {
-        Vector3 launcherPoint;
-        if (AimLauncherPoint(target, startPos, launcherPoint)) {
-            const float len = Vector3::Magnitude(dir);
-            dir = launcherPoint - startPos;
-            if (std::isfinite(len) && len > 0.001f) {
-                const float newLen = Vector3::Magnitude(dir);
-                if (std::isfinite(newLen) && newLen > 0.001f) dir = dir * (len / newLen);
-            }
-        }
-    } else if (bend) {
+    // Silent aim: point the shot at the target at fire time. This is the
+    // same line Bullet Track uses, for hitscan and launcher shots alike.
+    // The bend branch below used to treat launchers differently. It no
+    // longer does. Aimbot 360 above still turns the real view.
+    if (bend) {
         dir = targetPos - mainView->get_position();
     }
 }
