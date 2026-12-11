@@ -1,5 +1,4 @@
 #include "../../Trigger/NativeDriver.h"
-#include "../../Trigger/NativeQueries.h"
 #include "../../Security/Access.h"
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "OCDFAInspection"
@@ -153,21 +152,24 @@ uintptr_t GetClosestTarget() {
     return result;
 }
 
-// Visibility check for ESP: ray from the camera to the enemy chest. True
-// when no wall or solid cover blocks the ray before the enemy. The check
-// runs in NativeQueries.cpp (EspWorldVisible), the same world trace the
-// trigger uses. Any failed check returns true, so an unknown result keeps
-// your set color. The ray must start at the camera, not at your feet:
-// a ray from the feet hits the ground and the cover edge.
-static inline bool EspEnemyVisible(const Vector3& to) {
+// Visibility check for ESP: ray from you to the enemy chest. True when no
+// wall or solid cover blocks the ray before the enemy. Any failed check
+// returns true, so an unknown result keeps your set color.
+static inline bool EspEnemyVisible(const Vector3& from, const Vector3& to) {
     if (!m_unity) return true;
-    auto mainCamera = Camera::get_main();
-    if (!mainCamera) return true;
-    auto mainView = mainCamera->get_transform();
-    if (!mainView) return true;
-    const Vector3 from = mainView->get_position();
-    if (!std::isfinite(from.x) || !std::isfinite(from.y) || !std::isfinite(from.z)) return true;
-    return PhantomTrigger::EspWorldVisible(m_unity, {from.x, from.y, from.z}, {to.x, to.y, to.z});
+    Vector3 delta = to - from;
+    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z)) return true;
+    float distance = Vector3::Magnitude(delta);
+    if (!std::isfinite(distance) || distance <= 0.1f) return true;
+    Vector3 dir = delta / distance;
+    float blockerDistance = 0.0f;
+    using WorldTraceFn = bool (*)(void*, Vector3, Vector3, float, float*, int, void*);
+    auto trace = reinterpret_cast<WorldTraceFn>(m_unity + 0x66F2708);
+    const bool blocked = trace(nullptr, from, dir, distance, &blockerDistance, 0, nullptr);
+    if (!blocked) return true;
+    if (!std::isfinite(blockerDistance) || blockerDistance < 0.0f) return true;
+    float tolerance = std::max(0.05f, distance * 0.002f);
+    return blockerDistance + tolerance >= distance;
 }
 
 bool isInsideFOV(int x, int y) {
@@ -902,7 +904,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
         if (Config.ESPMenu.VisCheck) {
             Vector3 chestPos = pEnemyPawn_headPos;
             chestPos.y -= 0.35f;
-            enemyVisible = EspEnemyVisible(chestPos);
+            enemyVisible = EspEnemyVisible(pLocalPawn_rootPos, chestPos);
             if (!enemyVisible) lineColor = boxColor = IM_COL32(255, 255, 255, 255);
         }
 

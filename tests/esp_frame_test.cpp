@@ -107,7 +107,7 @@ template<class... T> void DrawEsp3DBox(T...) { ++calls.boxes; }
 template<class... T> void DrawEspBoxCorner(T...) { ++calls.boxes; }
 template<class... T> void DrawEspCylinder(T...) {}
 template<class... T> void DrawEspSignal(T...) {}
-static inline bool EspEnemyVisible(const Vector3&) { return true; }
+static inline bool EspEnemyVisible(const Vector3&, const Vector3&) { return true; }
 #include "production-esp.inc"
 
 int Frame() {
