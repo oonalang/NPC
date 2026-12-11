@@ -182,7 +182,7 @@ static inline void DrawCompleteSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 colo
     DrawBoneMapSkeleton(draw, pawn, color, thickness, sHeight);
 }
 
-static inline void AddSkeletonToDrawESP(ImDrawList* draw, Pawn* pawn, bool isBot, int sHeight, ImU32 colorOverride = 0) {
+static inline void AddSkeletonToDrawESP(ImDrawList* draw, Pawn* pawn, bool isBot, int sHeight) {
     if (!Config.ESPMenu.Skeleton) return;
 
     ImU32 skeletonColor;
@@ -195,7 +195,6 @@ static inline void AddSkeletonToDrawESP(ImDrawList* draw, Pawn* pawn, bool isBot
         skeletonColor = SkeletonToColor(Config.sColorsESPPLAYER.SkeletonPLAYER);
         skeletonThickness = Config.PskelLine;
     }
-    if (colorOverride) skeletonColor = colorOverride;
 
     DrawCompleteSkeleton(draw, pawn, skeletonColor, skeletonThickness, sHeight);
 }

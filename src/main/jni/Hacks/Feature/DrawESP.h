@@ -152,26 +152,6 @@ uintptr_t GetClosestTarget() {
     return result;
 }
 
-// Visibility check for ESP: ray from you to the enemy chest. True when no
-// wall or solid cover blocks the ray before the enemy. Any failed check
-// returns true, so an unknown result keeps your set color.
-static inline bool EspEnemyVisible(const Vector3& from, const Vector3& to) {
-    if (!m_unity) return true;
-    Vector3 delta = to - from;
-    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z)) return true;
-    float distance = Vector3::Magnitude(delta);
-    if (!std::isfinite(distance) || distance <= 0.1f) return true;
-    Vector3 dir = delta / distance;
-    float blockerDistance = 0.0f;
-    using WorldTraceFn = bool (*)(void*, Vector3, Vector3, float, float*, int, void*);
-    auto trace = reinterpret_cast<WorldTraceFn>(m_unity + 0x66F2708);
-    const bool blocked = trace(nullptr, from, dir, distance, &blockerDistance, 0, nullptr);
-    if (!blocked) return true;
-    if (!std::isfinite(blockerDistance) || blockerDistance < 0.0f) return true;
-    float tolerance = std::max(0.05f, distance * 0.002f);
-    return blockerDistance + tolerance >= distance;
-}
-
 bool isInsideFOV(int x, int y) {
     if (!Config.Aim.size)
         return true;
@@ -747,58 +727,18 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
-// Auto Track is silent aim for launchers, the same as Bullet Track is for
-// rifles. At fire time it points the launcher shot at the target. The view
-// does not move. Launchers fire a real projectile, so this goes through
-// CreateBulletProjectile, not CreateBulletLine.
-//
-// A launcher projectile is not hitscan: it leaves from the muzzle
-// (startPos, not the camera), travels at the weapon's own speed, drops
-// under gravity, and needs flight time to reach a moving target. Aiming
-// straight at the target from the camera therefore misses low and behind.
-// AimLauncherPoint predicts where the target will be and raises the shot
-// for the drop. The original dir length is kept, so the bend changes only
-// where the shot goes, not how fast it leaves.
-static bool AimLauncherPoint(uintptr_t target, const Vector3& origin, float originalDirLength, Vector3& point) {
-    Vector3 base;
-    if (!AimPointForTarget(target, base)) return false;
-
-    // The incoming dir either is the launch velocity (length = speed in
-    // m/s, which varies per launcher) or a unit direction. Use its length
-    // as the speed when it looks like one, else fall back to 110 m/s, the
-    // published FHJ-18 launch speed.
-    const float speed = (std::isfinite(originalDirLength) && originalDirLength > 2.0f) ? originalDirLength : 110.0f;
-    constexpr float kProjectileGravity = 9.81f;
-
-    Vector3 velocity = Vector3::zero();
-    auto targetPawn = reinterpret_cast<Pawn *>(target);
-    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
-        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
-    }
-    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
-        Vector3::Magnitude(velocity) > 25.0f) {
-        velocity = Vector3::zero();
-    }
-
-    point = base;
-    for (int iter = 0; iter < 3; ++iter) {
-        const float distance = Vector3::Magnitude(point - origin);
-        if (!std::isfinite(distance) || distance <= 0.001f) return false;
-        const float flightTime = distance / speed;
-        Vector3 next = base + velocity * flightTime;
-        next.y += 0.5f * kProjectileGravity * flightTime * flightTime;
-        if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) return false;
-        point = next;
-    }
-    return true;
+template<typename T>
+static bool FireComponentIsShotgun(T fireComponent) {
+    using ShotGunGroupNumFn = int (*)(uintptr_t);
+    auto groupNum = reinterpret_cast<ShotGunGroupNumFn>(Class_WeaponFireComponent_get_ShotGunGroupNum);
+    return fireComponent && groupNum && groupNum(reinterpret_cast<uintptr_t>(fireComponent)) > 1;
 }
+
 template<typename ThisType, typename... Args>
-void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool isProjectileShot, Args... args) {
-    // Bullet Track and SG Track bend the hitscan shot. Auto Track bends only
-    // the launcher projectile shot, the same way. Aimbot 360 turns the real
-    // view, as before.
-    const bool bend = Config.Aim.AimSilent || Config.Aim.SGTrack || (Config.Aim.AutoTrack && isProjectileShot);
-    const bool turn = Config.Aim.Aimbot360;
+void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
+    const bool shotgun = Config.Aim.SGTrack && FireComponentIsShotgun(thiz);
+    const bool bend = Config.Aim.AimSilent || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
+    const bool turn = Config.Aim.Aimbot360 || Config.Aim.AutoTrack || (Config.Aim.SGTrack && shotgun);
     if (!bend && !turn) return;
 
     auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
@@ -821,26 +761,18 @@ void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, bool i
     if (!mainView) return;
 
     if (turn) AimTurnTo(LocalPawn, targetPos);
-    if (bend) {
-        if (isProjectileShot) {
-            // Launcher shot: bend from the muzzle and keep the original
-            // dir length, aimed at the predicted point (lead + drop).
-            Vector3 launcherPoint;
-            if (AimLauncherPoint(target, startPos, Vector3::Magnitude(dir), launcherPoint)) {
-                const float len = Vector3::Magnitude(dir);
-                dir = launcherPoint - startPos;
-                if (std::isfinite(len) && len > 0.001f) {
-                    const float newLen = Vector3::Magnitude(dir);
-                    if (std::isfinite(newLen) && newLen > 0.001f) dir = dir * (len / newLen);
-                }
-            } else {
-                dir = targetPos - mainView->get_position();
-            }
-        } else {
-            // Hitscan silent aim: point the shot at the target at fire time.
-            dir = targetPos - mainView->get_position();
-        }
-    }
+    if (bend) dir = targetPos - mainView->get_position();
+}
+
+void UpdateAutoTrack() {
+    if (!license::Allows(license::Capability::Features) || !Config.Aim.AutoTrack) return;
+    auto localPawn = (uintptr_t) GamePlay::get_LocalPawn();
+    if (!localPawn || !AimTriggerReady(localPawn)) return;
+    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
+    if (!target) return;
+    Vector3 targetPos;
+    if (!AimPointForTarget(target, targetPos)) return;
+    AimTurnTo(localPawn, targetPos);
 }
 
 void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
@@ -954,13 +886,6 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
         Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
         Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
-        bool enemyVisible = true;
-        if (Config.ESPMenu.VisCheck) {
-            Vector3 chestPos = pEnemyPawn_headPos;
-            chestPos.y -= 0.35f;
-            enemyVisible = EspEnemyVisible(pLocalPawn_rootPos, chestPos);
-            if (!enemyVisible) lineColor = boxColor = IM_COL32(255, 255, 255, 255);
-        }
 
         if (!std::isfinite(pEnemyPawn_headPos.x) || !std::isfinite(pEnemyPawn_headPos.y) ||
             !std::isfinite(pEnemyPawn_headPos.z) || !std::isfinite(pEnemyPawn_rootPos.x) ||
@@ -1034,7 +959,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                 }
 
                 if (Config.ESPMenu.Skeleton) {
-                    AddSkeletonToDrawESP(draw, pawn, isBot, sHeight, enemyVisible ? 0 : IM_COL32(255, 255, 255, 255));
+                    AddSkeletonToDrawESP(draw, pawn, isBot, sHeight);
                 }
                 
                 if ((Config.ESPMenu.Name || (Config.ESPMenu.Health && Config.ESPMenu.HealthPosition == EspHealthPosition::HealthTop)) && distanceToMe <= 300.0f) {
@@ -1229,14 +1154,14 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
 
 void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) {
-    WeaponHandlerByAstral(thiz, startPos, dir, false, isDualFire);
+    WeaponHandlerByAstral(thiz, startPos, dir, isDualFire);
     oWeaponFireComponent_Instant_CreateBulletLine(thiz, startPos, dir, isDualFire);
     PhantomTrigger::NotifyNativeShot(thiz);
     SmartReloadMarkShotFired();
 }
 
 void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 startPos, Vector3 dir, void* weaponImpact, int itemID, int flySmokeAssetID, bool enableVirtualStartPos, Vector3 virtualStartPos) {
-    WeaponHandlerByAstral(thiz, startPos, dir, true, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
+    WeaponHandlerByAstral(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     oWeaponFireComponent_Instant_CreateBulletProjectile(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     PhantomTrigger::NotifyNativeShot(reinterpret_cast<uintptr_t>(thiz));
     SmartReloadMarkShotFired();

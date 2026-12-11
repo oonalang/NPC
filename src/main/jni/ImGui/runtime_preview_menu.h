@@ -226,7 +226,6 @@ inline void RenderEspTab(float childWidth, float childHeight) {
         const ChildFrame left = BeginContentChild("ESP##RUNTIME_ESP", ImVec2(childWidth, childHeight));
         custom::Checkbox("ESP Line", &Config.ESPMenu.isPlayerLine);
         custom::Checkbox("ESP Box", &Config.ESPMenu.Box);
-        custom::Checkbox("Visibility Check", &Config.ESPMenu.VisCheck);
         custom::Checkbox("ESP Skeleton", &Config.ESPMenu.Skeleton);
         custom::Checkbox("ESP Health", &Config.ESPMenu.Health);
         custom::Checkbox("ESP Name", &Config.ESPMenu.Name);
@@ -286,7 +285,7 @@ inline void RenderAimTab(float childWidth, float childHeight) {
     {
         const ChildFrame left = BeginContentChild("AIMBOT##RUNTIME_AIMBOT", ImVec2(childWidth, childHeight));
         custom::Checkbox("Aimbot 360", &Config.Aim.Aimbot360);
-        custom::Checkbox("Launcher Track", &Config.Aim.AutoTrack);
+        custom::Checkbox("Auto Track", &Config.Aim.AutoTrack);
         custom::Checkbox("Bullet Track", &Config.Aim.AimSilent);
         custom::Checkbox("SG Track", &Config.Aim.SGTrack);
         custom::SliderFloat("Aim Assist Size", &Config.Aim.AimAssistSize, 0.0f, 100.0f, "%.0f");
