@@ -138,6 +138,7 @@ struct sWeaponAim {
         bool Vehicle;
         bool VehicleHealth;
         bool Box;
+        bool VisCheck;
         bool Health;
         bool Distance;
         bool Skeleton;

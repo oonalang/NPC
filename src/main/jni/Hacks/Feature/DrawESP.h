@@ -152,6 +152,26 @@ uintptr_t GetClosestTarget() {
     return result;
 }
 
+// Visibility check for ESP: ray from you to the enemy chest. True when no
+// wall or solid cover blocks the ray before the enemy. Any failed check
+// returns true, so an unknown result keeps your set color.
+static inline bool EspEnemyVisible(const Vector3& from, const Vector3& to) {
+    if (!m_unity) return true;
+    Vector3 delta = to - from;
+    if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || !std::isfinite(delta.z)) return true;
+    float distance = Vector3::Magnitude(delta);
+    if (!std::isfinite(distance) || distance <= 0.1f) return true;
+    Vector3 dir = delta / distance;
+    float blockerDistance = 0.0f;
+    using WorldTraceFn = bool (*)(void*, Vector3, Vector3, float, float*, int, void*);
+    auto trace = reinterpret_cast<WorldTraceFn>(m_unity + 0x66F2708);
+    const bool blocked = trace(nullptr, from, dir, distance, &blockerDistance, 0, nullptr);
+    if (!blocked) return true;
+    if (!std::isfinite(blockerDistance) || blockerDistance < 0.0f) return true;
+    float tolerance = std::max(0.05f, distance * 0.002f);
+    return blockerDistance + tolerance >= distance;
+}
+
 bool isInsideFOV(int x, int y) {
     if (!Config.Aim.size)
         return true;
@@ -880,6 +900,13 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
         Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
         Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
+        bool enemyVisible = true;
+        if (Config.ESPMenu.VisCheck) {
+            Vector3 chestPos = pEnemyPawn_headPos;
+            chestPos.y -= 0.35f;
+            enemyVisible = EspEnemyVisible(pLocalPawn_rootPos, chestPos);
+            if (!enemyVisible) lineColor = boxColor = IM_COL32(255, 255, 255, 255);
+        }
 
         if (!std::isfinite(pEnemyPawn_headPos.x) || !std::isfinite(pEnemyPawn_headPos.y) ||
             !std::isfinite(pEnemyPawn_headPos.z) || !std::isfinite(pEnemyPawn_rootPos.x) ||
@@ -953,7 +980,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                 }
 
                 if (Config.ESPMenu.Skeleton) {
-                    AddSkeletonToDrawESP(draw, pawn, isBot, sHeight);
+                    AddSkeletonToDrawESP(draw, pawn, isBot, sHeight, enemyVisible ? 0 : IM_COL32(255, 255, 255, 255));
                 }
                 
                 if ((Config.ESPMenu.Name || (Config.ESPMenu.Health && Config.ESPMenu.HealthPosition == EspHealthPosition::HealthTop)) && distanceToMe <= 300.0f) {

@@ -640,6 +640,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     if (state.section == 0) Panel("players", "ESP", fit(430), [&] {
                         lite_widgets::Checkbox("ESP Line",&Config.ESPMenu.isPlayerLine);
                         lite_widgets::Checkbox("ESP Box",&Config.ESPMenu.Box);
+                        lite_widgets::Checkbox("Visibility Check",&Config.ESPMenu.VisCheck);
                         lite_widgets::Checkbox("ESP Skeleton",&Config.ESPMenu.Skeleton);
                         lite_widgets::Checkbox("ESP Health",&Config.ESPMenu.Health);
                         lite_widgets::Checkbox("ESP Name",&Config.ESPMenu.Name);

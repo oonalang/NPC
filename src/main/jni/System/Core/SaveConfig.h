@@ -34,6 +34,7 @@ bool SaveConfiguration(const std::string& filename) {
     config["FrameRate"]["High"]=frames.high;
 
     config["ESPMenu"]["Box"] = Config.ESPMenu.Box;
+    config["ESPMenu"]["VisCheck"] = Config.ESPMenu.VisCheck;
     config["ESPMenu"]["Name"] = Config.ESPMenu.Name;
     config["ESPMenu"]["Health"] = Config.ESPMenu.Health;
     config["ESPMenu"]["Distance"] = Config.ESPMenu.Distance;
@@ -130,6 +131,7 @@ bool LoadConfiguration(const std::string& filename) {
 
         if (config.contains("ESPMenu")) {
             Config.ESPMenu.Box = config["ESPMenu"]["Box"].get<bool>();
+            Config.ESPMenu.VisCheck = config["ESPMenu"].value("VisCheck", false);
             Config.ESPMenu.Name = config["ESPMenu"]["Name"].get<bool>();
             Config.ESPMenu.Health = config["ESPMenu"]["Health"].get<bool>();
             Config.ESPMenu.Distance = config["ESPMenu"]["Distance"].get<bool>();

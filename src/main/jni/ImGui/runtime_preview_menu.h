@@ -226,6 +226,7 @@ inline void RenderEspTab(float childWidth, float childHeight) {
         const ChildFrame left = BeginContentChild("ESP##RUNTIME_ESP", ImVec2(childWidth, childHeight));
         custom::Checkbox("ESP Line", &Config.ESPMenu.isPlayerLine);
         custom::Checkbox("ESP Box", &Config.ESPMenu.Box);
+        custom::Checkbox("Visibility Check", &Config.ESPMenu.VisCheck);
         custom::Checkbox("ESP Skeleton", &Config.ESPMenu.Skeleton);
         custom::Checkbox("ESP Health", &Config.ESPMenu.Health);
         custom::Checkbox("ESP Name", &Config.ESPMenu.Name);
