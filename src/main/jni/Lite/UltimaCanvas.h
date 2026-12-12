@@ -3,6 +3,7 @@
 #include "Ultima.h"
 #include "UltimaArtwork.h"
 #include "UltimaMotion.h"
+#include "SessionVideo.h"
 #include <array>
 #include <cmath>
 
@@ -230,9 +231,19 @@ inline void DrawCanvas(ImDrawList *draw, const Canvas &canvas)
     draw->AddLine(flare - ImVec2(0.f, 5.f) * s, flare + ImVec2(0.f, 5.f) * s, trim, s);
 }
 
-inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, float progress)
+inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, lite_video::Frame frame)
 {
     Surface(draw, rect, lite_colors::Bg, lite_colors::CardBorder, scale);
+    if (frame.texture && std::isfinite(frame.aspect) && frame.aspect > 0.f) {
+        rect.Expand(-1.5f * scale);
+        const float cardAspect = rect.GetWidth() / rect.GetHeight();
+        const ImVec2 extent(ImMin(1.f, cardAspect / frame.aspect), ImMin(1.f, frame.aspect / cardAspect));
+        const ImVec2 lo = (ImVec2(1.f, 1.f) - extent) * .5f;
+        const ImVec2 hi = lo + extent;
+        draw->AddImageRounded(frame.texture, rect.Min, rect.Max, {lo.x, hi.y}, {hi.x, lo.y},
+            ImGui::GetColorU32(IM_COL32_WHITE), 5.5f * scale);
+        return;
+    }
     const ImVec2 center = rect.GetCenter();
     const float radius = ImMin(rect.GetHeight(), rect.GetWidth()) * .33f;
     const ImU32 grid = ImGui::GetColorU32(IM_COL32(63, 61, 66, 154));
@@ -249,18 +260,6 @@ inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, float pro
     draw->AddLine(ImVec2(center.x, rect.Min.y + 10.f * scale), ImVec2(center.x, rect.Max.y - 10.f * scale), grid, scale);
     draw->AddCircle(center, radius, grid, 40, scale);
     draw->AddCircle(center, radius * .72f, grid, 36, scale);
-    if (progress > 0.f && progress < 1.f) {
-        const float strength = EffectStrength(progress);
-        const float y = ImLerp(rect.Min.y + 6.f * scale, rect.Max.y - 8.f * scale, progress);
-        const float left = rect.Min.x + 7.f * scale, right = rect.Max.x - 7.f * scale;
-        const auto tint = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-        const ImU32 band = ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .48f));
-        const ImU32 clear = band & ~IM_COL32_A_MASK;
-        draw->AddRectFilledMultiColor(ImVec2(left, ImMax(rect.Min.y + scale, y - 29.f * scale)),
-                                      ImVec2(right, y), clear, clear, band, band);
-        draw->AddLine(ImVec2(left, y), ImVec2(right, y), band, 5.f * scale);
-        draw->AddLine(ImVec2(left, y), ImVec2(right, y), ImGui::GetColorU32(ImVec4(1.f, .7f, .75f, strength)), 1.65f * scale);
-    }
     for (int x : {-1, 1}) for (int y : {-1, 1}) {
         const auto corner = center + ImVec2(x, y) * (radius * .62f);
         draw->AddLine(corner, corner - ImVec2(x * 9.f * scale, 0.f), ink, scale);

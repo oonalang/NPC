@@ -338,7 +338,9 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.error=err.c_str();view.expiry=expiry;
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
+    view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
+    lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
         if(LoadTextFromFile()&&logintext[0]) {std::snprintf(s,sizeof(s),"%s",logintext);err.clear();}

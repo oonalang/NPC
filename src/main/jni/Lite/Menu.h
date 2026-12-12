@@ -52,6 +52,7 @@ struct View {
     ImFont* titleFont = nullptr;
     void (*skins)(int) = nullptr;
     void (*music)() = nullptr;
+    lite_video::Frame (*sessionVideo)() = nullptr;
 };
 struct Actions {
     bool submit = false, paste = false, loadKey = false;
@@ -431,16 +432,22 @@ inline void DrawFooter(const View& view, const lite_ultima::Canvas& canvas)
     lite_ultima::TextLine(draw, metrics, text, 10.f * scale, lite_colors::TextDim, 1.f);
 }
 
-inline void StatusPanel(const View& view, bool home, bool compact, float progress)
+inline void StatusPanel(const View& view, bool home, bool compact, bool playVideo)
 {
     using ultima_icons::Icon;
     const float scale = lite_widgets::scale;
     const ImVec2 available = ImGui::GetContentRegionAvail();
-    if (!compact && available.y > 228.f * scale) {
+    const float rows = (home ? 3.f : 4.f) * (30.f * scale + ImGui::GetStyle().ItemSpacing.y);
+    const float videoHeight = ImMin((compact ? 94.f : 142.f) * scale,
+        available.y - rows - ImGui::GetStyle().ItemSpacing.y);
+    if (available.x > 12.f * scale && videoHeight >= 32.f * scale) {
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        const ImVec2 size(available.x, ImMin(142.f * scale, available.y * .48f));
-        lite_ultima::SessionGraphic(ImGui::GetWindowDrawList(), {origin, origin + size}, scale, progress);
+        const ImVec2 size(available.x, videoHeight);
         ImGui::Dummy(size);
+        if (ImGui::IsItemVisible()) {
+            const auto frame = playVideo && view.sessionVideo ? view.sessionVideo() : lite_video::Frame{};
+            lite_ultima::SessionGraphic(ImGui::GetWindowDrawList(), {origin, origin + size}, scale, frame);
+        }
     }
     char buffer[48];
     std::snprintf(buffer, sizeof(buffer), "%.0f FPS", view.fps);
@@ -670,12 +677,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         lite_widgets::switchMotion = effects && !state.minimized ? &state.switchMotion : nullptr;
         lite_widgets::activeImpact = effects && !state.minimized ? &state.impact : nullptr;
         const bool home = state.tab == Tab::Home;
+        const bool playVideo = view.interactive && !state.minimized && !view.startup.reducedMotion;
         const float cardHeight = ImMax(home ? 216.f * scale : 1.f, ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
         const bool skinLibrary=skins && state.section==2;
         const float topHeight=cardHeight;
         const auto fit=[&](float){return topHeight;};
-        const float sideHeight=layout.narrow?160.f*scale:topHeight;
+        const float sideHeight=layout.narrow?(home ? 286.f : 326.f)*scale:topHeight;
         const float cardGap=12.f*scale;
         const int columns=layout.narrow || skinLibrary?1:2;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
@@ -849,9 +857,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             if (!skinLibrary && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
-                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow, effectProgress);
+                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow, playVideo);
                 lite_widgets::EndPanel();
-            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, effectProgress); });
+            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, playVideo); });
             ImGui::EndTable();
         }
         lite_widgets::switchMotion = previousMotion;
