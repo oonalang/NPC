@@ -283,7 +283,7 @@ void ValidateMenuEffects() {
     for (int i = 0; i < 6; ++i) Frame();
     const int animatingVertices = ImGui::GetDrawData()->TotalVtxCount;
     assert(state.pageMotion.trace.Progress(ImGui::GetTime(), lite_ultima::PageMotion::duration) < 1.f);
-    for (int i = 0; i < 30; ++i) Frame();
+    for (int i = 0; i < int(std::ceil(lite_ultima::PageMotion::duration / io.DeltaTime)) + 2; ++i) Frame();
     assert(state.pageMotion.trace.Progress(ImGui::GetTime(), lite_ultima::PageMotion::duration) == 1.f);
     assert(ImGui::GetDrawData()->TotalVtxCount < animatingVertices);
     const auto settled = DrawHash();

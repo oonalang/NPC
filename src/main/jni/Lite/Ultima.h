@@ -76,10 +76,12 @@ inline void Wordmark(ImDrawList *draw, ImRect rect, float size, float scale)
     draw->AddText(font, size, ImVec2(x + nameWidth + 23.f * scale, center.y - size * .5f), accent, kEdition);
 }
 
-inline void PageTitle(ImDrawList *draw, ImVec2 pos, const char *label, float size)
+inline void PageTitle(ImDrawList *draw, ImVec2 pos, const char *label, float size, float opacity = 1.f)
 {
     const int first = draw->VtxBuffer.Size;
-    draw->AddText(ImGui::GetFont(), size, pos, ImGui::GetColorU32(lite_colors::TextBright), label);
+    ImVec4 ink = ImGui::ColorConvertU32ToFloat4(lite_colors::TextBright);
+    ink.w *= opacity;
+    draw->AddText(ImGui::GetFont(), size, pos, ImGui::GetColorU32(ink), label);
     for (int i = first; i < draw->VtxBuffer.Size; ++i) {
         auto &vertex = draw->VtxBuffer[i];
         vertex.pos.x = pos.x + (vertex.pos.x - pos.x) * 1.12f + (pos.y + size * .55f - vertex.pos.y) * .33f;

@@ -288,32 +288,36 @@ inline float DrawNavigation(State& state, const lite_ultima::Canvas& canvas, boo
 
     auto* draw = ImGui::GetWindowDrawList();
     const int active = static_cast<int>(state.tab);
+    const double now = ImGui::GetTime();
+    state.pageMotion.Select(active, effects, now);
+    const auto& trace = state.pageMotion.trace;
+    const float progress = trace.Progress(now, lite_ultima::PageMotion::duration);
+    const float strength = lite_ultima::EffectStrength(progress);
     const ImU32 accent = lite_colors::Accent;
     const ImU32 edge = lite_colors::CardBorder;
+    const ImU32 activeFill = strength > 0.f ? Comic::Detail::Mix(lite_colors::BindItemBg, accent, .34f * strength) :
+                                             lite_colors::BindItemBg;
     if (!geometry.compact)
-        lite_ultima::DrawRail(draw, geometry, active, hovered ? hit : -1, scale);
+        lite_ultima::DrawRail(draw, geometry, active, hovered ? hit : -1, scale, activeFill);
     for (int index = 0; index < geometry.count; ++index) {
         ImVec2 center = geometry.ItemCenter(index);
         if (geometry.compact) {
             ImRect row = geometry.Row(index);
             row.Expand(-2.f * scale);
-            lite_ultima::Surface(draw, row, index == active ? Comic::GetTheme().accent_soft : lite_colors::Rail,
+            lite_ultima::Surface(draw, row, index == active ? activeFill : lite_colors::Rail,
                                  index == active ? accent : edge, scale);
             center.y -= 5.f * scale;
             lite_ultima::TextLine(draw, {ImVec2(row.Min.x, center.y + 7.f * scale), row.Max}, pages[index].title,
                                    ImMax(8.f, 9.f * scale), lite_colors::TextDim);
         }
-        ultima_icons::Draw(draw, pages[index].icon, center, (index == active ? 1.25f : 1.06f) * scale,
+        const float iconScale = index == active ? 1.25f + .26f * strength : 1.06f;
+        ultima_icons::Draw(draw, pages[index].icon, center, iconScale * scale,
                            Fade(index == active ? lite_colors::TextBright : lite_colors::TextDim));
     }
     if (hovered && hit >= 0 && ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen)
         ImGui::SetTooltip("%s", pages[hit].title);
-    const double now = ImGui::GetTime();
-    state.pageMotion.Select(active, effects, now);
-    const auto& trace = state.pageMotion.trace;
-    const float progress = trace.Progress(now, lite_ultima::PageMotion::duration);
-    if (progress < 1.f)
-        lite_ultima::DrawRailTrace(draw, geometry, trace.Value(progress), trace.to >= trace.from, progress, scale);
+    if (strength > 0.f)
+        lite_ultima::DrawRailTrace(draw, geometry, state.pageMotion.Position(progress), trace.to >= trace.from, strength, scale);
     return progress;
 }
 
@@ -340,7 +344,7 @@ inline void DrawHeader(State& state, const lite_ultima::Canvas& canvas)
     }
 }
 
-inline void DrawSections(State& state, const lite_ultima::Canvas& canvas)
+inline void DrawSections(State& state, const lite_ultima::Canvas& canvas, float progress)
 {
     auto* draw = ImGui::GetWindowDrawList();
     const float scale = canvas.scale;
@@ -349,15 +353,32 @@ inline void DrawSections(State& state, const lite_ultima::Canvas& canvas)
     if (width <= 0.f)
         return;
     const auto& page = pages[static_cast<int>(state.tab)];
+    const float remaining = 1.f - progress;
+    const float slide = remaining * remaining * remaining;
     draw->PushClipRect(ImVec2(left - 5.f * scale, canvas.At(0, 58.f).y),
                        ImVec2(right, canvas.At(0, 157.f).y), true);
-    lite_ultima::PageTitle(draw, ImVec2(left + 4.f * scale, canvas.At(0, 77.f).y),
-                           page.heading, (canvas.compact ? 25.f : 37.f) * scale);
+    const ImVec2 title(left + (4.f + (canvas.compact ? 19.f : 36.f) * slide) * scale,
+                       canvas.At(0, 77.f).y + 7.f * slide * scale);
+    lite_ultima::PageTitle(draw, title, page.heading, (canvas.compact ? 25.f : 37.f) * scale,
+                           1.f - .57f * slide);
     draw->PopClipRect();
 
     const float y = canvas.At(0, 149.f).y;
     draw->AddLine(ImVec2(left, y), ImVec2(right, y), Fade(lite_colors::CardBorder), scale);
     draw->AddLine(ImVec2(left, y), ImVec2(left + 38.f * scale, y), Fade(lite_colors::Accent), 1.45f * scale);
+    const float strength = lite_ultima::EffectStrength(progress);
+    if (strength > 0.f) {
+        const float tip = ImLerp(left, right, progress);
+        const float tail = ImMax(left, tip - width * .47f);
+        auto tint = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
+        tint.w = .56f * strength;
+        const auto glow = ImGui::GetColorU32(tint);
+        const auto clear = glow & ~IM_COL32_A_MASK;
+        draw->AddRectFilledMultiColor(ImVec2(tail, y - 6.f * scale), ImVec2(tip, y + 6.f * scale),
+                                      clear, glow, glow, clear);
+        draw->AddLine(ImVec2(ImLerp(tail, tip, .62f), y), ImVec2(tip, y),
+                      ImGui::GetColorU32(ImVec4(1.f, .78f, .82f, strength)), 2.8f * scale);
+    }
     int count = 0;
     const char* const* labels = Sections(state.tab, count);
     state.section = ImClamp(state.section, 0, count - 1);
@@ -535,6 +556,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     if (!view.ready || state.minimized)
         state.pageMotion = {};
     const bool effects = view.ready && view.interactive && !state.minimized && state.menuEffects && !view.startup.reducedMotion;
+#if defined(ETHNIR_LITE) && ETHNIR_LITE
+    lite_keyboard::effectsEnabled = state.menuEffects;
+#endif
     if (!effects)
         state.switchMotion = {};
     if (view.ready && state.minimized && state.visibility<=0.f) {
@@ -622,7 +646,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         lite_ultima::DrawCanvas(draw, canvas);
         DrawHeader(state, canvas);
         const float effectProgress = DrawNavigation(state, canvas, effects && !state.minimized);
-        DrawSections(state, canvas);
+        DrawSections(state, canvas, effectProgress);
         DrawFooter(view, canvas);
         draw->PopClipRect();
 

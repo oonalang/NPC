@@ -2,6 +2,7 @@
 
 #include "Ultima.h"
 #include "UltimaArtwork.h"
+#include "UltimaMotion.h"
 #include <array>
 #include <cmath>
 
@@ -105,7 +106,7 @@ inline Navigation MakeNavigation(const Canvas &canvas)
     return geometry;
 }
 
-inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int hovered, float scale)
+inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int hovered, float scale, ImU32 activeFill)
 {
     constexpr int guideSegments = 36;
     static const auto guideDirections = ArcDirections<guideSegments>(Navigation::start - .24f, Navigation::end + .24f);
@@ -131,7 +132,7 @@ inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int h
 
     const ImU32 baseFill = ImGui::GetColorU32(lite_colors::Rail);
     const ImU32 hoverFill = ImGui::GetColorU32(lite_colors::Card);
-    const ImU32 selectedFill = ImGui::GetColorU32(lite_colors::BindItemBg);
+    const ImU32 selectedFill = ImGui::GetColorU32(activeFill);
     const auto flags = draw->Flags;
     draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
     for (int slot = 0; slot < rail.count; ++slot) {
@@ -156,26 +157,26 @@ inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int h
     draw->AddLine(inner[last], outer[last], accent, 1.15f * scale);
 }
 
-inline void DrawRailTrace(ImDrawList *draw, const Navigation &rail, float slot, bool forward, float progress, float scale)
+inline void DrawRailTrace(ImDrawList *draw, const Navigation &rail, float slot, bool forward, float strength, float scale)
 {
-    const float strength = ImMin(1.f, progress * 12.f) * (1.f - progress);
-    if (strength <= 0.f)
-        return;
     const float offset = (slot + .5f) / rail.count;
     const float direction = forward ? -1.f : 1.f;
     const auto accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-    const ImU32 glow = ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, strength * .33f));
-    const ImU32 spark = ImGui::GetColorU32(ImVec4(1.f, .92f, .94f, strength));
-    ImVec2 trail[7];
+    const ImU32 glow = ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, strength * .32f));
+    const ImU32 trailColor = ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, strength * .94f));
+    const ImU32 spark = ImGui::GetColorU32(ImVec4(1.f, .94f, .96f, strength));
+    ImVec2 trail[10];
     for (int i = 0; i < IM_ARRAYSIZE(trail); ++i) {
-        const float tail = float(i) / (IM_ARRAYSIZE(trail) - 1) * .095f * strength;
+        const float tail = float(i) / (IM_ARRAYSIZE(trail) - 1) * .22f * strength;
         const float at = ImClamp(offset + tail * direction, 0.f, 1.f);
         trail[i] = rail.compact ? ImVec2(rail.bounds.Min.x, ImLerp(rail.bounds.Min.y, rail.bounds.Max.y, at)) :
             rail.OnArc(rail.outer + 4.f * scale, ImLerp(Navigation::start, Navigation::end, at));
     }
-    draw->AddPolyline(trail, IM_ARRAYSIZE(trail), glow, 0, 3.2f * scale);
-    draw->AddCircleFilled(trail[0], 5.f * scale, glow, 12);
-    draw->AddCircleFilled(trail[0], 2.35f * scale, spark, 12);
+    draw->AddPolyline(trail, IM_ARRAYSIZE(trail), glow, 0, 10.f * scale);
+    draw->AddPolyline(trail, IM_ARRAYSIZE(trail), trailColor, 0, 3.6f * scale);
+    draw->AddPolyline(trail, 4, spark, 0, 1.7f * scale);
+    draw->AddCircleFilled(trail[0], 10.f * scale, glow, 20);
+    draw->AddCircleFilled(trail[0], 4.5f * scale, spark, 16);
 }
 
 inline void DrawCanvas(ImDrawList *draw, const Canvas &canvas)
@@ -249,15 +250,16 @@ inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, float pro
     draw->AddCircle(center, radius, grid, 40, scale);
     draw->AddCircle(center, radius * .72f, grid, 36, scale);
     if (progress > 0.f && progress < 1.f) {
-        const float strength = 4.f * progress * (1.f - progress);
-        const float y = ImLerp(rect.Min.y + 11.f * scale, rect.Max.y - 11.f * scale, progress);
+        const float strength = EffectStrength(progress);
+        const float y = ImLerp(rect.Min.y + 6.f * scale, rect.Max.y - 8.f * scale, progress);
         const float left = rect.Min.x + 7.f * scale, right = rect.Max.x - 7.f * scale;
         const auto tint = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-        const ImU32 band = ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .16f));
+        const ImU32 band = ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .48f));
         const ImU32 clear = band & ~IM_COL32_A_MASK;
-        draw->AddRectFilledMultiColor(ImVec2(left, y - 9.f * scale), ImVec2(right, y), clear, clear, band, band);
-        draw->AddLine(ImVec2(left, y), ImVec2(right, y),
-                      ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .52f)), scale);
+        draw->AddRectFilledMultiColor(ImVec2(left, ImMax(rect.Min.y + scale, y - 29.f * scale)),
+                                      ImVec2(right, y), clear, clear, band, band);
+        draw->AddLine(ImVec2(left, y), ImVec2(right, y), band, 5.f * scale);
+        draw->AddLine(ImVec2(left, y), ImVec2(right, y), ImGui::GetColorU32(ImVec4(1.f, .7f, .75f, strength)), 1.65f * scale);
     }
     for (int x : {-1, 1}) for (int y : {-1, 1}) {
         const auto corner = center + ImVec2(x, y) * (radius * .62f);

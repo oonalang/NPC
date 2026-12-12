@@ -4,6 +4,11 @@
 
 namespace lite_ultima {
 
+inline float EffectStrength(float progress)
+{
+    return ImMin(1.f, 9.f * progress) * ImMin(1.f, 2.6f * (1.f - progress));
+}
+
 struct Transition {
     double started = -1.0;
     float from = 0.f;
@@ -22,9 +27,14 @@ struct Transition {
 };
 
 struct PageMotion {
-    static constexpr float duration = .38f;
+    static constexpr float duration = .58f;
     int page = -1;
     Transition trace;
+
+    float Position(float progress) const
+    {
+        return ImLerp(trace.from, trace.to, progress * progress * (3.f - 2.f * progress));
+    }
 
     void Select(int next, bool enabled, double now)
     {
@@ -34,14 +44,14 @@ struct PageMotion {
         }
         if (page == next)
             return;
-        const float from = page < 0 ? float(next) : trace.Value(trace.Progress(now, duration));
+        const float from = page < 0 ? float(next) : Position(trace.Progress(now, duration));
         page = next;
         trace = {now, from, float(next)};
     }
 };
 
 struct SwitchMotion {
-    static constexpr float duration = .18f;
+    static constexpr float duration = .28f;
     ImGuiID id = 0;
     Transition thumb;
 

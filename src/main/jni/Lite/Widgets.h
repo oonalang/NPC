@@ -78,8 +78,10 @@ inline bool Checkbox(const char* label, bool* value)
         if (moving) {
             const float flash = 4.f * position * (1.f - position);
             const auto accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-            draw->AddCircleFilled(ImVec2(knob, y), radius + 2.5f * scale,
-                ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, flash * .24f)), 16);
+            draw->AddCircleFilled(ImVec2(knob, y), radius + 5.f * scale,
+                ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, flash * .42f)), 16);
+            draw->AddCircle(ImVec2(knob, y), radius + 5.f * scale,
+                ImGui::GetColorU32(ImVec4(1.f, .75f, .79f, flash * .75f)), 20, 1.3f * scale);
         }
         draw->AddCircleFilled(ImVec2(knob, y), ImMax(.5f, radius - 1.8f * scale),
                               Fade(position > .5f ? lite_colors::TextBright : lite_colors::TextDim), 20);

@@ -1,10 +1,14 @@
 #pragma once
 
 bool keyboardOpen=true;
+bool keyboardDigitsOnly=false;
 char keyboardText[64]{};
 void KeyboardFrame() {
     ImGui::NewFrame();custom::UpdateTouchScroll();lite_ui::Theme();
-    RenderVirtualKeyboard("##keyboard_fixture",keyboardText,sizeof(keyboardText),&keyboardOpen);
+    if (keyboardDigitsOnly)
+        lite_keyboard::Render("##keyboard_fixture", keyboardText, sizeof(keyboardText), &keyboardOpen, true);
+    else
+        RenderVirtualKeyboard("##keyboard_fixture",keyboardText,sizeof(keyboardText),&keyboardOpen);
     ImGui::Render();CheckFrame();
 }
 void KeyboardTap(int index) {
@@ -21,10 +25,14 @@ void ValidateKeyboard() {
         for(int settle=0;settle<50;++settle) KeyboardFrame();
         auto* window=Find("##keyboard_fixture");assert(window);
         assert(window->Pos.x>=0 && window->Pos.y>=0 && window->Pos.x+window->Size.x<=size.x && window->Pos.y+window->Size.y<=size.y);
-        for(int index:{lite_keyboard::closeKey,lite_keyboard::firstDigit,lite_keyboard::firstLetter,lite_keyboard::deleteKey,
-            lite_keyboard::symbolsKey,lite_keyboard::clearKey,lite_keyboard::spaceKey,lite_keyboard::caseKey,lite_keyboard::doneKey}) {
-            const auto rect=lite_keyboard::state.keys[index].bounds;
+        for (const auto& key : lite_keyboard::state.keys) {
+            const auto rect=key.bounds;
+            if (rect.GetWidth() <= 0.f) continue;
             assert(rect.Min.x>=window->Pos.x && rect.Min.y>=window->Pos.y && rect.Max.x<=window->Pos.x+window->Size.x && rect.Max.y<=window->Pos.y+window->Size.y);
+        }
+        if (size.x == 320.f) {
+            const auto key = lite_keyboard::state.keys[lite_keyboard::firstLetter].bounds;
+            assert(key.GetWidth() >= 24.f && key.GetHeight() >= 44.f);
         }
         KeyboardTap(lite_keyboard::firstDigit);assert(std::strcmp(keyboardText,"1")==0);
         KeyboardTap(lite_keyboard::caseKey);KeyboardTap(lite_keyboard::firstLetter);assert(std::strcmp(keyboardText,"1Q")==0);
@@ -48,6 +56,28 @@ void ValidateKeyboard() {
     for(int index=0;index<10;++index) lite_keyboard::Append(guarded.text,sizeof(guarded.text),'x');
     assert(std::strcmp(guarded.text,"xx")==0 && guarded.before=='L' && guarded.after=='R');
     assert(!lite_keyboard::Append(nullptr,0,'x') && !lite_keyboard::Backspace(nullptr,0));
+    io.DisplaySize = {320, 568};
+    keyboardOpen = keyboardDigitsOnly = true;
+    keyboardText[0] = 0;
+    lite_keyboard::state = {};
+    KeyboardFrame();
+    const auto target = lite_keyboard::Fit(io.DisplaySize, 1.f, true).position;
+    assert(Find("##keyboard_fixture")->Pos.y > target.y + 20.f);
+    lite_keyboard::effectsEnabled = false;
+    KeyboardFrame();
+    assert(std::fabs(Find("##keyboard_fixture")->Pos.y - target.y) <= 1.f);
+    for (int i = 0; i < 10; ++i) KeyboardFrame();
+    assert(lite_keyboard::state.keys[lite_keyboard::firstLetter].bounds.GetWidth() == 0.f);
+    for (int i = 0; i < 10; ++i) KeyboardTap(lite_keyboard::firstDigit + i);
+    assert(std::strcmp(keyboardText, "1234567890") == 0);
+    KeyboardTap(lite_keyboard::deleteKey);
+    assert(std::strcmp(keyboardText, "123456789") == 0);
+    KeyboardTap(lite_keyboard::clearKey);
+    assert(!keyboardText[0]);
+    KeyboardTap(lite_keyboard::doneKey);
+    assert(!keyboardOpen);
+    keyboardDigitsOnly = false;
+    lite_keyboard::effectsEnabled = true;
     io.DisplaySize={1280,720};keyboardOpen=true;lite_keyboard::state={};
     for(int settle=0;settle<60;++settle) KeyboardFrame();
     const auto previous=allocations;
@@ -56,7 +86,7 @@ void ValidateKeyboard() {
     keyboardOpen=false;KeyboardFrame();lite_ui::keyboard=false;
     io.ConfigInputTrickleEventQueue=trickle;io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);
     state={};Frame();Frame();
-    std::puts("Comic keyboard: six viewport fits, case/symbols/backslash, UTF-8 deletion, bounded buffers, swipe rejection, Done and zero warm ImGui allocations passed");
+    std::puts("ULTIMA keyboard: layout fits, numeric pad, motion toggle, shift, symbols, UTF-8 deletion, swipe rejection, and zero warm allocations passed");
 }
 void ValidateMenuSize() {
     auto& io=ImGui::GetIO();view.ready=view.authorized=view.interactive=true;view.startup={};
