@@ -20,12 +20,13 @@ using Constructor = void (*)(void*, const void*);
 
 struct ConfigSchema {
     std::uintptr_t constructor;
-    std::size_t id, weapons, inventoryField;
+    std::size_t id, association, inventoryField;
+    bool scalarAssociation;
 };
 inline constexpr ConfigSchema schemas[]{
-    {0xBB09E80, 0x2C, 0x70, 0x4C},
-    {0xBB097F8, 0x28, 0x68, 0x48},
-    {0xBB09B54, 0x24, 0x60, 0x58}
+    {0xBB09E80, 0x2C, 0x70, 0x4C, false},
+    {0xBB097F8, 0x28, 0x2C, 0x48, true},
+    {0xBB09B54, 0x24, 0x28, 0x58, true}
 };
 inline constexpr PhantomTrigger::NativeProfileDetail::CodeCheck profile[]{
     {"Kill icon config differs", 0xBB09E80, {0xfe,0x0f,0x1e,0xf8,0xf4,0x4f,0x01,0xa9,0x34,0xce,0x01,0x90,0xf3,0x03,0x00,0xaa}},
@@ -135,13 +136,20 @@ inline void RefreshCatalog(double now) {
         const auto& schema = schemas[kind];
         for (void* object : snapshot[kind]) {
             Item item{};
-            void* weapons = nullptr;
-            if (!Read(object, schema.id, item.id) || !item.id || !Read(object, schema.weapons, weapons)) continue;
-            if (weapons) {
-                std::size_t count = 0;
-                if (!Read(weapons, 0x18, count) || count > 4096) continue;
-                item.weapons.resize(count);
-                if (count && !ReadBytes(weapons, 0x20, item.weapons.data(), count * sizeof(std::uint32_t))) continue;
+            if (!Read(object, schema.id, item.id) || !item.id) continue;
+            if (schema.scalarAssociation) {
+                std::uint32_t association = 0;
+                if (!Read(object, schema.association, association) || !association) continue;
+                item.weapons.push_back(association);
+            } else {
+                void* weapons = nullptr;
+                if (!Read(object, schema.association, weapons)) continue;
+                if (weapons) {
+                    std::size_t count = 0;
+                    if (!Read(weapons, 0x18, count) || count > 4096) continue;
+                    item.weapons.resize(count);
+                    if (count && !ReadBytes(weapons, 0x20, item.weapons.data(), count * sizeof(std::uint32_t))) continue;
+                }
             }
             updated[kind].push_back(std::move(item));
         }
@@ -155,14 +163,19 @@ inline void RefreshCatalog(double now) {
 }
 inline Values Resolve(const Binding& binding) {
     Values result{};
-    for(int kind=0;kind<3;++kind) {
+    result[2] = binding.broadcast;
+    for(int kind=0;kind<2;++kind) {
         int best=0;std::uint32_t chosen=0;bool ambiguous=false;
         for(const auto& item:catalog[kind]) {
             const auto has=[&](std::uint32_t id) {return id && std::find(item.weapons.begin(),item.weapons.end(),id)!=item.weapons.end();};
-            int rank=has(binding.skin)?4:has(binding.icon)?3:0;
-            if(!rank) for(const auto id:binding.weapons) if(has(id)) {rank=2;break;}
+            int rank=0;
+            if(kind==1) {
+                rank=has(binding.icon)?4:0;
+            } else {
+                rank=has(binding.skin)?4:has(binding.icon)?3:0;
+                if(!rank) for(const auto id:binding.weapons) if(has(id)) {rank=2;break;}
+            }
             if(!rank) continue;
-            if(kind==2 && item.id==binding.broadcast) rank=5;
             if(rank>best) {best=rank;chosen=item.id;ambiguous=false;}
             else if(rank==best && item.id!=chosen) ambiguous=true;
         }
