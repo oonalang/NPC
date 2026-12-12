@@ -119,7 +119,7 @@ int main() {
     assert(observations.empty());
 
     const Values second{404,505,606};
-    for(int kind=0;kind<3;++kind) catalog[kind].push_back({second[kind],{2000,200}});
+    for(int kind=0;kind<3;++kind) catalog[kind].push_back({second[kind],kind==1?std::vector<std::uint32_t>{20000}:std::vector<std::uint32_t>{2000,200}});
     RegisterWeapon(200,2000,20000,{200},true,606);
     assert(bindings.at(100).values==chosen && bindings.at(200).values==second);
     inventory=baseline;Put(inventory,0x14,std::uint32_t{200});Put(inventory,0x38,std::uint32_t{2000});
