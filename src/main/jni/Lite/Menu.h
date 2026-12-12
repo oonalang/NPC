@@ -34,6 +34,7 @@ struct State {
     int visibilityFrame = -1;
     lite_ultima::PageMotion pageMotion;
     lite_ultima::SwitchMotion switchMotion;
+    lite_ultima::Impact impact;
     lite_restore::Swipe restore;
     lite_placement::Placement placement;
     char configName[64] = "lite";
@@ -281,6 +282,7 @@ inline float DrawNavigation(State& state, const lite_ultima::Canvas& canvas, boo
         storage->SetInt(id, hit);
     const bool hovered = ImGui::IsItemHovered();
     if (clicked && hit >= 0 && storage->GetInt(id, -1) == hit) {
+        state.impact = {};
         state.tab = static_cast<Tab>(hit);
         state.section = 0;
         keyboard = false;
@@ -318,6 +320,9 @@ inline float DrawNavigation(State& state, const lite_ultima::Canvas& canvas, boo
         ImGui::SetTooltip("%s", pages[hit].title);
     if (strength > 0.f)
         lite_ultima::DrawRailTrace(draw, geometry, state.pageMotion.Position(progress), trace.to >= trace.from, strength, scale);
+    if (progress < 1.f && trace.from != trace.to)
+        lite_ultima::DrawImpact(draw, canvas.bounds, geometry.ItemCenter(active), scale, progress,
+                               lite_ultima::ImpactKind::Navigation, trace.to < trace.from, Comic::GetTheme().comic_font);
     return progress;
 }
 
@@ -391,6 +396,7 @@ inline void DrawSections(State& state, const lite_ultima::Canvas& canvas, float 
         ImGui::SetCursorScreenPos(pos);
         ImGui::PushID(index);
         if (lite_widgets::Tap(ImGui::InvisibleButton("##section", {ImMax(1.f, pitch - 5.f * scale), height}))) {
+            state.impact = {};
             state.section = index;
             keyboard = false;
         }
@@ -559,8 +565,10 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
 #if defined(ETHNIR_LITE) && ETHNIR_LITE
     lite_keyboard::effectsEnabled = state.menuEffects;
 #endif
-    if (!effects)
+    if (!effects) {
         state.switchMotion = {};
+        state.impact = {};
+    }
     if (view.ready && state.minimized && state.visibility<=0.f) {
         ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
         ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
@@ -658,7 +666,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
         auto* const previousMotion = lite_widgets::switchMotion;
+        auto* const previousImpact = lite_widgets::activeImpact;
         lite_widgets::switchMotion = effects && !state.minimized ? &state.switchMotion : nullptr;
+        lite_widgets::activeImpact = effects && !state.minimized ? &state.impact : nullptr;
         const bool home = state.tab == Tab::Home;
         const float cardHeight = ImMax(home ? 216.f * scale : 1.f, ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
@@ -845,11 +855,21 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             ImGui::EndTable();
         }
         lite_widgets::switchMotion = previousMotion;
+        lite_widgets::activeImpact = previousImpact;
         ImGui::PopStyleVar();
         ImGui::EndChild();
         ImGui::End();
         ImGui::PopStyleVar();
         ImGui::PopItemFlag();
+        if (effects && state.menuEffects && !state.minimized && !keyboard &&
+            state.visibility >= 1.f && view.startup.reveal >= 1.f && state.impact.item != 0) {
+            const float progress = state.impact.Progress(ImGui::GetTime());
+            if (progress < 1.f)
+                lite_ultima::DrawImpact(ImGui::GetForegroundDrawList(), canvas.bounds, state.impact.center,
+                    state.impact.scale, progress, state.impact.kind, state.impact.reversed, view.titleFont);
+            else
+                state.impact = {};
+        }
         if (view.startup.reveal < 1.f || state.visibility<1.f) for (auto* window : GImGui->Windows) {
             if (!window->Active) continue;
             const char* root=window->RootWindow->Name;

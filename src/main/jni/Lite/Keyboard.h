@@ -129,11 +129,12 @@ inline bool DrawKey(int index, const char* label, ImRect bounds, float scale, do
     const bool selected = tone == Tone::Selected;
     const bool confirm = tone == Tone::Confirm;
     const float pulse = animate && state.pressedKey == index ? 1.f - ImClamp(float(now - state.pressedAt) / pressSeconds, 0.f, 1.f) : 0.f;
+    const bool flash = pulse > .86f;
     const float hot = ImMax(held ? 1.f : hovered ? .58f : 0.f, pulse);
     const ImU32 base = confirm ? lite_colors::AccentDark : selected ? lite_colors::BindItemBg :
         tone == Tone::Number ? IM_COL32(21, 20, 24, 255) :
         tone == Tone::Action ? IM_COL32(37, 32, 40, 255) : IM_COL32(31, 29, 35, 255);
-    const ImU32 fill = hot > 0.f ? Comic::Detail::Mix(base, accent, hot * .56f) : base;
+    const ImU32 fill = flash ? lite_colors::TextBright : hot > 0.f ? Comic::Detail::Mix(base, accent, hot * .56f) : base;
     const ImU32 border = confirm || selected || hot > 0.f ? accent : IM_COL32(73, 67, 79, 255);
     const float depth = ImMin(3.4f * scale, bounds.GetHeight() * .12f);
     const ImRect face(bounds.Min + ImVec2(0.f, held ? depth : 0.f),
@@ -150,8 +151,8 @@ inline bool DrawKey(int index, const char* label, ImRect bounds, float scale, do
         draw->AddRect(outline.Min, outline.Max, ImGui::GetColorU32(tint), radius + 2.f * scale, 0, 2.f * scale);
     }
 
-    const ImU32 ink = enabled ? tone == Tone::Number || glyph == Glyph::Close ? lite_colors::TextDim : lite_colors::TextBright :
-        IM_COL32(141, 136, 145, 255);
+    const ImU32 normalInk = tone == Tone::Number || glyph == Glyph::Close ? lite_colors::TextDim : lite_colors::TextBright;
+    const ImU32 ink = flash ? lite_colors::Ink : enabled ? normalInk : IM_COL32(141, 136, 145, 255);
     if (glyph != Glyph::Text) {
         const float iconScale = ImMin(1.16f * scale, face.GetWidth() / 24.f);
         KeyGlyph(draw, face.GetCenter(), glyph, iconScale, ImGui::GetColorU32(ink));
@@ -299,6 +300,13 @@ inline void Render(const char* id, char* buffer, std::size_t capacity, bool* sho
         if (key(clearKey, "CLEAR", geom.KeyRect(4, 1.4f, 1.6f), Tone::Action)) buffer[0] = 0;
         if (key(spaceKey, "SPACE", geom.KeyRect(4, 3.f, 4.6f))) Append(buffer, capacity, ' ');
         if (key(doneKey, "DONE", geom.KeyRect(4, 7.6f, 2.4f), Tone::Confirm)) *show = false;
+    }
+    if (animate && *show && state.pressedKey >= 0) {
+        const float hitProgress = ImClamp(float(now - state.pressedAt) / pressSeconds, 0.f, 1.f);
+        const ImRect key = state.keys[state.pressedKey].bounds;
+        if (hitProgress < 1.f && key.GetWidth() > 0.f)
+            lite_ultima::DrawImpact(ImGui::GetWindowDrawList(), {geom.position, geom.position + geom.size},
+                                    key.GetCenter(), geom.scale, hitProgress, lite_ultima::ImpactKind::Key, false, nullptr);
     }
     if (!*show)
         state.visible = false;

@@ -8,6 +8,7 @@
 #include "Sakuga.h"
 #include "ComicWidgets.h"
 #include "Ultima.h"
+#include "UltimaImpact.h"
 #include "UltimaMotion.h"
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@
 namespace lite_widgets {
 inline float scale = 1.f;
 inline lite_ultima::SwitchMotion* switchMotion = nullptr;
+inline lite_ultima::Impact* activeImpact = nullptr;
 inline bool Tap(bool pressed) {
     return pressed && (!custom::touch::Applies() || custom::touch::Tap());
 }
@@ -42,6 +44,17 @@ inline ImU32 Fade(ImU32 color) {
     return ImGui::GetColorU32(color);
 }
 
+inline void PlayImpact(ImGuiID item, ImVec2 center, lite_ultima::ImpactKind kind, bool reversed = false)
+{
+    if (activeImpact)
+        *activeImpact = {item, center, scale, ImGui::GetTime(), kind, reversed};
+}
+
+inline float ImpactProgress(ImGuiID item)
+{
+    return activeImpact && activeImpact->item == item ? activeImpact->Progress(ImGui::GetTime()) : 1.f;
+}
+
 inline bool Checkbox(const char* label, bool* value)
 {
     if (ImGui::GetCurrentWindow()->SkipItems)
@@ -57,15 +70,23 @@ inline bool Checkbox(const char* label, bool* value)
     }
     if (ImGui::IsItemVisible()) {
         auto *draw = ImGui::GetWindowDrawList();
-        const ImRect card(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         const bool hot = ImGui::IsItemHovered();
-        lite_ultima::Surface(draw, card, hot ? lite_colors::Card : lite_colors::Rail,
-                             hot ? lite_colors::TextDim : lite_colors::CardBorder, scale);
         const float trackWidth = ImMin(width * .34f, 42.f * scale);
         const float radius = ImMin(trackWidth * .22f, 8.5f * scale);
+        const bool on = value && *value;
+        if (changed) {
+            const float end = bounds.Max.x - 11.f * scale - (on ? radius : trackWidth - radius);
+            PlayImpact(id, ImVec2(end, bounds.GetCenter().y), lite_ultima::ImpactKind::Toggle, !on);
+        }
+        const float progress = ImpactProgress(id);
+        const bool flash = progress < .082f;
+        const ImRect card = lite_ultima::ImpactPose(bounds, activeImpact && ImGui::IsItemActive(), progress, scale);
+        const ImU32 background = flash ? lite_colors::TextBright : hot ? lite_colors::Card : lite_colors::Rail;
+        lite_ultima::Surface(draw, card, background,
+                             flash ? lite_colors::Accent : hot ? lite_colors::TextDim : lite_colors::CardBorder, scale);
         const float right = card.Max.x - 11.f * scale;
         const float y = card.GetCenter().y;
-        const bool on = value && *value;
         const float left = right - trackWidth;
         float position = on ? 1.f : 0.f;
         if (switchMotion && (changed || switchMotion->id == id))
@@ -76,18 +97,17 @@ inline bool Checkbox(const char* label, bool* value)
         draw->AddRectFilled(ImVec2(left, y - radius), ImVec2(right, y + radius), Fade(fill), radius);
         const float knob = ImLerp(left + radius, right - radius, position);
         if (moving) {
-            const float flash = 4.f * position * (1.f - position);
-            const auto accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-            draw->AddCircleFilled(ImVec2(knob, y), radius + 5.f * scale,
-                ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, flash * .42f)), 16);
-            draw->AddCircle(ImVec2(knob, y), radius + 5.f * scale,
-                ImGui::GetColorU32(ImVec4(1.f, .75f, .79f, flash * .75f)), 20, 1.3f * scale);
+            const float speed = 4.f * position * (1.f - position);
+            const float tail = knob + (on ? -1.f : 1.f) * trackWidth * .52f * speed;
+            draw->AddRectFilled(ImVec2(ImMin(tail, knob), y - radius * .63f),
+                                ImVec2(ImMax(tail, knob), y + radius * .63f),
+                                lite_ultima::ImpactInk(lite_colors::TextBright, speed * .86f), radius);
         }
         draw->AddCircleFilled(ImVec2(knob, y), ImMax(.5f, radius - 1.8f * scale),
                               Fade(position > .5f ? lite_colors::TextBright : lite_colors::TextDim), 20);
         lite_ultima::TextLine(draw, {card.Min + ImVec2(12.f * scale, 0.f), ImVec2(left - 7.f * scale, card.Max.y)},
-                               label, 14.f * scale, lite_colors::Text, 0.f);
-        ImGui::RenderNavHighlight(card, id);
+                               label, 14.f * scale, flash ? lite_colors::Ink : lite_colors::Text, 0.f);
+        ImGui::RenderNavHighlight(bounds, id);
     }
     ImGui::EndDisabled();
     return changed;
@@ -163,6 +183,8 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
                                    text, 14.f * scale, lite_colors::TextBright, 1.f);
         }
         const float marker = ImLerp(left, right, amount);
+        if (valid && !editing && !tagHeld && (ImGui::IsItemDeactivatedAfterEdit() || (changed && !active)))
+            PlayImpact(id, ImVec2(marker, y), lite_ultima::ImpactKind::Slider);
         const float thickness = 5.f * scale;
         draw->AddLine(ImVec2(left, y), ImVec2(right, y), Fade(lite_colors::SliderTrack), thickness);
         draw->AddLine(ImVec2(left, y), ImVec2(marker, y), Fade(lite_colors::Accent), thickness);
@@ -181,13 +203,20 @@ inline bool Button(const char* label, ImVec2 size, bool selected = false)
     const bool pressed = Tap(ImGui::InvisibleButton(label, size));
     if (ImGui::IsItemVisible()) {
         auto *draw = ImGui::GetWindowDrawList();
-        const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        const ImGuiID id = GImGui->LastItemData.ID;
         const bool hot = ImGui::IsItemHovered() || selected;
-        lite_ultima::Surface(draw, rect, hot ? Comic::GetTheme().accent_soft : lite_colors::Rail,
-                             hot ? lite_colors::Accent : lite_colors::CardBorder, scale);
+        if (pressed)
+            PlayImpact(id, bounds.GetCenter() + ImVec2(bounds.GetWidth() * .27f, 0.f), lite_ultima::ImpactKind::Button);
+        const float progress = ImpactProgress(id);
+        const bool flash = progress < .082f;
+        const ImRect rect = lite_ultima::ImpactPose(bounds, activeImpact && ImGui::IsItemActive(), progress, scale);
+        const ImU32 background = flash ? lite_colors::TextBright : hot ? Comic::GetTheme().accent_soft : lite_colors::Rail;
+        lite_ultima::Surface(draw, rect, background,
+                             flash || hot ? lite_colors::Accent : lite_colors::CardBorder, scale);
         lite_ultima::TextLine(draw, {rect.Min + ImVec2(4.f * scale, 0.f), rect.Max - ImVec2(4.f * scale, 0.f)},
-                               label, 13.f * scale, lite_colors::TextBright);
-        ImGui::RenderNavHighlight(rect, GImGui->LastItemData.ID);
+                               label, 13.f * scale, flash ? lite_colors::Ink : lite_colors::TextBright);
+        ImGui::RenderNavHighlight(bounds, id);
     }
     return pressed;
 }
