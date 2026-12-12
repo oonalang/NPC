@@ -97,31 +97,32 @@ void Tap(ImVec2 point) {
     for(int i=0;i<14 && state.visibility<1.f && !state.minimized;++i) Frame();
     for(int i=0;i<14 && state.visibility>0.f && state.minimized;++i) Frame();
 }
-void ValidateIslands() {
-    auto* header=Find("SHAI##header");
-    auto* sidebar=Find("SHAI##sidebar");
-    auto* content=Find("SHAI##menu");
-    assert(header && sidebar && content && !Find("##footer"));
-    int roots=0;
-    for(const auto* window:GImGui->Windows)
-        if(window->Active && !window->Hidden && !window->IsFallbackWindow &&
-            !(window->Flags&(ImGuiWindowFlags_ChildWindow|ImGuiWindowFlags_Popup))) ++roots;
-    assert(roots==3);
-    const auto layout=lite_ui::MenuLayout(state,ImGui::GetIO().DisplaySize);
-    const auto position=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
-    assert(ImLengthSqr(header->Pos-position)<=2.f);
-    assert(std::fabs(header->Size.x-layout.size.x)<=1.f);
-    assert(sidebar->Pos.y>=header->Pos.y+header->Size.y+1.f);
-    assert(content->Pos.x>=sidebar->Pos.x+sidebar->Size.x+1.f);
-    assert(std::fabs(sidebar->Pos.y-content->Pos.y)<=1.f);
-    assert(std::fabs(sidebar->Size.y-content->Size.y)<=1.f);
-    for(const auto* window:{header,sidebar,content}) {
-        assert(window->ParentWindow==nullptr && (window->Flags&ImGuiWindowFlags_NoBackground));
-        assert(window->Flags&ImGuiWindowFlags_NoMove);
-        assert(window->Pos.x>=0 && window->Pos.y>=0);
-        assert(window->Pos.x+window->Size.x<=ImGui::GetIO().DisplaySize.x+1.f);
-        assert(window->Pos.y+window->Size.y<=ImGui::GetIO().DisplaySize.y+1.f);
+void ValidateCanvas() {
+    const auto* root = Find("SHAI##menu");
+    const auto* content = Find("/##content_");
+    assert(root && content && content->ParentWindow == root);
+    int roots = 0;
+    for (const auto* window : GImGui->Windows) {
+        if (window->Active && !window->Hidden && !window->IsFallbackWindow &&
+            !(window->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup)))
+            ++roots;
     }
+    assert(roots == 1);
+    const auto display = ImGui::GetIO().DisplaySize;
+    const auto layout = lite_ui::MenuLayout(state, display);
+    const auto position = state.placement.Position(display, layout.size);
+    assert(ImLengthSqr(root->Pos - position) <= 2.f);
+    assert(ImLengthSqr(root->Size - layout.size) <= 2.f);
+    assert(root->Flags & ImGuiWindowFlags_NoMove);
+    assert(root->Pos.x >= 0 && root->Pos.y >= 0);
+    assert(root->Pos.x + root->Size.x <= display.x + 1.f);
+    assert(root->Pos.y + root->Size.y <= display.y + 1.f);
+    const lite_ultima::Canvas canvas{{root->Pos, root->Pos + root->Size}, layout.scale, layout.narrow};
+    const auto navigation = lite_ultima::MakeNavigation(canvas, IM_ARRAYSIZE(lite_ui::pages));
+    assert(navigation.bounds.Max.x <= content->Pos.x);
+    assert(content->Pos.y + content->Size.y < canvas.FooterY());
+    for (int index = 0; index < navigation.count; ++index)
+        assert(navigation.Hit(navigation.ItemCenter(index)) == index);
 }
 void ValidatePalette() {
     const auto previous=Comic::GetTheme();
@@ -147,7 +148,7 @@ void ValidateLayouts() {
             for (int tab = 0; tab < 7; ++tab) {
                 state.tab = static_cast<lite_ui::Tab>(tab);
                 Frame(); Frame();
-                ValidateIslands();
+                ValidateCanvas();
                 assert(!Find("ESP PREVIEW"));
                 for (const auto* child : GImGui->Windows) if (child->Active && child->ParentWindow &&
                     std::strstr(child->Name,"SHAI##menu/"))
@@ -165,32 +166,33 @@ void ValidateLayouts() {
     state.music = true; Frame(); assert(musicCalls == 1);
     state.tab = lite_ui::Tab::Esp; Frame(); assert(musicCalls == 1);
     state.minimized = true; for(int i=0;i<14;++i) Frame(); assert(musicCalls == 1 && Find("##lite_restore"));
-    assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
+    assert(!Find("SHAI##menu"));
     state = {};
-    std::puts("All seven native pages fit six viewports at three scales with exactly three detached roots and no footer; optional music is lazy");
+    std::puts("All seven native pages fit six viewports at three scales in one canvas; optional music is lazy");
 }
 void ValidateNavigation() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     state={};view.ready=view.authorized=view.interactive=true;view.startup={};
     Frame();Frame();
-    for(int index=0;index<7;++index) {
-        auto* navigation=Find("/##navigation_");assert(navigation);
-        const auto point=navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(index*56.f+26.f)*lite_widgets::scale);
-        Tap(point);
-        assert(static_cast<int>(state.tab)==index && state.section==0 && !state.placement.Tracking());
-        ValidateIslands();
+    const auto* menu = Find("SHAI##menu");
+    assert(menu);
+    const auto layout = lite_ui::MenuLayout(state, io.DisplaySize);
+    const lite_ultima::Canvas canvas{{menu->Pos, menu->Pos + menu->Size}, layout.scale, layout.narrow};
+    const auto rail = lite_ultima::MakeNavigation(canvas, IM_ARRAYSIZE(lite_ui::pages));
+    for (int index = 0; index < rail.count; ++index) {
+        Tap(rail.ItemCenter(index));
+        assert(static_cast<int>(state.tab) == index && state.section == 0 && !state.placement.Tracking());
+        ValidateCanvas();
     }
-    auto* content=Find("SHAI##menu");assert(content);
-    const auto section=content->Pos+ImVec2(18.f+150.f+73.f,34.f)*lite_widgets::scale;
-    Tap(section);assert(state.section==1 && Find("/configs_"));
-    auto* navigation=Find("/##navigation_");assert(navigation);
-    Tap(navigation->DC.CursorStartPos+ImVec2(navigation->WorkRect.GetWidth()*.5f,(6*56.f+26.f)*lite_widgets::scale));
-    assert(state.section==0 && Find("/menu_"));
-    auto* header=Find("SHAI##header");assert(header);
-    Tap(header->Pos+ImVec2(header->Size.x-35.5f*lite_widgets::scale,header->Size.y*.5f));
+    const ImVec2 section(canvas.WorkLeft() + 211.f * layout.scale, canvas.At(0.f, 127.f).y);
+    Tap(section);
+    assert(state.section == 1 && Find("/configs_"));
+    Tap(rail.ItemCenter(6));
+    assert(state.section == 0 && Find("/menu_"));
+    Tap(canvas.Minimize().GetCenter());
     assert(state.minimized && Find("##lite_restore"));
-    assert(!Find("SHAI##header") && !Find("SHAI##sidebar") && !Find("SHAI##menu"));
+    assert(!Find("SHAI##menu"));
     state={};io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);Frame();Frame();
     std::puts("Navigation: all seven touch categories, section selection/reset and header minimize control preserve native state and restoration entry point");
 }
@@ -252,7 +254,7 @@ void ValidateMotion() {
 void ValidateInteractionEffects() {
     state={};view.ready=view.authorized=view.interactive=true;view.startup={};
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};Frame();Frame();
-    auto* header=Find("SHAI##header");assert(header);
+    auto* header=Find("SHAI##menu");assert(header);
     for(const auto& command:header->DrawList->CmdBuffer) if(command.ElemCount) {
         assert(command.ClipRect.x>=header->Pos.x && command.ClipRect.y>=header->Pos.y);
         assert(command.ClipRect.z<=header->Pos.x+header->Size.x && command.ClipRect.w<=header->Pos.y+header->Size.y);
@@ -266,7 +268,7 @@ void ValidateInteractionEffects() {
     assert(!Comic::GetTheme().animate && state.visibility==0 && Find("##lite_restore"));
     view.startup.reducedMotion=false;state={};Frame();Frame();
     assert(Comic::GetTheme().animate);
-    std::puts("Header clipping, animated minimize/restore, default motion and reduced-motion fallback passed");
+    std::puts("Canvas clipping, animated minimize/restore, default motion and reduced-motion fallback passed");
 }
 void ValidateStartup() {
     state = {};
@@ -469,7 +471,7 @@ void ValidateCrosshairControls() {
     for(const auto size:std::array<ImVec2,4>{{{1280,720},{640,360},{360,780},{320,568}}}) {
         io.DisplaySize=size;state.placement={};
         for(int index=0;index<5;++index) {
-            style.shape=static_cast<TriggerDotStyle::Shape>(index);Frame();Frame();ValidateIslands();
+            style.shape=static_cast<TriggerDotStyle::Shape>(index);Frame();Frame();ValidateCanvas();
         }
     }
     io.DisplaySize={1280,720};Frame();Frame();panel=Find("/crosshair_");assert(panel);

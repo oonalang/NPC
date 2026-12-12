@@ -2,7 +2,7 @@
 #include "../ImGui/imgui.h"
 #include <cstddef>
 #include "SakugaArt.h"
-#include "ComicAssets.h"
+#include "UltimaArtwork.h"
 #include "ComicWidgets.h"
 
 extern "C" {
@@ -17,7 +17,7 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
                   const void* title, std::size_t titleSize,
                   const void* icons, std::size_t iconsSize) {
     sakuga_art::Register(atlas);
-    comic_assets::Register(atlas);
+    ultima_artwork::Register(atlas);
     atlas.TexDesiredWidth = 1024;
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
@@ -39,6 +39,6 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
 inline void Build(ImFontAtlas& atlas) {
     atlas.Build();
     sakuga_art::Build(atlas);
-    comic_assets::Build(atlas);
+    ultima_artwork::Build(atlas);
 }
 }

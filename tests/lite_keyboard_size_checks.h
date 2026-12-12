@@ -62,12 +62,12 @@ void ValidateMenuSize() {
     auto& io=ImGui::GetIO();view.ready=view.authorized=view.interactive=true;view.startup={};
     for(const ImVec2 size:{ImVec2(1280,720),ImVec2(960,540),ImVec2(640,360),ImVec2(360,780),ImVec2(320,568),ImVec2(1920,1080)}) {
         io.DisplaySize=size;state={};state.tab=lite_ui::Tab::Settings;Frame();Frame();
-        auto* root=Find("SHAI##menu");auto* sidebar=Find("SHAI##sidebar");assert(root && sidebar);
-        const auto full=root->Size,side=sidebar->Size;
+        auto* root=Find("SHAI##menu");assert(root);
+        const auto full=root->Size;
         state.zoom=.85f;Frame();Frame();
         assert(root->Size.x<full.x && root->Size.y<full.y);
         assert(std::fabs(root->Size.x-full.x*.85f)<=2 && std::fabs(root->Size.y-full.y*.85f)<=2);
-        assert(std::fabs(sidebar->Size.x-side.x*.85f)<=2 && std::fabs(sidebar->Size.y-side.y*.85f)<=2);
+        ValidateCanvas();
         state.zoom=1.35f;Frame();Frame();
         assert(root->Pos.x>=0 && root->Pos.y>=0 && root->Pos.x+root->Size.x<=size.x && root->Pos.y+root->Size.y<=size.y);
         if(size.x==1920) assert(root->Size.x>full.x*1.3f && root->Size.y>full.y*1.3f);
@@ -88,5 +88,5 @@ void ValidateMenuSize() {
     Frame();Frame();assert(root->Size.x<original.x && root->Size.y<original.y);
     io.ConfigInputTrickleEventQueue=trickle;io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);
     state={};io.DisplaySize={1280,720};Frame();Frame();
-    std::puts("Menu size: outer window/sidebar/content resize together, viewport bounds and large-screen growth, stable slider drag/release passed");
+    std::puts("Menu size: canvas and content resize together, viewport bounds, large-screen growth, and stable drag/release passed");
 }

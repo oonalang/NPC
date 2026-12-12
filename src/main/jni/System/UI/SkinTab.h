@@ -296,11 +296,11 @@ std::string GetBaseWeaponName(const std::string& fullName) {
     return base;
 }
 
-#include "../../Lite/ComicWidgets.h"
+#include "../../Lite/Widgets.h"
 
 namespace ImGui {
 bool AstralInput(const char* label, char* buf, size_t buf_size, const ImVec2& size = ImVec2(0, 0), bool showFrame = true) {
-    const bool changed=Comic::InputText(label,buf,buf_size,size,0,"Type here...");
+    const bool changed=lite_widgets::InputText(label,buf,buf_size,size,0,"Search");
     if(IsItemActivated()) activeInputID=label;
     (void)showFrame;
     return changed;

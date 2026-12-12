@@ -1,8 +1,8 @@
-# Lite UI source history and SHAICOM resources
+# Lite UI source history
 
-The current native Lite renderer is SHAICOM, with SHAI branding. `Lite/Menu.h` places a detached illustrated header, navigation rail and manga content frame in the existing ImGui context. `Lite/ComicWidgets.h` provides the shared vector widget drawing, and `Lite/WidgetBindings.cpp` connects the existing control interfaces. The footer was removed. `Lite/InputRouting.h` publishes three independent bounds and excludes the chamfered corners. Touch gestures and all application bindings continue through the existing native rendering loop.
+SHAI / ULTIMA draws a single canvas in the native ImGui menu. The canvas, controls, and icons are defined in the `Lite/` UI sources. The portrait in `UltimaPortrait.inc` is original generated artwork embedded in the font atlas.
 
-The current text resources are SIL OFL Inter Medium and Bangers. Their full sources and licenses are in `sakuga-comic/`. The generated manga eye illustration is embedded in the existing font atlas through `Lite/ComicAssets.h`. The preparation command and artwork source are documented in `sakuga-comic/README.md`.
+`lite-body.ttf` is [Space Mono Regular](https://github.com/google/fonts/tree/main/ofl/spacemono), distributed under the SIL Open Font License in `SpaceMono-OFL.txt`. The retained Bangers font and its license are under `sakuga-comic/`.
 
 The following notes describe the prior source imports and their retained provenance.
 

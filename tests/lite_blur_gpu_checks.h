@@ -124,16 +124,14 @@ void ValidatePanelSeparation() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     state={};view.ready=view.authorized=true;view.startup={};
     view.sidebarTexture=allowedTexture=nullptr;
-    Frame();Frame();ValidateIslands();
-    auto* header=Find("SHAI##header");
-    auto* sidebar=Find("SHAI##sidebar");
-    auto* content=Find("SHAI##menu");
+    Frame(); Frame(); ValidateCanvas();
+    const auto* menu = Find("SHAI##menu");
     const ImVec2 points[] = {
-        {header->Pos.x+header->Size.x*.25f,(header->Pos.y+header->Size.y+content->Pos.y)*.5f},
-        {header->Pos.x+header->Size.x*.75f,(header->Pos.y+header->Size.y+content->Pos.y)*.5f},
-        {(sidebar->Pos.x+sidebar->Size.x+content->Pos.x)*.5f,content->Pos.y+content->Size.y*.3f},
-        {(sidebar->Pos.x+sidebar->Size.x+content->Pos.x)*.5f,content->Pos.y+content->Size.y*.7f},
-        {3,3}
+        {menu->Pos.x - 3.f, menu->Pos.y + menu->Size.y * .5f},
+        {menu->Pos.x + menu->Size.x + 3.f, menu->Pos.y + menu->Size.y * .5f},
+        {menu->Pos.x + menu->Size.x * .5f, menu->Pos.y - 3.f},
+        {menu->Pos.x + menu->Size.x * .5f, menu->Pos.y + menu->Size.y + 3.f},
+        {3, 3}
     };
     unsigned char before[IM_ARRAYSIZE(points)][4];
     Backdrop();
@@ -146,7 +144,7 @@ void ValidatePanelSeparation() {
         for(int channel=0;channel<4;++channel) assert(after[channel]==before[index][channel]);
     }
     assert(glGetError()==GL_NO_ERROR);
-    std::puts("Comic panel separation: actual GLES pixels in both gutters and outside the UI exactly preserve the game-pattern backdrop");
+    std::puts("Pixels outside the ULTIMA canvas preserve the test backdrop");
 }
 void PrepareSidebar() {
     view.sidebarTexture=allowedTexture=nullptr;

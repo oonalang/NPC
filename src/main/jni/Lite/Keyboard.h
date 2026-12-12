@@ -4,9 +4,9 @@
 #include <cctype>
 
 namespace lite_keyboard {
-inline constexpr ImU32 panel=IM_COL32(26,24,28,255),edge=IM_COL32(14,12,16,255);
-inline constexpr ImU32 keyFill=IM_COL32(42,39,45,255),active=IM_COL32(58,26,40,255);
-inline constexpr ImU32 ink=IM_COL32(244,239,227,255),muted=IM_COL32(154,148,158,255);
+inline constexpr ImU32 panel=IM_COL32(12,12,13,255),edge=IM_COL32(65,63,67,255);
+inline constexpr ImU32 keyFill=IM_COL32(22,22,24,255),active=IM_COL32(48,22,27,255);
+inline constexpr ImU32 ink=IM_COL32(240,237,239,255),muted=IM_COL32(173,168,173,255);
 inline constexpr int closeKey=0,firstDigit=1,firstLetter=11,deleteKey=39;
 inline constexpr int symbolsKey=40,clearKey=41,spaceKey=42,caseKey=43,doneKey=44,keyCount=45;
 struct Geometry {
@@ -64,12 +64,6 @@ inline ImU32 Alpha(ImU32 color,float alpha) {
     const auto value=static_cast<ImU32>(((color>>24)&255)*ImClamp(alpha*ImGui::GetStyle().Alpha,0.f,1.f));
     return (color&0x00ffffffu)|(value<<24);
 }
-inline void Shape(ImDrawList* draw, ImRect rect, ImU32 fill, ImU32 border, float cut, float thickness) {
-    ImVec2 points[8];
-    Comic::Detail::ChamferPoints(rect, cut, points);
-    draw->AddConvexPolyFilled(points, 8, fill);
-    if (thickness > 0) draw->AddPolyline(points, 8, border, ImDrawFlags_Closed, thickness);
-}
 enum class Tone { Normal,Action,Accent };
 inline bool DrawKey(int index,const char* label,ImVec2 position,ImVec2 size,const Geometry& geometry,
                     float alpha,float delta,double now,bool enabled,Tone tone=Tone::Normal) {
@@ -87,17 +81,12 @@ inline bool DrawKey(int index,const char* label,ImVec2 position,ImVec2 size,cons
     if(tone==Tone::Accent) fill=Comic::GetTheme().accent;
     if(held) fill=tone==Tone::Accent?Comic::GetTheme().accent_dark:active;
     else if(key.hover>.18f && tone!=Tone::Accent) fill=IM_COL32(52,47,55,255);
-    const float cut=3.f*geometry.y;
-    const ImVec2 shift(0,held?geometry.y:0);
-    const auto lo=position+shift,hi=position+size+shift;
-    auto* draw=ImGui::GetWindowDrawList();
-    Shape(draw,{lo+ImVec2(2,2)*geometry.y,hi+ImVec2(2,2)*geometry.y},
-        Alpha(IM_COL32(0,0,0,153),alpha),0,cut,0);
-    Shape(draw,{lo,hi},Alpha(fill,alpha),Alpha(edge,alpha),cut,2.5f*geometry.y);
-    draw->AddLine(lo+ImVec2(cut+geometry.y,2.f*geometry.y),
-        {hi.x-cut-geometry.y,lo.y+2.f*geometry.y},Alpha(ink,alpha*.35f),geometry.y);
-    draw->AddLine(lo+ImVec2(2.f*geometry.y,cut+geometry.y),
-        {lo.x+2.f*geometry.y,hi.y-cut-geometry.y},Alpha(ink,alpha*.35f),geometry.y);
+    const float radius = 5.f * geometry.y;
+    const ImVec2 shift(0.f, held ? geometry.y : 0.f);
+    const auto lo = position + shift, hi = position + size + shift;
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(lo, hi, Alpha(fill, alpha), radius);
+    draw->AddRect(lo, hi, Alpha(hovered ? Comic::GetTheme().accent : edge, alpha), radius, 0, geometry.y);
     auto* font=ImGui::GetFont();
     float fontSize=font->FontSize*(tone==Tone::Normal?1.f:.88f)*geometry.text;
     const auto measured=font->CalcTextSizeA(fontSize,FLT_MAX,0,label);
@@ -133,13 +122,12 @@ inline void Render(const char* id,char* buffer,std::size_t capacity,bool* show,b
         ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::SetWindowFontScale(1.f);
     auto* draw=ImGui::GetWindowDrawList();auto* font=ImGui::GetFont();
-    Shape(draw,{pos+ImVec2(2,2)*geometry.y,pos+size},Alpha(IM_COL32(0,0,0,153),eased),0,9.f*geometry.y,0);
-    Shape(draw,{pos,pos+size-ImVec2(3,3)*geometry.y},Alpha(ink,eased),Alpha(edge,eased),9.f*geometry.y,2.5f*geometry.y);
-    Shape(draw,{pos+ImVec2(5,5)*geometry.y,pos+size-ImVec2(8,8)*geometry.y},Alpha(panel,eased),Alpha(edge,eased),5.f*geometry.y,2.5f*geometry.y);
+    draw->AddRectFilled(pos, pos + size, Alpha(panel, eased), 8.f * geometry.y);
+    draw->AddRect(pos, pos + size, Alpha(edge, eased), 8.f * geometry.y, 0, geometry.y);
     const ImVec2 innerMin=pos+ImVec2(18.f*geometry.x,12.f*geometry.y);
     const ImVec2 innerMax=pos+size-ImVec2(18.f*geometry.x,12.f*geometry.y);
-    auto* comicFont=Comic::GetTheme().comic_font?Comic::GetTheme().comic_font:font;
-    draw->AddText(comicFont,18.f*geometry.text,innerMin+ImVec2(0,1.f*geometry.y),Alpha(Comic::GetTheme().accent,eased),"SHAICOM");
+    const float titleSize = (geometry.x < geometry.y ? 13.f : 17.f) * geometry.text;
+    draw->AddText(font,titleSize,innerMin+ImVec2(0,1.f*geometry.y),Alpha(Comic::GetTheme().accent,eased),lite_ultima::kTitle);
     std::size_t characters=0;
     for(std::size_t at=0,length=Length(buffer,capacity);at<length;++at)
         if((static_cast<unsigned char>(buffer[at])&0xc0u)!=0x80u) ++characters;

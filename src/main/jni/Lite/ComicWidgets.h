@@ -12,17 +12,17 @@
 namespace Comic {
 
 struct Theme {
-    ImU32 bg_panel = IM_COL32(26, 24, 28, 255);
-    ImU32 bg_control = IM_COL32(42, 39, 45, 255);
+    ImU32 bg_panel = IM_COL32(12, 12, 13, 255);
+    ImU32 bg_control = IM_COL32(22, 22, 24, 255);
     ImU32 outline = IM_COL32(14, 12, 16, 255);
-    ImU32 cream = IM_COL32(244, 239, 227, 255);
-    ImU32 accent = IM_COL32(255, 61, 127, 255);
-    ImU32 accent_dark = IM_COL32(184, 38, 90, 255);
-    ImU32 accent_soft = IM_COL32(58, 26, 40, 255);
-    ImU32 text = IM_COL32(244, 239, 227, 255);
-    ImU32 text_dim = IM_COL32(154, 148, 158, 255);
+    ImU32 cream = IM_COL32(240, 237, 239, 255);
+    ImU32 accent = IM_COL32(230, 65, 81, 255);
+    ImU32 accent_dark = IM_COL32(163, 43, 54, 255);
+    ImU32 accent_soft = IM_COL32(48, 22, 27, 255);
+    ImU32 text = IM_COL32(240, 237, 239, 255);
+    ImU32 text_dim = IM_COL32(173, 168, 173, 255);
     ImU32 swatches[5] = {
-        IM_COL32(255, 61, 127, 255), IM_COL32(183, 154, 232, 255),
+        IM_COL32(230, 65, 81, 255), IM_COL32(183, 154, 232, 255),
         IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
         IM_COL32(242, 208, 138, 255)
     };
@@ -836,7 +836,7 @@ inline void DemoAppearance(AppearanceState& state) {
     ImRect subtitle({name.Max.x + Px(8), origin.y + Px(20)},
         {branding.Max.x - Px(12), origin.y + Px(50)});
     Slanted(draw, subtitle, theme.outline);
-    Lettering(draw, subtitle, "SHAICOM", 20, theme.cream, true);
+    Lettering(draw, subtitle, "ULTIMA", 20, theme.cream, true);
     ImGui::Dummy({brandingWidth, Px(88)});
     const bool columns = width >= Px(790);
     const float gap = Px(38), leftWidth = columns ? width * .57f : width;
@@ -869,7 +869,7 @@ inline void DemoAppearance(AppearanceState& state) {
     const ImVec2 motionPos = columns ? ImVec2(sliderPos.x, accentsY) : ImVec2(first.x, accentsY + Px(112));
     ImGui::SetCursorScreenPos(motionPos);
     ImGui::PushItemWidth(rightWidth);
-    const char* motion[] = {"SHAICOM (Lite)", "SHAICOM (Full)", "Reduced motion"};
+    const char* motion[] = {"ULTIMA (Lite)", "ULTIMA (Full)", "Reduced motion"};
     ComicCombo("Motion", &state.motion, motion, IM_ARRAYSIZE(motion));
     ImGui::PopItemWidth();
     const float optionsY = motionPos.y + (columns ? Px(118) : Px(98));

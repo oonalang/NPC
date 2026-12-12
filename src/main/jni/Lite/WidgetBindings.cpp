@@ -17,10 +17,7 @@ bool SliderInt(const char* label, int* value, int low, int high, const char*, Im
 }
 bool Button(const char* label, const ImVec2& size) { return lite_widgets::Button(label, size); }
 bool Page(bool selected, const char* label, const ImVec2& size, bool, bool) {
-    if (selected) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(lite_colors::TextBright));
-    const bool pressed = lite_widgets::Button(label, size);
-    if (selected) ImGui::PopStyleColor();
-    return pressed;
+    return lite_widgets::Button(label, size, selected);
 }
 void BeginGroup() { ImGui::BeginGroup(); }
 void EndGroup() { ImGui::EndGroup(); }
@@ -28,14 +25,75 @@ bool Child(const char* name, const ImVec2& size, bool, ImGuiWindowFlags flags) {
     return lite_widgets::BeginPanel(name, size, flags);
 }
 void EndChild() { lite_widgets::EndPanel(); }
-bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGuiComboFlags flags) {
-    lite_widgets::ConfigureComic();
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    const bool open = Comic::BeginCombo(label, preview, maxItems, true, flags);
-    if (open) lite_widgets::SetFontScale();
-    return open;
+bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGuiComboFlags flags)
+{
+    if (ImGui::GetCurrentWindow()->SkipItems)
+        return false;
+    const float scale = lite_widgets::scale;
+    const auto id = ImGui::GetID(label);
+    const auto popup = ImHashStr("##ultima_combo", 0, id);
+    const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
+    const auto pos = ImGui::GetCursorScreenPos();
+    const bool hasLabel = ImGui::FindRenderedTextEnd(label) > label;
+    const float labelHeight = hasLabel ? 18.f * scale : 0.f;
+    if (lite_widgets::Tap(ImGui::InvisibleButton(label, {width, labelHeight + 39.f * scale})))
+        ImGui::OpenPopupEx(popup);
+    const bool open = ImGui::IsPopupOpen(popup, 0);
+    const ImGuiLastItemData item = GImGui->LastItemData;
+
+    const ImRect rect(pos + ImVec2(0.f, labelHeight), ImGui::GetItemRectMax());
+    if (ImGui::IsItemVisible()) {
+        auto* draw = ImGui::GetWindowDrawList();
+        const bool hot = open || ImGui::IsItemHovered();
+        lite_ultima::Surface(draw, rect, lite_colors::Rail,
+                             hot ? lite_colors::Accent : lite_colors::CardBorder, scale);
+        if (hasLabel)
+            lite_ultima::TextLine(draw, {pos, {rect.Max.x, rect.Min.y}}, label, 12.f * scale, lite_colors::TextDim, 0.f);
+        const ImVec2 previewPos = rect.Min + ImVec2(10.f * scale, 0.f);
+        lite_ultima::TextLine(draw, {previewPos, rect.Max - ImVec2(27.f * scale, 0.f)}, preview,
+                               13.f * scale, lite_colors::Text, 0.f);
+        ultima_icons::Draw(draw, ultima_icons::Icon::Chevron,
+                           ImVec2(rect.Max.x - 15.f * scale, rect.GetCenter().y), scale, lite_widgets::Fade(lite_colors::TextDim));
+        ImGui::RenderNavHighlight(rect, id);
+    } else if (open) {
+        ImGui::ClosePopupToLevel(GImGui->BeginPopupStack.Size, true);
+        return false;
+    }
+    if (!open)
+        return false;
+
+    const auto* viewport = ImGui::GetMainViewport();
+    const ImVec2 minimum = viewport->WorkPos + ImVec2(6.f, 6.f) * scale;
+    const ImVec2 maximum = viewport->WorkPos + viewport->WorkSize - ImVec2(6.f, 6.f) * scale;
+    const float desired = (ImClamp(maxItems, 1, 8) * 42.f + 12.f) * scale;
+    const float below = maximum.y - rect.Max.y - 4.f * scale;
+    const float above = rect.Min.y - minimum.y - 4.f * scale;
+    const bool upward = below < ImMin(desired, 145.f * scale) && above > below;
+    const float popupHeight = ImMax(1.f, ImMin(desired, upward ? above : below));
+    const float popupWidth = ImMax(1.f, ImMin(width, maximum.x - minimum.x));
+    const float align = flags & ImGuiComboFlags_PopupAlignLeft ? rect.Max.x - popupWidth : rect.Min.x;
+    const float x = ImClamp(align, minimum.x, ImMax(minimum.x, maximum.x - popupWidth));
+    const float y = upward ? rect.Min.y - popupHeight - 4.f * scale : rect.Max.y + 4.f * scale;
+    ImGui::SetNextWindowPos({x, ImClamp(y, minimum.y, ImMax(minimum.y, maximum.y - popupHeight))});
+    ImGui::SetNextWindowSize({popupWidth, popupHeight});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.f, 6.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6.f * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
+    if (ImGui::BeginPopupEx(popup, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
+        lite_widgets::SetFontScale();
+        GImGui->LastItemData = item;
+        return true;
+    }
+    ImGui::PopStyleVar(4);
+    return false;
 }
-void EndCombo() { Comic::EndCombo(); }
+
+void EndCombo() {
+    ImGui::EndPopup();
+    ImGui::PopStyleVar(4);
+}
 bool Combo(const char* label, int* value, const char* (*getter)(void*, int), void* data, int count, int maxHeight) {
     bool changed = false;
     const char* preview = *value >= 0 && *value < count ? getter(data, *value) : "";
@@ -70,9 +128,30 @@ bool Combo(const char* label, int* value, const char* items, int maxHeight) {
 }
 bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size,
     const MenuItemDecoration& decoration) {
-    lite_widgets::ConfigureComic();
     const bool decorated = decoration.kind != MenuItemDecoration::Kind::None;
-    const bool pressed = Comic::Selectable(label, selected, flags, size, decorated ? 42.f : 30.f);
+    const float scale = lite_widgets::scale;
+    const bool close = !(flags & ImGuiSelectableFlags_DontClosePopups);
+    if (ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen)
+        flags &= ~(ImGuiSelectableFlags_SelectOnClick | ImGuiSelectableFlags_SelectOnRelease | ImGuiSelectableFlags_AllowDoubleClick);
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const ImVec2 rowSize(size.x > 0.f ? size.x : ImGui::GetContentRegionAvail().x, size.y > 0.f ? size.y : 42.f * scale);
+    ImGui::PushStyleColor(ImGuiCol_Text, 0);
+    ImGui::PushStyleColor(ImGuiCol_Header, 0);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, 0);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, 0);
+    const bool pressed = lite_widgets::Tap(ImGui::Selectable(label, selected, flags | ImGuiSelectableFlags_DontClosePopups, rowSize));
+    ImGui::PopStyleColor(4);
+    if (ImGui::IsItemVisible()) {
+        auto* draw = ImGui::GetWindowDrawList();
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+        const ImRect row(start + ImVec2(1.f, 2.f) * scale, start + rowSize - ImVec2(2.f, 2.f) * scale);
+        if (selected || hot)
+            lite_ultima::Surface(draw, row, selected ? Comic::GetTheme().accent_soft : lite_colors::Card,
+                                 selected ? lite_colors::Accent : lite_colors::CardBorder, scale);
+        const float inset = (decorated ? 42.f : 10.f) * scale;
+        lite_ultima::TextLine(draw, {row.Min + ImVec2(inset, 0.f), row.Max - ImVec2(5.f * scale, 0.f)},
+                               label, 13.f * scale, lite_colors::Text, 0.f);
+    }
     if (decorated && ImGui::IsItemVisible()) {
         auto* draw = ImGui::GetWindowDrawList();
         const auto rect = GImGui->LastItemData.Rect;
@@ -87,6 +166,8 @@ bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, co
             draw->AddText(center - text * .5f, color, decoration.icon);
         }
     }
+    if (pressed && close && (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup))
+        ImGui::CloseCurrentPopup();
     return pressed;
 }
 bool Selectable(const char* label, bool* value, ImGuiSelectableFlags flags, const ImVec2& size, const MenuItemDecoration& decoration) {
@@ -100,7 +181,7 @@ bool ColorButton(const char* label, const ImVec4& color, ImGuiColorEditFlags fla
         auto* draw = ImGui::GetWindowDrawList();
         ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         rect.Expand(-1.f);
-        Comic::Detail::Frame(draw, rect, ImGui::ColorConvertFloat4ToU32(color));
+        lite_ultima::Surface(draw, rect, ImGui::ColorConvertFloat4ToU32(color), lite_colors::CardBorder, lite_widgets::scale);
     }
     return pressed;
 }
