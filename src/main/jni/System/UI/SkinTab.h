@@ -85,6 +85,16 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                 }
                 KillDecorations::RegisterWeapon(baseID,skinID,getitem.Item2Inventory[2],
                     {baseID,extraID,itemID,lootID},getitem.WeaponConf[1]==5,getitem.WeaponConf[3]);
+                {
+                    std::lock_guard<std::mutex> lock(activeWeaponBroadcastMutex);
+                    for (int id : {baseID, extraID, skinID, itemID, lootID}) {
+                        if (id <= 0) continue;
+                        if (getitem.WeaponConf[3] > 0)
+                            activeWeaponBrocast[id] = getitem.WeaponConf[3];
+                        else
+                            activeWeaponBrocast.erase(id);
+                    }
+                }
                 if (getitem.WeaponExtra[4] > 0)
                 {
                     activeKillEffects[baseID] = getitem.WeaponExtra[4];
@@ -661,17 +671,10 @@ case 0:
                             itf->FxAssetID          = getchar.charRes[0];
                             itf->InventoryModelID   = getchar.charRes[1];
                             itf->ModelAssetIDRaw    = getchar.charRes[2];
-                            // charRes is the only character-resource array
-                            // available in the supplied character data (3 entries).
-                            itf->UIMiniSpriteName  = getchar.charRes[0];
-                            itf->UISmallSpriteName = getchar.charRes[1];
-                            itf->UISpriteName      = getchar.charRes[2];
-
-                            // The supplied character data has no 4th sprite-index
-                            // value, so do not read charRes[3] or a nonexistent
-                            // charRes2 member. Keep the square sprite unchanged.
-                            // If your Fields.h defines a separate 4-element array,
-                            // replace this line with that array's [3] value.
+                            itf->UIMiniSpriteName  = static_cast<std::uint16_t>(getchar.charRes2[0]);
+                            itf->UISmallSpriteName = static_cast<std::uint16_t>(getchar.charRes2[1]);
+                            itf->UISpriteName      = static_cast<std::uint16_t>(getchar.charRes2[2]);
+                            itf->UISquareSpriteName = static_cast<std::uint16_t>(getchar.charRes2[3]);
 
                         }
                     }
