@@ -617,22 +617,10 @@ case 0:
                     const auto* target = SelectedTargetCharacter();
                     if (!target) return;
 
-                    int selTraitor1P = (target->name == "Charly")
-                                       ? 710001101
-                                       : target->traitor1p;
-
-                    int selTraitor3P = (target->name == "Charly")
-                                       ? 710001102
-                                       : target->traitor3p;
-
-                    int selItemID = (target->name == "Charly")
-                                    ? 100301208
-                                    : target->itemID;
-
-                    int selRoleID = (target->name == "Charly")
-                                    ? 100301208
-                                    : target->roleID;
-
+                    int selTraitor1P = target->traitor1p;
+                    int selTraitor3P = target->traitor3p;
+                    int selItemID = target->itemID;
+                    int selRoleID = target->roleID;
                     int selPackID = target->rolepackID;
 
                     for (auto charModel : CharacterModelConfigInstance) {
@@ -642,9 +630,8 @@ case 0:
 
                         auto* cf = (CharacterModelFields*)((uintptr_t)charModel + 0x10);
 
-                        if (cf->Traitor1P == selTraitor1P ||
-                            cf->Traitor3P == selTraitor3P ||
-                            cf->Traitor1P == 710001101) {
+                        if ((selTraitor1P > 0 && cf->Traitor1P == selTraitor1P) ||
+                            (selTraitor3P > 0 && cf->Traitor3P == selTraitor3P)) {
 
                             cf->BRBagModel         = getchar.charModel[0];
                             cf->BRHeadModel        = getchar.charModel[1];
@@ -669,8 +656,7 @@ case 0:
 
                         auto* itf = (ItemResourceFields*)((uintptr_t)itemRes + 0x10);
 
-                        if (itf->ID == selItemID ||
-                            itf->ID == 100301208) {
+                        if (selItemID > 0 && itf->ID == selItemID) {
 
                             itf->FxAssetID          = getchar.charRes[0];
                             itf->InventoryModelID   = getchar.charRes[1];
@@ -697,8 +683,7 @@ case 0:
 
                         auto* rf = (RoleConfFields*)((uintptr_t)roles + 0x10);
 
-                        if (rf->ID == selRoleID ||
-                            rf->ID == 100301208) {
+                        if (selRoleID > 0 && rf->ID == static_cast<std::uint32_t>(selRoleID)) {
 
                             rf->roleLeftArmID       = getchar.charRole[0];
                             rf->roleFinalSuitID     = getchar.charRole[1];
