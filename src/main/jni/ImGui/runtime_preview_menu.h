@@ -285,7 +285,7 @@ inline void RenderAimTab(float childWidth, float childHeight) {
     {
         const ChildFrame left = BeginContentChild("AIMBOT##RUNTIME_AIMBOT", ImVec2(childWidth, childHeight));
         custom::Checkbox("Aimbot 360", &Config.Aim.Aimbot360);
-        custom::Checkbox("Bullet Track", &Config.Aim.AimSilent);
+        custom::Checkbox("Silent Aim", &Config.Aim.AimSilent);
         custom::SliderFloat("Aim Assist Size", &Config.Aim.AimAssistSize, 0.0f, 100.0f, "%.0f");
         EndContentChild(left);
     }
