@@ -44,8 +44,6 @@ bool SaveConfiguration(const std::string& filename) {
     config["ESPMenu"]["EspStyle"] = static_cast<int>(Config.ESPMenu.EspStyle);
     
     config["Aim"]["Aimbot360"] = Config.Aim.Aimbot360;
-    config["Aim"]["AutoTrack"] = Config.Aim.AutoTrack;
-    config["Aim"]["SGTrack"] = Config.Aim.SGTrack;
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
     config["Aim"]["AimAssistSize"] = Config.Aim.AimAssistSize;
     config["Aim"]["Target"] = static_cast<int>(Config.Aim.Target);
@@ -142,8 +140,6 @@ bool LoadConfiguration(const std::string& filename) {
 
         if (config.contains("Aim")) {
             Config.Aim.Aimbot360 = config["Aim"]["Aimbot360"].get<bool>();
-            Config.Aim.AutoTrack = config["Aim"].value("AutoTrack", false);
-            Config.Aim.SGTrack = config["Aim"].value("SGTrack", false);
             Config.Aim.AimSilent = config["Aim"]["AimSilent"].get<bool>();
             Config.Aim.AimAssistSize = config["Aim"]["AimAssistSize"].get<float>();
             Config.Aim.Target = static_cast<EAimTarget>(config["Aim"]["Target"].get<int>());

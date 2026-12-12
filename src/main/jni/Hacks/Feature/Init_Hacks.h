@@ -96,9 +96,7 @@ struct sConfig {
 struct sWeaponAim {
         bool Aimbot360;
         float AimAssistSize;
-        bool AutoTrack;
         bool AimSilent;
-        bool SGTrack;
         EAimTarget Target;
         EAimTrigger Trigger;
         EAim By;
