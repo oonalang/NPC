@@ -2,7 +2,7 @@
 
 Applying an existing mythic weapon skin automatically selects its matching kill icon, kill board and kill broadcast. There is no global cosmetics dropdown. Changing to an unrelated weapon, including a knife, does not inherit that gun's decorations.
 
-This is the weapon-scoped implementation ported from NPC/SHAICOM commit `71f9b11a6b8c776df6378e4d824a78105e5b5188`. Constructor collectors observe the existing native catalogs, refresh late-arriving entries in the skin worker, and resolve exact skin associations before general weapon associations. Conflicting associations retain native values.
+This is the weapon-scoped implementation ported from NPC/SHAICOM commit `71f9b11a6b8c776df6378e4d824a78105e5b5188`. Constructor collectors observe the existing native catalogs and refresh late-arriving entries in the skin worker. Kill board IDs are resolved using each configuration's SecondTab association with the selected weapon icon. The existing kill icon catalog resolution remains unchanged. Kill broadcast IDs come from the selected WeaponConf.DefaultKillBrocast field, and the runtime broadcast getter is populated per weapon with native fallback. Conflicting board associations retain native values.
 
 The collector, local-player getter and inventory getter validate the existing ARM64 1.6.59 build ID (`056d6390cc712865`) and recorded executable byte prefixes. No offsets or signatures are invented. Unsupported builds keep native behavior. The buyer edition uses its existing `native_validation` verifier; other editions retain their existing Trigger profile verifier.
 
@@ -11,7 +11,7 @@ The three cosmetic fields are updated together in the current weapon inventory. 
 ## Integration
 
 - `Skin/Thread.h` installs the catalog collectors early, retries partial installations and refreshes catalog entries in its existing worker.
-- `System/UI/SkinTab.h` registers the skin applied through the existing UI.
+- `System/UI/SkinTab.h` registers the skin applied through the existing UI and updates the weapon-scoped broadcast getter mapping.
 - `Skin/KillDecorations.h` resolves and synchronizes all three cosmetic fields.
 - `Skin/KillIcon.h` supplies validated local inventory access and the existing icon-field capture helper. The old competing icon writer is replaced.
 - `Main.cpp` invokes the combined update after pending blueprint selections.
