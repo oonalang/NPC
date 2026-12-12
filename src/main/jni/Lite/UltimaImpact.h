@@ -162,4 +162,4 @@ inline void DrawImpact(ImDrawList* draw, const ImRect& clip, ImVec2 center, floa
     draw->PopClipRect();
 }
 
-} // namespace lite_ultima
+}

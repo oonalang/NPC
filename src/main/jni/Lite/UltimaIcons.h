@@ -109,4 +109,4 @@ inline void DrawMark(ImDrawList *draw, ImVec2 center, float scale, ImU32 ink, Im
     draw->AddCircle(center + ImVec2(0, -1.5f) * scale, 2.6f * scale, accent, 20, 1.2f * scale);
 }
 
-} // namespace ultima_icons
+}

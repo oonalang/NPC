@@ -128,4 +128,4 @@ inline void HomeBanner(const char *plan, const char *expiry, float scale)
     ImGui::Dummy(size);
 }
 
-} // namespace lite_ultima
+}

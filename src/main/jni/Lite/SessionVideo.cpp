@@ -20,7 +20,6 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
-// Same video metadata as the Java launcher's OnlineRelease catalog.
 constexpr char catalogUrl[] = "https://ethnir.x10.mx/online-release.php?action=catalog";
 constexpr std::size_t catalogLimit = 32768;
 constexpr auto renderInterval = 41667us;
@@ -141,7 +140,6 @@ std::optional<std::string> CatalogVideo(JNIEnv* env) {
     const auto optObject = Method(env, json, "optJSONObject", "(Ljava/lang/String;)Lorg/json/JSONObject;");
     const auto optString = Method(env, json, "optString", "(Ljava/lang/String;)Ljava/lang/String;");
     if (!makeJson || !getSchema || !optObject || !optString) return {};
-    // UTF-8 catalog bytes can include non-ASCII labels unrelated to the video URL.
     const auto strings = env->FindClass("java/lang/String");
     const auto fromBytes = Method(env, strings, "<init>", "([BLjava/lang/String;)V");
     if (!fromBytes) return {};
@@ -601,7 +599,6 @@ struct Graphics {
         return true;
     }
 
-    // Keep the offscreen copy bounded independently of the stream's decoded resolution.
     bool DrawTexture(float aspect, const GLfloat* matrix) {
         const int w = static_cast<int>(std::clamp(288.f * aspect + .5f, 1.f, 512.f));
         const int h = static_cast<int>(std::clamp(w / aspect + .5f, 1.f, 288.f));
@@ -656,7 +653,7 @@ struct Graphics {
 Playback playback;
 Graphics graphics;
 
-} // namespace
+}
 
 Frame PanelFrame(JavaVM* vm) {
     const auto context = eglGetCurrentContext();
@@ -701,5 +698,5 @@ void EndFrame() {
     graphics.used = false;
 }
 
-} // namespace lite_video
+}
 #endif

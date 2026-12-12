@@ -83,4 +83,4 @@ inline void Loading(float progress, const Frame& frame)
     }
 }
 
-} // namespace lite_startup
+}

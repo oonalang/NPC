@@ -73,4 +73,4 @@ struct SwitchMotion {
     }
 };
 
-} // namespace lite_ultima
+}

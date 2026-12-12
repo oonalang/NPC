@@ -314,4 +314,4 @@ inline void Render(const char* id, char* buffer, std::size_t capacity, bool* sho
     ImGui::PopStyleVar(3);
 }
 
-} // namespace lite_keyboard
+}

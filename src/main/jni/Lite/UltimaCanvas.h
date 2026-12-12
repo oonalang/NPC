@@ -268,4 +268,4 @@ inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, lite_vide
     ultima_icons::DrawMark(draw, center, 1.15f * scale, ink, accent);
 }
 
-} // namespace lite_ultima
+}

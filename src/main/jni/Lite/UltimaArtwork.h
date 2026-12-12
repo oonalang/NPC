@@ -66,4 +66,4 @@ inline void Draw(ImDrawList* draw, ImRect bounds, ImU32 ink)
     draw->AddImage(ImGui::GetIO().Fonts->TexID, bounds.Min, bounds.Max, lo, hi, ink);
 }
 
-} // namespace ultima_artwork
+}
