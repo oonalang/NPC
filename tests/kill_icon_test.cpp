@@ -78,19 +78,23 @@ int main() {
     const Values chosen{0xF0000001,202,303},original{11,22,33};
     const Constructor constructors[]{IconConstructor,BoardConstructor,BroadcastConstructor};
     for(int kind=0;kind<3;++kind) {
-        Register(configs[kind]);Put(configs[kind],schemas[kind].weapons,static_cast<void*>(weapons.data()));
+        Register(configs[kind]);
+        if (schemas[kind].scalarAssociation)
+            Put(configs[kind],schemas[kind].association,std::uint32_t{10000});
+        else
+            Put(configs[kind],schemas[kind].association,static_cast<void*>(weapons.data()));
         constructors[kind](configs[kind].data(),&base);constructors[kind](configs[kind].data(),&base);
         assert(instances[kind].size()==1 && constructorMethod==&base);
     }
     assert(constructorCalls==6);
     RegisterWeapon(100,1000,10000,{100,101},true,303);
-    RefreshCatalog(0);assert(bindings.at(100).values==Values{});
+    RefreshCatalog(0);assert((bindings.at(100).values==Values{0,0,303}));
     for(int kind=0;kind<3;++kind) Put(configs[kind],schemas[kind].id,chosen[kind]);
-    RefreshCatalog(.2);assert(bindings.at(100).values==Values{});
+    RefreshCatalog(.2);assert((bindings.at(100).values==Values{0,0,303}));
     RefreshCatalog(.6);assert(bindings.at(100).values==chosen);
     Put(weapons,0x18,std::size_t{4097});RefreshCatalog(1.2);
-    for(const auto& entries:catalog) assert(entries.empty());
-    assert(bindings.at(100).values==Values{});
+    assert(catalog[0].empty() && catalog[1].size()==1 && catalog[2].size()==1);
+    assert((bindings.at(100).values==Values{0,202,303}));
     Put(weapons,0x18,std::size_t{2});RefreshCatalog(1.8);
 
     std::array<unsigned char,0xB0> inventory{};Register(inventory);
@@ -129,7 +133,7 @@ int main() {
         catalog[kind].push_back({888u+static_cast<unsigned>(kind),{1000}});
     }
     RegisterWeapon(100,1000,10000,{100},true,303);
-    assert((bindings.at(100).values==Values{0,0,303}));
+    assert((bindings.at(100).values==Values{0,202,303}));
     assert(Desired({1,1000,0,1000,0})==Values{});
     ApplyLocalInventory(nullptr,nullptr);assert(observedPawn==nullptr && observations.empty());
     assert(kill_icon::native::Install(base) && !kill_icon::native::Install(base+4096));
@@ -144,5 +148,5 @@ int main() {
     license_test::allowed=true;nativePawn=reinterpret_cast<void*>(1);
     KillDecorations::Tick();assert(observations.empty());
     nativePawn=nullptr;KillDecorations::Tick();assert(observedPawn==nullptr);
-    std::puts("Automatic kill cosmetics: late catalogs, two injected guns, ambiguity fallback, knife ID collision, reused inventory, native updates, license restoration and collector retries passed");
+    std::puts("Automatic kill cosmetics: direct broadcast, scalar board association, icon matching, two guns, ambiguity fallback, reused inventory, native updates, license restoration and collector retries passed");
 }
