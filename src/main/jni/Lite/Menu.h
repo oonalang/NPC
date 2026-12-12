@@ -23,6 +23,7 @@ struct State {
     Tab tab = Tab::Home;
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
+    bool menuEffects = true;
     float zoom = 1.f;
     float resizeZoom = 1.f;
     ImVec2 resizeDisplay{};
@@ -31,6 +32,8 @@ struct State {
     int accentIndex = 0;
     float visibility = 1.f;
     int visibilityFrame = -1;
+    lite_ultima::PageMotion pageMotion;
+    lite_ultima::SwitchMotion switchMotion;
     lite_restore::Swipe restore;
     lite_placement::Placement placement;
     char configName[64] = "lite";
@@ -74,6 +77,7 @@ inline constexpr Page pages[]{
     {"Skins", "SKINS", ultima_icons::Icon::Layers},
     {"Settings", "SETTINGS", ultima_icons::Icon::Sliders},
 };
+static_assert(IM_ARRAYSIZE(pages) == lite_ultima::kNavigationSlots);
 inline const char* const sectionsHome[]{"Music"};
 inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
@@ -262,12 +266,12 @@ inline void Panel(const char* label, const char* title, float height, Draw draw)
     lite_widgets::EndPanel();
 }
 
-inline void DrawNavigation(State& state, const lite_ultima::Canvas& canvas)
+inline float DrawNavigation(State& state, const lite_ultima::Canvas& canvas, bool effects)
 {
-    const auto geometry = lite_ultima::MakeNavigation(canvas, IM_ARRAYSIZE(pages));
+    const auto geometry = lite_ultima::MakeNavigation(canvas);
     const float scale = canvas.scale;
     if (geometry.bounds.GetHeight() <= 0.f)
-        return;
+        return 1.f;
     ImGui::SetCursorScreenPos(geometry.bounds.Min);
     const auto id = ImGui::GetID("##ultima_navigation");
     const int hit = geometry.Hit(ImGui::GetIO().MousePos);
@@ -286,22 +290,8 @@ inline void DrawNavigation(State& state, const lite_ultima::Canvas& canvas)
     const int active = static_cast<int>(state.tab);
     const ImU32 accent = lite_colors::Accent;
     const ImU32 edge = lite_colors::CardBorder;
-    if (!geometry.compact) {
-        const float start = geometry.start - .24f, end = geometry.end + .24f;
-        lite_ultima::StrokeArc(draw, geometry, geometry.outer + 13.f * scale, start, end, Fade(IM_COL32(115, 112, 118, 140)), .8f * scale);
-        lite_ultima::StrokeArc(draw, geometry, geometry.outer + 4.f * scale, start, end, Fade(IM_COL32(224, 221, 225, 230)), 1.1f * scale);
-        for (float angle : {geometry.start, geometry.end}) {
-            const ImVec2 point = geometry.OnArc(geometry.outer + 4.f * scale, angle);
-            draw->AddCircleFilled(point, 7.f * scale, Fade(IM_COL32(250, 248, 251, 36)), 20);
-            draw->AddCircleFilled(point, 3.3f * scale, Fade(lite_colors::TextBright), 16);
-        }
-        for (int index = 0; index < geometry.count; ++index) {
-            if (index != active)
-                lite_ultima::DrawSector(draw, geometry, index, Fade(index == hit && hovered ? lite_colors::Card : lite_colors::Rail),
-                                        Fade(edge), .8f * scale);
-        }
-        lite_ultima::DrawSector(draw, geometry, active, Fade(Comic::GetTheme().accent_soft), Fade(accent), 1.15f * scale);
-    }
+    if (!geometry.compact)
+        lite_ultima::DrawRail(draw, geometry, active, hovered ? hit : -1, scale);
     for (int index = 0; index < geometry.count; ++index) {
         ImVec2 center = geometry.ItemCenter(index);
         if (geometry.compact) {
@@ -318,6 +308,13 @@ inline void DrawNavigation(State& state, const lite_ultima::Canvas& canvas)
     }
     if (hovered && hit >= 0 && ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen)
         ImGui::SetTooltip("%s", pages[hit].title);
+    const double now = ImGui::GetTime();
+    state.pageMotion.Select(active, effects, now);
+    const auto& trace = state.pageMotion.trace;
+    const float progress = trace.Progress(now, lite_ultima::PageMotion::duration);
+    if (progress < 1.f)
+        lite_ultima::DrawRailTrace(draw, geometry, trace.Value(progress), trace.to >= trace.from, progress, scale);
+    return progress;
 }
 
 inline void DrawHeader(State& state, const lite_ultima::Canvas& canvas)
@@ -407,7 +404,7 @@ inline void DrawFooter(const View& view, const lite_ultima::Canvas& canvas)
     lite_ultima::TextLine(draw, metrics, text, 10.f * scale, lite_colors::TextDim, 1.f);
 }
 
-inline void StatusPanel(const View& view, bool home, bool compact)
+inline void StatusPanel(const View& view, bool home, bool compact, float progress)
 {
     using ultima_icons::Icon;
     const float scale = lite_widgets::scale;
@@ -415,7 +412,7 @@ inline void StatusPanel(const View& view, bool home, bool compact)
     if (!compact && available.y > 228.f * scale) {
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         const ImVec2 size(available.x, ImMin(142.f * scale, available.y * .48f));
-        lite_ultima::SessionGraphic(ImGui::GetWindowDrawList(), {origin, origin + size}, scale);
+        lite_ultima::SessionGraphic(ImGui::GetWindowDrawList(), {origin, origin + size}, scale, progress);
         ImGui::Dummy(size);
     }
     char buffer[48];
@@ -518,7 +515,6 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
-    Theme();
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
     lite_widgets::scale = layout.scale;
@@ -536,6 +532,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     state.visibilityFrame=ImGui::GetFrameCount();
     if(!Comic::GetTheme().animate || state.handcam) state.visibility=state.minimized?0.f:1.f;
     else state.visibility=ImClamp(state.visibility+(state.minimized?-1.f:1.f)*ImGui::GetIO().DeltaTime/.18f,0.f,1.f);
+    if (!view.ready || state.minimized)
+        state.pageMotion = {};
+    const bool effects = view.ready && view.interactive && !state.minimized && state.menuEffects && !view.startup.reducedMotion;
+    if (!effects)
+        state.switchMotion = {};
     if (view.ready && state.minimized && state.visibility<=0.f) {
         ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
         ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
@@ -553,6 +554,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         return actions;
     }
 
+    Theme();
     if (!view.ready) {
         const auto display = ImGui::GetIO().DisplaySize;
         const bool error = view.error && *view.error;
@@ -619,7 +621,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         draw->PushClipRect(canvas.bounds.Min, canvas.bounds.Max, true);
         lite_ultima::DrawCanvas(draw, canvas);
         DrawHeader(state, canvas);
-        DrawNavigation(state, canvas);
+        const float effectProgress = DrawNavigation(state, canvas, effects && !state.minimized);
         DrawSections(state, canvas);
         DrawFooter(view, canvas);
         draw->PopClipRect();
@@ -631,6 +633,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::BeginChild("##content", contentSize, false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
+        auto* const previousMotion = lite_widgets::switchMotion;
+        lite_widgets::switchMotion = effects && !state.minimized ? &state.switchMotion : nullptr;
         const bool home = state.tab == Tab::Home;
         const float cardHeight = ImMax(home ? 216.f * scale : 1.f, ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
@@ -781,6 +785,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             ImGui::PopID();
                             if(index<4) ImGui::SameLine(0,0);
                         }
+                        lite_widgets::Checkbox("Menu effects", &state.menuEffects);
                         lite_widgets::Checkbox("Hide Record",&state.hideRecord);
                         lite_widgets::Checkbox("Clear Display",&Config.ExtraMenu.ClearDisplay);
                         lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
@@ -810,11 +815,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             if (!skinLibrary && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
-                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow);
+                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow, effectProgress);
                 lite_widgets::EndPanel();
-            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow); });
+            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, effectProgress); });
             ImGui::EndTable();
         }
+        lite_widgets::switchMotion = previousMotion;
         ImGui::PopStyleVar();
         ImGui::EndChild();
         ImGui::End();

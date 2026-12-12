@@ -2,6 +2,8 @@
 
 #include "Ultima.h"
 #include "UltimaArtwork.h"
+#include <array>
+#include <cmath>
 
 namespace lite_ultima {
 
@@ -20,15 +22,19 @@ struct Canvas {
     }
 };
 
+inline constexpr int kNavigationSlots = 7;
+inline constexpr int kSectorSegments = 6;
+inline constexpr int kRailSegments = kNavigationSlots * kSectorSegments;
+
 struct Navigation {
+    static constexpr float start = -1.07f;
+    static constexpr float end = 1.07f;
+    static constexpr int count = kNavigationSlots;
     ImRect bounds;
     ImVec2 center;
     float inner = 0.f;
     float outer = 0.f;
-    float start = -1.07f;
-    float end = 1.07f;
-    bool compact;
-    int count;
+    bool compact = false;
 
     ImVec2 OnArc(float radius, float angle) const {
         return center + ImVec2(-std::cos(angle), std::sin(angle)) * radius;
@@ -40,12 +46,7 @@ struct Navigation {
         return {pos, pos + ImVec2(bounds.GetWidth(), height)};
     }
 
-    ImVec2 ItemCenter(int index) const {
-        if (compact)
-            return Row(index).GetCenter();
-        const float angle = ImLerp(start, end, (index + .5f) / count);
-        return OnArc((inner + outer) * .5f, angle);
-    }
+    ImVec2 ItemCenter(int index) const;
 
     int Hit(ImVec2 pos) const {
         if (!bounds.Contains(pos))
@@ -63,14 +64,38 @@ struct Navigation {
     }
 };
 
-inline Navigation MakeNavigation(const Canvas &canvas, int count)
+template<int segments>
+inline std::array<ImVec2, segments + 1> ArcDirections(float start, float end)
+{
+    std::array<ImVec2, segments + 1> directions;
+    for (int i = 0; i <= segments; ++i) {
+        const float angle = ImLerp(start, end, float(i) / segments);
+        directions[i] = ImVec2(-std::cos(angle), std::sin(angle));
+    }
+    return directions;
+}
+
+inline const auto &SectorDirections()
+{
+    static const auto directions = ArcDirections<kRailSegments>(Navigation::start, Navigation::end);
+    return directions;
+}
+
+inline ImVec2 Navigation::ItemCenter(int index) const
+{
+    if (compact)
+        return Row(index).GetCenter();
+    const auto direction = SectorDirections()[index * kSectorSegments + kSectorSegments / 2];
+    return center + direction * ((inner + outer) * .5f);
+}
+
+inline Navigation MakeNavigation(const Canvas &canvas)
 {
     Navigation geometry{};
     geometry.compact = canvas.compact;
-    geometry.count = count;
     if (canvas.compact) {
         geometry.bounds = {canvas.At(12.f, 81.f), ImVec2(canvas.At(66.f, 0.f).x,
-            ImMin(canvas.At(0.f, 81.f + count * 52.f).y, canvas.FooterY() - 10.f * canvas.scale))};
+            ImMin(canvas.At(0.f, 81.f + geometry.count * 52.f).y, canvas.FooterY() - 10.f * canvas.scale))};
     } else {
         geometry.bounds = {canvas.At(107.f, 78.f), canvas.At(277.f, 485.f)};
         geometry.center = canvas.At(342.f, 285.f);
@@ -80,33 +105,77 @@ inline Navigation MakeNavigation(const Canvas &canvas, int count)
     return geometry;
 }
 
-inline void StrokeArc(ImDrawList *draw, const Navigation &rail, float radius, float start,
-                      float end, ImU32 ink, float width)
+inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int hovered, float scale)
 {
-    constexpr int steps = 40;
-    for (int i = 0; i <= steps; ++i)
-        draw->PathLineTo(rail.OnArc(radius, ImLerp(start, end, float(i) / steps)));
-    draw->PathStroke(ink, 0, width);
-}
+    constexpr int guideSegments = 36;
+    static const auto guideDirections = ArcDirections<guideSegments>(Navigation::start - .24f, Navigation::end + .24f);
+    const auto &directions = SectorDirections();
+    ImVec2 guide[guideSegments + 1];
+    for (int i = 0; i <= guideSegments; ++i)
+        guide[i] = rail.center + guideDirections[i] * (rail.outer + 13.f * scale);
+    draw->AddPolyline(guide, IM_ARRAYSIZE(guide), ImGui::GetColorU32(IM_COL32(115, 112, 118, 140)), 0, .8f * scale);
+    for (int i = 0; i <= guideSegments; ++i)
+        guide[i] = rail.center + guideDirections[i] * (rail.outer + 4.f * scale);
+    draw->AddPolyline(guide, IM_ARRAYSIZE(guide), ImGui::GetColorU32(IM_COL32(224, 221, 225, 230)), 0, 1.1f * scale);
+    for (int index : {0, kRailSegments}) {
+        const ImVec2 point = rail.center + directions[index] * (rail.outer + 4.f * scale);
+        draw->AddCircleFilled(point, 7.f * scale, ImGui::GetColorU32(IM_COL32(250, 248, 251, 36)), 16);
+        draw->AddCircleFilled(point, 3.3f * scale, ImGui::GetColorU32(lite_colors::TextBright), 12);
+    }
 
-inline void DrawSector(ImDrawList *draw, const Navigation &rail, int index, ImU32 fill, ImU32 stroke, float scale)
-{
-    const float start = ImLerp(rail.start, rail.end, float(index) / rail.count);
-    const float end = ImLerp(rail.start, rail.end, float(index + 1) / rail.count);
-    constexpr int steps = 8;
+    ImVec2 inner[kRailSegments + 1], outer[kRailSegments + 1];
+    for (int i = 0; i <= kRailSegments; ++i) {
+        inner[i] = rail.center + directions[i] * rail.inner;
+        outer[i] = rail.center + directions[i] * rail.outer;
+    }
+
+    const ImU32 baseFill = ImGui::GetColorU32(lite_colors::Rail);
+    const ImU32 hoverFill = ImGui::GetColorU32(lite_colors::Card);
+    const ImU32 selectedFill = ImGui::GetColorU32(lite_colors::BindItemBg);
     const auto flags = draw->Flags;
     draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-    for (int step = 0; step < steps; ++step) {
-        const float a = ImLerp(start, end, float(step) / steps);
-        const float b = ImLerp(start, end, float(step + 1) / steps);
-        draw->AddQuadFilled(rail.OnArc(rail.outer, a), rail.OnArc(rail.inner, a),
-                            rail.OnArc(rail.inner, b), rail.OnArc(rail.outer, b), fill);
+    for (int slot = 0; slot < rail.count; ++slot) {
+        const ImU32 fill = slot == active ? selectedFill : slot == hovered ? hoverFill : baseFill;
+        const int first = slot * kSectorSegments;
+        for (int i = first; i < first + kSectorSegments; ++i)
+            draw->AddQuadFilled(outer[i], inner[i], inner[i + 1], outer[i + 1], fill);
     }
     draw->Flags = flags;
-    StrokeArc(draw, rail, rail.inner, start, end, stroke, scale);
-    StrokeArc(draw, rail, rail.outer, start, end, stroke, scale);
-    draw->AddLine(rail.OnArc(rail.inner, start), rail.OnArc(rail.outer, start), stroke, scale);
-    draw->AddLine(rail.OnArc(rail.inner, end), rail.OnArc(rail.outer, end), stroke, scale);
+
+    const ImU32 edge = ImGui::GetColorU32(lite_colors::CardBorder);
+    draw->AddPolyline(inner, IM_ARRAYSIZE(inner), edge, 0, .8f * scale);
+    draw->AddPolyline(outer, IM_ARRAYSIZE(outer), edge, 0, .8f * scale);
+    for (int i = 0; i <= kRailSegments; i += kSectorSegments)
+        draw->AddLine(inner[i], outer[i], edge, .8f * scale);
+
+    const ImU32 accent = ImGui::GetColorU32(lite_colors::Accent);
+    const int first = active * kSectorSegments, last = first + kSectorSegments;
+    draw->AddPolyline(inner + first, kSectorSegments + 1, accent, 0, 1.15f * scale);
+    draw->AddPolyline(outer + first, kSectorSegments + 1, accent, 0, 1.15f * scale);
+    draw->AddLine(inner[first], outer[first], accent, 1.15f * scale);
+    draw->AddLine(inner[last], outer[last], accent, 1.15f * scale);
+}
+
+inline void DrawRailTrace(ImDrawList *draw, const Navigation &rail, float slot, bool forward, float progress, float scale)
+{
+    const float strength = ImMin(1.f, progress * 12.f) * (1.f - progress);
+    if (strength <= 0.f)
+        return;
+    const float offset = (slot + .5f) / rail.count;
+    const float direction = forward ? -1.f : 1.f;
+    const auto accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
+    const ImU32 glow = ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, strength * .33f));
+    const ImU32 spark = ImGui::GetColorU32(ImVec4(1.f, .92f, .94f, strength));
+    ImVec2 trail[7];
+    for (int i = 0; i < IM_ARRAYSIZE(trail); ++i) {
+        const float tail = float(i) / (IM_ARRAYSIZE(trail) - 1) * .095f * strength;
+        const float at = ImClamp(offset + tail * direction, 0.f, 1.f);
+        trail[i] = rail.compact ? ImVec2(rail.bounds.Min.x, ImLerp(rail.bounds.Min.y, rail.bounds.Max.y, at)) :
+            rail.OnArc(rail.outer + 4.f * scale, ImLerp(Navigation::start, Navigation::end, at));
+    }
+    draw->AddPolyline(trail, IM_ARRAYSIZE(trail), glow, 0, 3.2f * scale);
+    draw->AddCircleFilled(trail[0], 5.f * scale, glow, 12);
+    draw->AddCircleFilled(trail[0], 2.35f * scale, spark, 12);
 }
 
 inline void DrawCanvas(ImDrawList *draw, const Canvas &canvas)
@@ -160,7 +229,7 @@ inline void DrawCanvas(ImDrawList *draw, const Canvas &canvas)
     draw->AddLine(flare - ImVec2(0.f, 5.f) * s, flare + ImVec2(0.f, 5.f) * s, trim, s);
 }
 
-inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale)
+inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale, float progress)
 {
     Surface(draw, rect, lite_colors::Bg, lite_colors::CardBorder, scale);
     const ImVec2 center = rect.GetCenter();
@@ -172,13 +241,24 @@ inline void SessionGraphic(ImDrawList *draw, ImRect rect, float scale)
         for (int j = -4; j <= 4; ++j) {
             const ImVec2 dot = center + ImVec2(j * radius * .48f, i * radius * .48f);
             if (rect.Contains(dot))
-                draw->AddCircleFilled(dot, .7f * scale, grid, 5);
+                draw->AddRectFilled(dot - ImVec2(.55f, .55f) * scale, dot + ImVec2(.55f, .55f) * scale, grid);
         }
     }
     draw->AddLine(ImVec2(rect.Min.x + 10.f * scale, center.y), ImVec2(rect.Max.x - 10.f * scale, center.y), grid, scale);
     draw->AddLine(ImVec2(center.x, rect.Min.y + 10.f * scale), ImVec2(center.x, rect.Max.y - 10.f * scale), grid, scale);
     draw->AddCircle(center, radius, grid, 40, scale);
     draw->AddCircle(center, radius * .72f, grid, 36, scale);
+    if (progress > 0.f && progress < 1.f) {
+        const float strength = 4.f * progress * (1.f - progress);
+        const float y = ImLerp(rect.Min.y + 11.f * scale, rect.Max.y - 11.f * scale, progress);
+        const float left = rect.Min.x + 7.f * scale, right = rect.Max.x - 7.f * scale;
+        const auto tint = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
+        const ImU32 band = ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .16f));
+        const ImU32 clear = band & ~IM_COL32_A_MASK;
+        draw->AddRectFilledMultiColor(ImVec2(left, y - 9.f * scale), ImVec2(right, y), clear, clear, band, band);
+        draw->AddLine(ImVec2(left, y), ImVec2(right, y),
+                      ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, strength * .52f)), scale);
+    }
     for (int x : {-1, 1}) for (int y : {-1, 1}) {
         const auto corner = center + ImVec2(x, y) * (radius * .62f);
         draw->AddLine(corner, corner - ImVec2(x * 9.f * scale, 0.f), ink, scale);

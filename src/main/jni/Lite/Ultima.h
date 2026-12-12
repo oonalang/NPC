@@ -43,9 +43,8 @@ inline void TextLine(ImDrawList *draw, ImRect rect, const char *text, float size
     const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.f, text, end);
     const ImVec2 pos(rect.Min.x + ImMax(0.f, rect.GetWidth() - extent.x) * alignment,
                      rect.GetCenter().y - extent.y * .5f);
-    draw->PushClipRect(rect.Min, rect.Max, true);
-    draw->AddText(font, size, pos, ImGui::GetColorU32(color), text, end);
-    draw->PopClipRect();
+    const ImVec4 clip(rect.Min.x, rect.Min.y, rect.Max.x, rect.Max.y);
+    draw->AddText(font, size, pos, ImGui::GetColorU32(color), text, end, 0.f, &clip);
 }
 
 inline void Wordmark(ImDrawList *draw, ImRect rect, float size, float scale)

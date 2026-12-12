@@ -118,7 +118,7 @@ void ValidateCanvas() {
     assert(root->Pos.x + root->Size.x <= display.x + 1.f);
     assert(root->Pos.y + root->Size.y <= display.y + 1.f);
     const lite_ultima::Canvas canvas{{root->Pos, root->Pos + root->Size}, layout.scale, layout.narrow};
-    const auto navigation = lite_ultima::MakeNavigation(canvas, IM_ARRAYSIZE(lite_ui::pages));
+    const auto navigation = lite_ultima::MakeNavigation(canvas);
     assert(navigation.bounds.Max.x <= content->Pos.x);
     assert(content->Pos.y + content->Size.y < canvas.FooterY());
     for (int index = 0; index < navigation.count; ++index)
@@ -179,7 +179,7 @@ void ValidateNavigation() {
     assert(menu);
     const auto layout = lite_ui::MenuLayout(state, io.DisplaySize);
     const lite_ultima::Canvas canvas{{menu->Pos, menu->Pos + menu->Size}, layout.scale, layout.narrow};
-    const auto rail = lite_ultima::MakeNavigation(canvas, IM_ARRAYSIZE(lite_ui::pages));
+    const auto rail = lite_ultima::MakeNavigation(canvas);
     for (int index = 0; index < rail.count; ++index) {
         Tap(rail.ItemCenter(index));
         assert(static_cast<int>(state.tab) == index && state.section == 0 && !state.placement.Tracking());
@@ -270,6 +270,53 @@ void ValidateInteractionEffects() {
     assert(Comic::GetTheme().animate);
     std::puts("Canvas clipping, animated minimize/restore, default motion and reduced-motion fallback passed");
 }
+
+void ValidateMenuEffects() {
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {1280, 720};
+    io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    view.ready = view.authorized = view.interactive = true;
+    view.startup = {};
+    state = {};
+    Frame();
+    state.tab = lite_ui::Tab::Skins;
+    for (int i = 0; i < 6; ++i) Frame();
+    const int animatingVertices = ImGui::GetDrawData()->TotalVtxCount;
+    assert(state.pageMotion.trace.Progress(ImGui::GetTime(), lite_ultima::PageMotion::duration) < 1.f);
+    for (int i = 0; i < 30; ++i) Frame();
+    assert(state.pageMotion.trace.Progress(ImGui::GetTime(), lite_ultima::PageMotion::duration) == 1.f);
+    assert(ImGui::GetDrawData()->TotalVtxCount < animatingVertices);
+    const auto settled = DrawHash();
+    Frame();
+    assert(DrawHash() == settled);
+
+    state.menuEffects = false;
+    state.tab = lite_ui::Tab::Home;
+    Frame();
+    assert(state.pageMotion.page == -1);
+    state.menuEffects = true;
+    view.startup.reducedMotion = true;
+    Frame();
+    assert(state.pageMotion.page == -1);
+    view.startup.reducedMotion = false;
+    Frame();
+    assert(state.pageMotion.page == static_cast<int>(state.tab));
+    state.minimized = true;
+    for (int i = 0; i < 14; ++i) Frame();
+    assert(state.pageMotion.page == -1 && state.switchMotion.id == 0);
+    assert(Find("##lite_restore") && !Find("SHAI##menu"));
+
+    lite_ultima::SwitchMotion motion;
+    assert(motion.Position(1, true, true, 1.) == 0.f);
+    const float moving = motion.Position(1, true, false, 1.07);
+    assert(moving > 0.f && moving < 1.f);
+    assert(motion.Position(1, false, true, 1.07) == moving);
+    assert(motion.Position(1, false, false, 2.) == 0.f && motion.id == 0);
+    view.startup = {};
+    state = {};
+    std::puts("Menu effects expire, respect reduced motion, and reverse a moving switch without jumping");
+}
+
 void ValidateStartup() {
     state = {};
     const auto previousMusic = musicCalls, previousSkins = skinCalls;
@@ -640,7 +687,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMenuEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();

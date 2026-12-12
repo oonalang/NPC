@@ -8,6 +8,7 @@
 #include "Sakuga.h"
 #include "ComicWidgets.h"
 #include "Ultima.h"
+#include "UltimaMotion.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +16,7 @@
 
 namespace lite_widgets {
 inline float scale = 1.f;
+inline lite_ultima::SwitchMotion* switchMotion = nullptr;
 inline bool Tap(bool pressed) {
     return pressed && (!custom::touch::Applies() || custom::touch::Tap());
 }
@@ -65,11 +67,22 @@ inline bool Checkbox(const char* label, bool* value)
         const float y = card.GetCenter().y;
         const bool on = value && *value;
         const float left = right - trackWidth;
-        const ImU32 fill = on ? lite_colors::Accent : lite_colors::ToggleOff;
+        float position = on ? 1.f : 0.f;
+        if (switchMotion && (changed || switchMotion->id == id))
+            position = switchMotion->Position(id, on, changed, ImGui::GetTime());
+        const bool moving = position > 0.f && position < 1.f;
+        const ImU32 fill = moving ? Comic::Detail::Mix(lite_colors::ToggleOff, lite_colors::Accent, position) :
+                                   position == 1.f ? lite_colors::Accent : lite_colors::ToggleOff;
         draw->AddRectFilled(ImVec2(left, y - radius), ImVec2(right, y + radius), Fade(fill), radius);
-        const float knob = on ? right - radius : left + radius;
+        const float knob = ImLerp(left + radius, right - radius, position);
+        if (moving) {
+            const float flash = 4.f * position * (1.f - position);
+            const auto accent = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
+            draw->AddCircleFilled(ImVec2(knob, y), radius + 2.5f * scale,
+                ImGui::GetColorU32(ImVec4(accent.x, accent.y, accent.z, flash * .24f)), 16);
+        }
         draw->AddCircleFilled(ImVec2(knob, y), ImMax(.5f, radius - 1.8f * scale),
-                              Fade(on ? lite_colors::TextBright : lite_colors::TextDim), 20);
+                              Fade(position > .5f ? lite_colors::TextBright : lite_colors::TextDim), 20);
         lite_ultima::TextLine(draw, {card.Min + ImVec2(12.f * scale, 0.f), ImVec2(left - 7.f * scale, card.Max.y)},
                                label, 14.f * scale, lite_colors::Text, 0.f);
         ImGui::RenderNavHighlight(card, id);
