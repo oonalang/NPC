@@ -9,6 +9,7 @@ std::unordered_map<int, int> activeKillEffects;
 std::unordered_map<int, int> activeBulletTrackEffects;
 std::unordered_map<int, int> activeWeaponFireEffects;
 std::unordered_map<int, int> activeWeaponBrocast;
+std::mutex activeWeaponBroadcastMutex;
 std::vector<TargetChar> g_targetCharacters;
 int g_selectedTargetCharIndex = 0;
 
@@ -406,15 +407,17 @@ int _GetCurrentWeaponFireEffect(Weapon weapon) {
 int (*orig_GetCurrentWeaponBrocast)(Weapon);
 int _GetCurrentWeaponBrocast(Weapon weapon) {
     Pawn* localPawn = GamePlay::get_LocalPawn();
-    if (!localPawn) return 0;
-    Weapon* currentWeapon = localPawn->get_CurrentWeapon();
-    if (!currentWeapon) return 0;
-    int currentID = currentWeapon->get_WeaponID();
-    auto it = activeWeaponBrocast.find(currentID);
-    if (it != activeWeaponBrocast.end()) {
-        return it->second;
+    if (localPawn) {
+        Weapon* currentWeapon = localPawn->get_CurrentWeapon();
+        if (currentWeapon) {
+            int currentID = currentWeapon->get_WeaponID();
+            std::lock_guard<std::mutex> lock(activeWeaponBroadcastMutex);
+            auto it = activeWeaponBrocast.find(currentID);
+            if (it != activeWeaponBrocast.end() && it->second > 0)
+                return it->second;
+        }
     }
-    return 0;
+    return orig_GetCurrentWeaponBrocast ? orig_GetCurrentWeaponBrocast(weapon) : 0;
 }
 
 #define ReadInt(base, offset) (*(int *)((uintptr_t)(base) + (offset)))
