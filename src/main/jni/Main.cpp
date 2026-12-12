@@ -441,6 +441,15 @@ static void RequestLicensedFeatures() {
         DobbyHook((void*)getAbsoluteAddress("libunity.so",0xD53DA64),
             reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_Instant_CreateBulletProjectile,&oWeaponFireComponent_Instant_CreateBulletProjectile>::Invoke),
             reinterpret_cast<void**>(&oWeaponFireComponent_Instant_CreateBulletProjectile));
+        // InstantSpread.CalcWeaponBulletFire (shotguns) and
+        // RocketWeapon.CalcInitVelocity (SMRS/RPG/FHJ) bypass the two
+        // Instant.CreateBullet* hooks above; RVAs are Dump 1.6.59.
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",0xD5472C4),
+            reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_InstantSpread_CalcWeaponBulletFire,&oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire>::Invoke),
+            reinterpret_cast<void**>(&oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire));
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",0xD560BF0),
+            reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_RocketWeapon_CalcInitVelocity,&oWeaponFireComponent_RocketWeapon_CalcInitVelocity>::Invoke),
+            reinterpret_cast<void**>(&oWeaponFireComponent_RocketWeapon_CalcInitVelocity));
         g_LiteSetupProgress.store(2,std::memory_order_release);
         InstallBRClassEspConfigHook();InitializeAllHooks();BlueprintEquipment::Install();
         Init_Thread2();RequestTriggerInitialization();

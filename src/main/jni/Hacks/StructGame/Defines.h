@@ -172,6 +172,11 @@ void UpdateAllOffset(){
 #define Class_WeaponFireComponent_m_CarriedAmmoCount (0xAC)
 #define Class_WeaponFireComponent_m_BaseClipAmmoCount (0x00)
 #define Class_WeaponFireComponent_get_ShotGunGroupNum (m_unity + 0xC2B5620)
+// Dump 1.6.59 RVAs for the Silent Aim families the Instant CreateBullet*
+// hooks do not reach: shotguns and SMRS/RPG launchers.
+#define Class_WeaponFireComponent_InstantSpread_CalcWeaponBulletFire (m_unity + 0xD5472C4)
+#define Class_WeaponFireComponent_RocketWeapon_CalcRealStartPos (m_unity + 0xD560B94)
+#define Class_WeaponFireComponent_RocketWeapon_CalcInitVelocity (m_unity + 0xD560BF0)
 
 #define Class_BaseGame_EnemyPawns (0x178)
 

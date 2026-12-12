@@ -28,6 +28,14 @@ void SmartReloadMarkShotFired();
 
 void (*oWeaponFireComponent_Instant_CreateBulletLine)(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) = nullptr;
 void (*oWeaponFireComponent_Instant_CreateBulletProjectile)(void* thiz, Vector3 startPos, Vector3 dir, void* weaponImpact, int itemID, int flySmokeAssetID, bool enableVirtualStartPos, Vector3 virtualStartPos) = nullptr;
+// Dump 1.6.59: WeaponFireComponent_InstantSpread.CalcWeaponBulletFire Slot 103
+// RVA 0xD5472C4 (ref List<ImpactInfo> is pointer-to-pointer in IL2CPP ABI) and
+// WeaponFireComponent_RocketWeapon.CalcInitVelocity Slot 100 RVA 0xD560BF0.
+// Shotguns fire through the InstantSpread overrides and launchers are in
+// the Projectile hierarchy, so neither path reaches the Instant
+// CreateBulletLine/CreateBulletProjectile hooks above.
+bool (*oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire)(void* thiz, Vector3 startPos, Vector3 dir, void** impactList, float checkRange, bool resetThroughParams) = nullptr;
+Vector3 (*oWeaponFireComponent_RocketWeapon_CalcInitVelocity)(void* thiz) = nullptr;
 
 void DrawText1(ImDrawList *draw, const std::string &text, const Vector2 &position, ImU32 color, float fontSize) {
     draw->AddText(NULL, fontSize, {position.x, position.y}, color, text.c_str());
@@ -727,25 +735,31 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
+static bool ResolveAimTarget(uintptr_t& localPawn, uintptr_t& target, Vector3& targetPos) {
+    auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
+    if (!Tools::IsPtrValid((void*)get_MatchGame)) return false;
+
+    localPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
+    if (!localPawn) return false;
+
+    if (!AimTriggerReady(localPawn)) return false;
+
+    target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
+    if (!target) return false;
+
+    return AimPointForTarget(target, targetPos);
+}
+
 template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
     const bool bend = Config.Aim.AimSilent;
     const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
-    auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
-    if (!Tools::IsPtrValid((void*)get_MatchGame)) return;
-
-    auto LocalPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
-    if (!LocalPawn) return;
-
-    if (!AimTriggerReady(LocalPawn)) return;
-
-    uintptr_t target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
-    if (!target) return;
-
+    uintptr_t LocalPawn = 0;
+    uintptr_t target = 0;
     Vector3 targetPos;
-    if (!AimPointForTarget(target, targetPos)) return;
+    if (!ResolveAimTarget(LocalPawn, target, targetPos)) return;
 
     auto main = Camera::get_main();
     if (!main) return;
@@ -1146,4 +1160,83 @@ void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 star
     oWeaponFireComponent_Instant_CreateBulletProjectile(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     PhantomTrigger::NotifyNativeShot(reinterpret_cast<uintptr_t>(thiz));
     SmartReloadMarkShotFired();
+}
+
+// Shotguns (WeaponFireComponent_InstantSpread) override FireAmmunition and
+// CalcWeaponBulletFire/CalcWeaponFire instead of going through the Instant
+// CreateBullet* entry points, so bend the base direction here. The bend is
+// absolute (dir = target - camera) and idempotent if CreateBulletLine is
+// also called for the same shot; per-pellet spread is applied afterwards by
+// the game, so the pellet pattern stays centred on the target.
+bool WeaponFireComponent_InstantSpread_CalcWeaponBulletFire(void* thiz, Vector3 startPos, Vector3 dir, void** impactList, float checkRange, bool resetThroughParams) {
+    WeaponHandlerByAstral(thiz, startPos, dir, impactList, checkRange, resetThroughParams);
+    return oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire(thiz, startPos, dir, impactList, checkRange, resetThroughParams);
+}
+
+// A rocket is not hitscan: it leaves from the muzzle, drops under gravity
+// and needs flight time to reach a moving target. Predict the target point
+// (lead + drop) so the bent velocity still lands on the target.
+static bool AimLauncherPoint(uintptr_t target, const Vector3& origin, float speed, Vector3& point) {
+    Vector3 base;
+    if (!AimPointForTarget(target, base)) return false;
+    if (!std::isfinite(speed) || speed <= 2.0f) return false;
+    constexpr float kProjectileGravity = 9.81f;
+
+    Vector3 velocity = Vector3::zero();
+    auto targetPawn = reinterpret_cast<Pawn *>(target);
+    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
+        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
+    }
+    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
+        Vector3::Magnitude(velocity) > 25.0f) {
+        velocity = Vector3::zero();
+    }
+
+    point = base;
+    for (int iter = 0; iter < 3; ++iter) {
+        const float distance = Vector3::Magnitude(point - origin);
+        if (!std::isfinite(distance) || distance <= 0.001f) return false;
+        const float flightTime = distance / speed;
+        Vector3 next = base + velocity * flightTime;
+        next.y += 0.5f * kProjectileGravity * flightTime * flightTime;
+        if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) return false;
+        point = next;
+    }
+    return true;
+}
+
+// SMRS/RPG/FHJ launchers are WeaponFireComponent_RocketWeapon ->
+// WeaponFireComponent_RPG and never call Instant.CreateBullet*. Their
+// projectile velocity comes from the virtual CalcInitVelocity (Slot 100),
+// which RPG and FHJ inherit from RocketWeapon without overriding, so
+// hooking the RocketWeapon implementation covers the whole family. The
+// bend keeps the weapon's own launch speed and only changes direction.
+Vector3 WeaponFireComponent_RocketWeapon_CalcInitVelocity(void* thiz) {
+    const bool bend = Config.Aim.AimSilent;
+    const bool turn = Config.Aim.Aimbot360;
+    if (!oWeaponFireComponent_RocketWeapon_CalcInitVelocity) return Vector3::zero();
+    if (!bend && !turn) return oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);
+
+    uintptr_t localPawn = 0;
+    uintptr_t target = 0;
+    Vector3 targetPos;
+    const bool resolved = ResolveAimTarget(localPawn, target, targetPos);
+    if (turn && resolved) AimTurnTo(localPawn, targetPos);
+
+    Vector3 velocity = oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);
+    if (!bend || !resolved || !thiz) return velocity;
+
+    float speed = Vector3::Magnitude(velocity);
+    if (!std::isfinite(speed) || speed <= 2.0f) speed = 110.0f; // FHJ-18 published launch speed
+    auto calcRealStartPos = reinterpret_cast<Vector3 (*)(void *)>(Class_WeaponFireComponent_RocketWeapon_CalcRealStartPos);
+    if (!calcRealStartPos) return velocity;
+    Vector3 startPos = calcRealStartPos(thiz);
+    if (!std::isfinite(startPos.x) || !std::isfinite(startPos.y) || !std::isfinite(startPos.z)) return velocity;
+
+    Vector3 point;
+    if (!AimLauncherPoint(target, startPos, speed, point)) return velocity;
+    Vector3 delta = point - startPos;
+    const float len = Vector3::Magnitude(delta);
+    if (!std::isfinite(len) || len <= 0.001f) return velocity;
+    return delta * (speed / len);
 }
