@@ -46,10 +46,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Aimbot360"] = Config.Aim.Aimbot360;
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
     config["Aim"]["AimAssistSize"] = Config.Aim.AimAssistSize;
+    config["Aim"]["SilentWeaponFilter"] = static_cast<int>(Config.Aim.SilentAimWeaponFilter);
     config["Aim"]["Target"] = static_cast<int>(Config.Aim.Target);
     config["Aim"]["Trigger"] = static_cast<int>(Config.Aim.Trigger);
     config["Aim"]["By"] = static_cast<int>(Config.Aim.By);
-    config["Aim"]["size"] = Config.Aim.size;
+    config["Aim"]["Cross"] = Config.Aim.Cross;
+    config["Aim"]["size"] = Config.Aim.Cross;
 
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
@@ -145,7 +147,22 @@ bool LoadConfiguration(const std::string& filename) {
             Config.Aim.Target = static_cast<EAimTarget>(config["Aim"]["Target"].get<int>());
             Config.Aim.Trigger = static_cast<EAimTrigger>(config["Aim"]["Trigger"].get<int>());
             Config.Aim.By = static_cast<EAim>(config["Aim"]["By"].get<int>());
-            Config.Aim.size = config["Aim"]["size"].get<float>();
+            if (config["Aim"].contains("SilentWeaponFilter")) {
+                const int filter = config["Aim"]["SilentWeaponFilter"].get<int>();
+                Config.Aim.SilentAimWeaponFilter = (filter >= SilentAimAllWeapons && filter <= SilentAimLaunchersOnly)
+                    ? static_cast<ESilentAimWeapon>(filter) : SilentAimAllWeapons;
+            }
+            // Cross is the FOV slider value; legacy profiles only stored
+            // "size", so fall back to it. Keep both fields in sync.
+            if (config["Aim"].contains("Cross")) {
+                Config.Aim.Cross = config["Aim"]["Cross"].get<float>();
+            } else if (config["Aim"].contains("size")) {
+                Config.Aim.Cross = config["Aim"]["size"].get<float>();
+            }
+            if (Config.Aim.Cross < 0.0f || Config.Aim.Cross > kMaxAimFovSize) {
+                Config.Aim.Cross = Config.Aim.Cross < 0.0f ? 0.0f : kMaxAimFovSize;
+            }
+            Config.Aim.size = Config.Aim.Cross;
         }
 
         if (config.contains("ExtraMenu")) {

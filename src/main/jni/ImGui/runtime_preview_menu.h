@@ -286,6 +286,10 @@ inline void RenderAimTab(float childWidth, float childHeight) {
         const ChildFrame left = BeginContentChild("AIMBOT##RUNTIME_AIMBOT", ImVec2(childWidth, childHeight));
         custom::Checkbox("Aimbot 360", &Config.Aim.Aimbot360);
         custom::Checkbox("Silent Aim", &Config.Aim.AimSilent);
+        static const char *silentWeapons[] = {"All Weapons", "Shotguns Only", "Launchers Only"};
+        int silentWeapon = ImClamp((int)Config.Aim.SilentAimWeaponFilter, 0, IM_ARRAYSIZE(silentWeapons) - 1);
+        RenderComboRow("Silent Aim Weapons", silentWeapons, IM_ARRAYSIZE(silentWeapons), &silentWeapon);
+        Config.Aim.SilentAimWeaponFilter = (ESilentAimWeapon)silentWeapon;
         custom::SliderFloat("Aim Assist Size", &Config.Aim.AimAssistSize, 0.0f, 100.0f, "%.0f");
         EndContentChild(left);
     }
@@ -308,7 +312,7 @@ inline void RenderAimTab(float childWidth, float childHeight) {
         Config.Aim.Target = (EAimTarget)target;
         Config.Aim.Trigger = (EAimTrigger)trigger;
         Config.Aim.By = (EAim)aimBy;
-        custom::SliderFloat("FOV Size", &Config.Aim.Cross, 0.0f, 100.0f, "%.0f");
+        custom::SliderFloat("FOV Size", &Config.Aim.Cross, 0.0f, kMaxAimFovSize, "%.0f");
         EndContentChild(right);
     }
     custom::EndGroup();

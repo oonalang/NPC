@@ -161,12 +161,18 @@ uintptr_t GetClosestTarget() {
 }
 
 bool isInsideFOV(int x, int y) {
-    if (!Config.Aim.size)
+    // Cross is the FOV slider value and the radius drawn by Show FOV, so
+    // the gate follows the same value; size only remains as the legacy
+    // fallback for profiles saved before Cross was persisted. A zero
+    // radius keeps the old unbounded behaviour.
+    const float rad = Config.Aim.Cross > 0.0f ? Config.Aim.Cross : Config.Aim.size;
+    if (!(rad > 0.0f))
         return true;
-    int circle_x = get_width() / 2;
-    int circle_y = get_height() / 2;
-    int rad = Config.Aim.size;
-    return (x - circle_x) * (x - circle_x) + (y - circle_y) * (y - circle_y) <= rad * rad;
+    const float circle_x = get_width() / 2;
+    const float circle_y = get_height() / 2;
+    const float dx = x - circle_x;
+    const float dy = y - circle_y;
+    return dx * dx + dy * dy <= rad * rad;
 }
 
 uintptr_t GetInsideFOVTarget() {
@@ -735,6 +741,18 @@ static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     return true;
 }
 
+enum class AimWeaponCategory { Standard, Shotgun, Launcher };
+
+// Silent Aim weapon filter: All bends every category, the *Only modes bend
+// just that family. Aimbot 360 turning is not filtered.
+static bool SilentAimAllowsCategory(AimWeaponCategory category) {
+    switch (Config.Aim.SilentAimWeaponFilter) {
+        case SilentAimShotgunsOnly: return category == AimWeaponCategory::Shotgun;
+        case SilentAimLaunchersOnly: return category == AimWeaponCategory::Launcher;
+        default: return true;
+    }
+}
+
 static bool ResolveAimTarget(uintptr_t& localPawn, uintptr_t& target, Vector3& targetPos) {
     auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
     if (!Tools::IsPtrValid((void*)get_MatchGame)) return false;
@@ -751,8 +769,8 @@ static bool ResolveAimTarget(uintptr_t& localPawn, uintptr_t& target, Vector3& t
 }
 
 template<typename ThisType, typename... Args>
-void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, Args... args) {
-    const bool bend = Config.Aim.AimSilent;
+void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, AimWeaponCategory category, Args... args) {
+    const bool bend = Config.Aim.AimSilent && SilentAimAllowsCategory(category);
     const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
@@ -1149,14 +1167,14 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
 
 void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) {
-    WeaponHandlerByAstral(thiz, startPos, dir, isDualFire);
+    WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Standard, isDualFire);
     oWeaponFireComponent_Instant_CreateBulletLine(thiz, startPos, dir, isDualFire);
     PhantomTrigger::NotifyNativeShot(thiz);
     SmartReloadMarkShotFired();
 }
 
 void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 startPos, Vector3 dir, void* weaponImpact, int itemID, int flySmokeAssetID, bool enableVirtualStartPos, Vector3 virtualStartPos) {
-    WeaponHandlerByAstral(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
+    WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Standard, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     oWeaponFireComponent_Instant_CreateBulletProjectile(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     PhantomTrigger::NotifyNativeShot(reinterpret_cast<uintptr_t>(thiz));
     SmartReloadMarkShotFired();
@@ -1169,7 +1187,7 @@ void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 star
 // also called for the same shot; per-pellet spread is applied afterwards by
 // the game, so the pellet pattern stays centred on the target.
 bool WeaponFireComponent_InstantSpread_CalcWeaponBulletFire(void* thiz, Vector3 startPos, Vector3 dir, void** impactList, float checkRange, bool resetThroughParams) {
-    WeaponHandlerByAstral(thiz, startPos, dir, impactList, checkRange, resetThroughParams);
+    WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Shotgun, impactList, checkRange, resetThroughParams);
     return oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire(thiz, startPos, dir, impactList, checkRange, resetThroughParams);
 }
 
@@ -1212,7 +1230,7 @@ static bool AimLauncherPoint(uintptr_t target, const Vector3& origin, float spee
 // hooking the RocketWeapon implementation covers the whole family. The
 // bend keeps the weapon's own launch speed and only changes direction.
 Vector3 WeaponFireComponent_RocketWeapon_CalcInitVelocity(void* thiz) {
-    const bool bend = Config.Aim.AimSilent;
+    const bool bend = Config.Aim.AimSilent && SilentAimAllowsCategory(AimWeaponCategory::Launcher);
     const bool turn = Config.Aim.Aimbot360;
     if (!oWeaponFireComponent_RocketWeapon_CalcInitVelocity) return Vector3::zero();
     if (!bend && !turn) return oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);

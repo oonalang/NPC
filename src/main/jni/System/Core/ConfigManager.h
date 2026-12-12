@@ -52,10 +52,16 @@ void LoadConfig() {
         else if (key == "ESPMenu.HealthPosition") Config.ESPMenu.HealthPosition = static_cast<EspHealthPosition>(std::stoi(valueStr));
         else if (key == "ESPMenu.CrosshairType") Config.ESPMenu.CrosshairType = static_cast<CrosshairTarget>(std::stoi(valueStr));
         else if (key == "ESPMenu.EspStyle") Config.ESPMenu.EspStyle = static_cast<EspStyleTarget>(std::stoi(valueStr));
-        else if (key == "Aim.Size") Config.Aim.size = std::stof(valueStr);
+        else if (key == "Aim.Size" || key == "Aim.size") { Config.Aim.size = std::stof(valueStr); Config.Aim.Cross = Config.Aim.size; }
+        else if (key == "Aim.Cross") { Config.Aim.Cross = std::stof(valueStr); Config.Aim.size = Config.Aim.Cross; }
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
         else if (key == "Aim.Aimbot360") Config.Aim.Aimbot360 = (valueStr == "1");
         else if (key == "Aim.AimSilent") Config.Aim.AimSilent = (valueStr == "1");
+        else if (key == "Aim.SilentWeaponFilter") {
+            const int filter = std::stoi(valueStr);
+            Config.Aim.SilentAimWeaponFilter = (filter >= SilentAimAllWeapons && filter <= SilentAimLaunchersOnly)
+                ? static_cast<ESilentAimWeapon>(filter) : SilentAimAllWeapons;
+        }
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
@@ -115,6 +121,9 @@ void LoadConfig() {
         auto settings=PhantomTrigger::GetSettings();settings.showDot=crosshairToggle;
         PhantomTrigger::SetSettings(settings);
     }
+    if (!(Config.Aim.Cross >= 0.0f)) Config.Aim.Cross = 0.0f;
+    if (Config.Aim.Cross > kMaxAimFovSize) Config.Aim.Cross = kMaxAimFovSize;
+    Config.Aim.size = Config.Aim.Cross;
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
 }
 
@@ -139,10 +148,12 @@ void SaveConfig() {
     file << "ESPMenu.HealthPosition " << Config.ESPMenu.HealthPosition << "\n";
     file << "ESPMenu.CrosshairType " << Config.ESPMenu.CrosshairType << "\n";
     file << "ESPMenu.EspStyle " << Config.ESPMenu.EspStyle << "\n";
-    file << "Aim.size " << Config.Aim.size << "\n";
+    file << "Aim.size " << Config.Aim.Cross << "\n";
+    file << "Aim.Cross " << Config.Aim.Cross << "\n";
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";
     file << "Aim.Aimbot360 " << Config.Aim.Aimbot360 << "\n";
     file << "Aim.AimSilent " << Config.Aim.AimSilent << "\n";
+    file << "Aim.SilentWeaponFilter " << static_cast<int>(Config.Aim.SilentAimWeaponFilter) << "\n";
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";

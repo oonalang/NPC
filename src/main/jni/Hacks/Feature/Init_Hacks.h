@@ -81,6 +81,18 @@ enum EAimTrigger {
     Scoping = 2
 };
 
+// Maximum FOV radius (px) offered by the menus. Config.Aim.Cross holds the
+// selected value; 0 at runtime means unbounded (see isInsideFOV).
+inline constexpr float kMaxAimFovSize = 1000.0f;
+
+// Which weapon categories Silent Aim bends. The zero value is the default
+// for existing configs, which have no stored filter.
+enum ESilentAimWeapon {
+    SilentAimAllWeapons = 0,
+    SilentAimShotgunsOnly = 1,
+    SilentAimLaunchersOnly = 2,
+};
+
 struct sConfig {
         float Pline;
 		float Bline;
@@ -97,6 +109,7 @@ struct sWeaponAim {
         bool Aimbot360;
         float AimAssistSize;
         bool AimSilent;
+        ESilentAimWeapon SilentAimWeaponFilter;
         EAimTarget Target;
         EAimTrigger Trigger;
         EAim By;

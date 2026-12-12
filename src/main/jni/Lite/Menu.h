@@ -679,9 +679,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
                 case Tab::Aim:
-                    if (state.section == 0) Panel("aimbot", "Aimbot", fit(300), [&] {
+                    if (state.section == 0) Panel("aimbot", "Aimbot", fit(340), [&] {
                         lite_widgets::Checkbox("Aimbot 360",&Config.Aim.Aimbot360);
                         lite_widgets::Checkbox("Silent Aim",&Config.Aim.AimSilent);
+                        static const char* silentWeapons[]{"All Weapons","Shotguns Only","Launchers Only"};
+                        int silentWeapon=static_cast<int>(Config.Aim.SilentAimWeaponFilter);
+                        Combo("Silent Aim Weapons",silentWeapon,silentWeapons,3);
+                        Config.Aim.SilentAimWeaponFilter=static_cast<ESilentAimWeapon>(silentWeapon);
                         lite_widgets::SliderFloat("Aim Assist Size",&Config.Aim.AimAssistSize,0,100,"%.0f");
                         lite_widgets::Checkbox("Show FOV",&Config.ESPMenu.ShowFov);
                     });
@@ -692,7 +696,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         int trigger=static_cast<int>(Config.Aim.Trigger), target=static_cast<int>(Config.Aim.Target), method=static_cast<int>(Config.Aim.By);
                         Combo("Trigger",trigger,triggers,3); Combo("Target",target,targets,3); Combo("Target by",method,by,2);
                         Config.Aim.Trigger=static_cast<EAimTrigger>(trigger); Config.Aim.Target=static_cast<EAimTarget>(target); Config.Aim.By=static_cast<EAim>(method);
-                        lite_widgets::SliderFloat("FOV Size",&Config.Aim.Cross,0,100,"%.0f");
+                        lite_widgets::SliderFloat("FOV Size",&Config.Aim.Cross,0,kMaxAimFovSize,"%.0f");
                     });
                     break;
                 case Tab::Trigger:
