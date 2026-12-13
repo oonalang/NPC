@@ -57,6 +57,7 @@ void LoadConfig() {
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
         else if (key == "Aim.Aimbot360") Config.Aim.Aimbot360 = (valueStr == "1");
         else if (key == "Aim.AimSilent") Config.Aim.AimSilent = (valueStr == "1");
+        else if (key == "Aim.LauncherPrediction") Config.Aim.LauncherPrediction = (valueStr == "1");
         else if (key == "Aim.SilentWeaponFilter") {
             const int filter = std::stoi(valueStr);
             Config.Aim.SilentAimWeaponFilter = (filter >= SilentAimAllWeapons && filter <= SilentAimLaunchersOnly)
@@ -153,6 +154,7 @@ void SaveConfig() {
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";
     file << "Aim.Aimbot360 " << Config.Aim.Aimbot360 << "\n";
     file << "Aim.AimSilent " << Config.Aim.AimSilent << "\n";
+    file << "Aim.LauncherPrediction " << Config.Aim.LauncherPrediction << "\n";
     file << "Aim.SilentWeaponFilter " << static_cast<int>(Config.Aim.SilentAimWeaponFilter) << "\n";
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";

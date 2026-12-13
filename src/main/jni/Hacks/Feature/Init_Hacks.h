@@ -110,6 +110,7 @@ struct sWeaponAim {
         float AimAssistSize;
         bool AimSilent;
         ESilentAimWeapon SilentAimWeaponFilter;
+        bool LauncherPrediction = true;
         EAimTarget Target;
         EAimTrigger Trigger;
         EAim By;

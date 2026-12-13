@@ -47,6 +47,7 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
     config["Aim"]["AimAssistSize"] = Config.Aim.AimAssistSize;
     config["Aim"]["SilentWeaponFilter"] = static_cast<int>(Config.Aim.SilentAimWeaponFilter);
+    config["Aim"]["LauncherPrediction"] = Config.Aim.LauncherPrediction;
     config["Aim"]["Target"] = static_cast<int>(Config.Aim.Target);
     config["Aim"]["Trigger"] = static_cast<int>(Config.Aim.Trigger);
     config["Aim"]["By"] = static_cast<int>(Config.Aim.By);
@@ -143,6 +144,7 @@ bool LoadConfiguration(const std::string& filename) {
         if (config.contains("Aim")) {
             Config.Aim.Aimbot360 = config["Aim"]["Aimbot360"].get<bool>();
             Config.Aim.AimSilent = config["Aim"]["AimSilent"].get<bool>();
+            Config.Aim.LauncherPrediction = config["Aim"].value("LauncherPrediction", true);
             Config.Aim.AimAssistSize = config["Aim"]["AimAssistSize"].get<float>();
             Config.Aim.Target = static_cast<EAimTarget>(config["Aim"]["Target"].get<int>());
             Config.Aim.Trigger = static_cast<EAimTrigger>(config["Aim"]["Trigger"].get<int>());

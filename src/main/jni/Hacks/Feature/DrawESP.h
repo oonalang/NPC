@@ -1,5 +1,7 @@
 #include "../../Trigger/NativeDriver.h"
 #include "../../Security/Access.h"
+#include "../../Runtime/ManagedRead.h"
+#include "LauncherPrediction.h"
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "OCDFAInspection"
 #pragma once
@@ -1194,33 +1196,15 @@ bool WeaponFireComponent_InstantSpread_CalcWeaponBulletFire(void* thiz, Vector3 
 // A rocket is not hitscan: it leaves from the muzzle, drops under gravity
 // and needs flight time to reach a moving target. Predict the target point
 // (lead + drop) so the bent velocity still lands on the target.
-static bool AimLauncherPoint(uintptr_t target, const Vector3& origin, float speed, Vector3& point) {
-    Vector3 base;
-    if (!AimPointForTarget(target, base)) return false;
-    if (!std::isfinite(speed) || speed <= 2.0f) return false;
-    constexpr float kProjectileGravity = 9.81f;
-
-    Vector3 velocity = Vector3::zero();
-    auto targetPawn = reinterpret_cast<Pawn *>(target);
-    if (targetPawn && Tools::IsPtrValid(reinterpret_cast<void *>(targetPawn))) {
-        velocity = *(Vector3 *)((uintptr_t)targetPawn + NoGravityCfg::Velocity);
+static bool AimLauncherPoint(uintptr_t target, const Vector3& base, const Vector3& origin,
+                             float speed, Vector3& point) {
+    Vector3 targetVelocity = Vector3::zero();
+    if (!managed_read::Read(target, NoGravityCfg::Velocity, targetVelocity) ||
+        !launcher_prediction::Finite(targetVelocity) ||
+        Vector3::SqrMagnitude(targetVelocity) > 625.0f) {
+        targetVelocity = Vector3::zero();
     }
-    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z) ||
-        Vector3::Magnitude(velocity) > 25.0f) {
-        velocity = Vector3::zero();
-    }
-
-    point = base;
-    for (int iter = 0; iter < 3; ++iter) {
-        const float distance = Vector3::Magnitude(point - origin);
-        if (!std::isfinite(distance) || distance <= 0.001f) return false;
-        const float flightTime = distance / speed;
-        Vector3 next = base + velocity * flightTime;
-        next.y += 0.5f * kProjectileGravity * flightTime * flightTime;
-        if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) return false;
-        point = next;
-    }
-    return true;
+    return launcher_prediction::InterceptPoint(origin, base, targetVelocity, speed, 9.81f, point);
 }
 
 // SMRS/RPG/FHJ launchers are WeaponFireComponent_RocketWeapon ->
@@ -1244,15 +1228,16 @@ Vector3 WeaponFireComponent_RocketWeapon_CalcInitVelocity(void* thiz) {
     Vector3 velocity = oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);
     if (!bend || !resolved || !thiz) return velocity;
 
-    float speed = Vector3::Magnitude(velocity);
-    if (!std::isfinite(speed) || speed <= 2.0f) speed = 110.0f; // FHJ-18 published launch speed
+    const float speed = Vector3::Magnitude(velocity);
+    if (!std::isfinite(speed) || speed <= 2.0f) return velocity;
     auto calcRealStartPos = reinterpret_cast<Vector3 (*)(void *)>(Class_WeaponFireComponent_RocketWeapon_CalcRealStartPos);
     if (!calcRealStartPos) return velocity;
     Vector3 startPos = calcRealStartPos(thiz);
     if (!std::isfinite(startPos.x) || !std::isfinite(startPos.y) || !std::isfinite(startPos.z)) return velocity;
 
-    Vector3 point;
-    if (!AimLauncherPoint(target, startPos, speed, point)) return velocity;
+    Vector3 point = targetPos;
+    if (Config.Aim.LauncherPrediction &&
+        !AimLauncherPoint(target, targetPos, startPos, speed, point)) return velocity;
     Vector3 delta = point - startPos;
     const float len = Vector3::Magnitude(delta);
     if (!std::isfinite(len) || len <= 0.001f) return velocity;

@@ -757,6 +757,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         int silentWeapon=static_cast<int>(Config.Aim.SilentAimWeaponFilter);
                         Combo("Silent Aim Weapons",silentWeapon,silentWeapons,3);
                         Config.Aim.SilentAimWeaponFilter=static_cast<ESilentAimWeapon>(silentWeapon);
+                        if (Config.Aim.AimSilent && Config.Aim.SilentAimWeaponFilter != SilentAimShotgunsOnly)
+                            lite_widgets::Checkbox("Launcher Prediction",&Config.Aim.LauncherPrediction);
                         lite_widgets::SliderFloat("Aim Assist Size",&Config.Aim.AimAssistSize,0,100,"%.0f");
                         lite_widgets::Checkbox("Show FOV",&Config.ESPMenu.ShowFov);
                     });
