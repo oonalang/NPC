@@ -195,7 +195,7 @@ void UpdateAllOffset(){
 //-- ESP Items
 // #define Class_MatchGame_get_DroppedPickUpMgr (m_unity + 0x59B4C80)
 // #define Weapon_GetWeaponId (m_unity + 0x54A25F8)
-#define Class_BRDroppedPickUpNormal_ItemConfigType (0xB0)
+#define Class_BRDroppedPickUpNormal_ItemConfigType (0xA0)
 #define Class_BRDroppedPickUpNormal_mThrowConf (0xE8)
 #define Class_BRDroppedPickUpNormal_mWeaponConf (0xE0)
 #define Class_BRDroppedPickUpNormal_mDroppedPickUpConfig (0xD8)

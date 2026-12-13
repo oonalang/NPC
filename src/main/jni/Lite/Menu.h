@@ -9,8 +9,10 @@
 #include "../System/UI/Keyboard.h"
 #include "ProfileVisual.h"
 #include "../System/Hooks/ProfileDisplay.h"
+#include "../System/Hooks/LocalEffects.h"
 #include "../System/Hooks/CurrencyDisplay.h"
 #include "../System/Hooks/FrameRate.h"
+#include "../System/Audio/SpotifyWindow.h"
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
 #include "../Trigger/TriggerDotStyle.h"
@@ -555,6 +557,8 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    local_effects::Publish(Config.ExtraMenu.Flash,Config.ExtraMenu.NoSmoke,Config.ExtraMenu.BreatheInWater);
+    spotify_window::Observe(state.music);
     profile_display::PublishWinStreak(Config.ProfileVisual.winStreakEnabled,
         profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount));
     PreparePlacement(state,view);
@@ -711,7 +715,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         ImGui::Dummy({0.f, 8.f * scale});
                         lite_widgets::Checkbox("Music player",&state.music);
                         if (state.music && view.music) view.music();
-                        else ImGui::TextWrapped("Enable to browse local or Cloud songs.");
+                        else ImGui::TextWrapped("Enable to browse Local, Cloud or Spotify.");
                     });
                     break;
                 }
@@ -748,6 +752,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Config.sColorsESPBOT.NameBOT,Config.sColorsESPBOT.HealthBOT,Config.sColorsESPBOT.DistanceBOT,Config.sColorsESPBOT.SkeletonBOT);
                     });
                     else Panel("extras", "Extra", fit(240), [&] {
+                        lite_widgets::Checkbox("Item ESP",&Config.ESPMenu.WeaponItem);
+                        if(Config.ESPMenu.WeaponItem)
+                            lite_widgets::SliderFloat("Item distance",&Config.ESPMenu.WeaponItemDistance,10.f,500.f,"%.0f m");
                         lite_widgets::Checkbox("Yellow Wallhack",&Config.ExtraMenu.WallHack);
                         lite_widgets::Checkbox("Red Wallhack",&Config.ExtraMenu.RedWallhack);
                         if (Config.ExtraMenu.RedWallhack) {
@@ -814,8 +821,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
-                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
-                        Combo("Skin category",state.skinCategory,categories,7);
+                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
+                        Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
@@ -946,7 +953,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
 inline bool EspEnabled() {
     const auto& value=Config.ESPMenu;
     return value.isPlayerLine||value.Box||value.Skeleton||value.Health||value.Name||value.Distance||value.Count||
-        value.Alert||value.BRClass||value.Aimline||value.ShowFov||value.Armor||value.GrenadeWarn||value.Vehicle||value.Crosshair||
+        value.Alert||value.BRClass||value.Aimline||value.ShowFov||value.Armor||value.GrenadeWarn||value.Vehicle||value.Crosshair||value.WeaponItem||
         value.EspStyle!=EspStyleTarget::EspStyleNone;
 }
 }

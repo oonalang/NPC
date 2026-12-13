@@ -14,6 +14,8 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
+#include "../Hooks/ItemESPProfile.h"
+#include "../../Skin/ThrowableSkins.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -35,6 +37,8 @@ bool SaveConfiguration(const std::string& filename) {
     config["FrameRate"]["High"]=frames.high;
 
     config["ESPMenu"]["Box"] = Config.ESPMenu.Box;
+    config["ESPMenu"]["WeaponItem"] = Config.ESPMenu.WeaponItem;
+    config["ESPMenu"]["WeaponItemDistance"] = item_esp::DistanceLimit(Config.ESPMenu.WeaponItemDistance);
     config["ESPMenu"]["Name"] = Config.ESPMenu.Name;
     config["ESPMenu"]["Health"] = Config.ESPMenu.Health;
     config["ESPMenu"]["Distance"] = Config.ESPMenu.Distance;
@@ -70,6 +74,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["ProfileVisual"]["DisplayName"] = std::string(Config.ProfileVisual.displayName);
 
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
+    config["ExtraMenu"]["NoSmoke"] = Config.ExtraMenu.NoSmoke;
+    config["ExtraMenu"]["BreatheInWater"] = Config.ExtraMenu.BreatheInWater;
+    config["ThrowableSkins"]["Enabled"] = throwable_skins::Enabled();
+    config["ThrowableSkins"]["Selections"] = nlohmann::json::array();
+    for(const auto& selection:throwable_skins::Selections())
+        config["ThrowableSkins"]["Selections"].push_back({{"Base",selection.first},{"Config",selection.second}});
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
     config["ExtraMenu"]["Fire"] = Config.ExtraMenu.Fire;
     config["ExtraMenu"]["UnliAmmo"] = Config.ExtraMenu.UnliAmmo;
@@ -143,8 +153,26 @@ bool LoadConfiguration(const std::string& filename) {
 
         nlohmann::json config;
         file >> config;
+        throwable_skins::Clear();
+        throwable_skins::SetEnabled(false);
+        if(config.contains("ThrowableSkins") && config["ThrowableSkins"].is_object()) {
+            const auto& skins=config["ThrowableSkins"];
+            throwable_skins::SetEnabled(skins.value("Enabled",false));
+            if(skins.contains("Selections") && skins["Selections"].is_array()) {
+                unsigned count=0;
+                for(const auto& entry:skins["Selections"]) {
+                    if(count++>=64) break;
+                    if(!entry.is_object()) continue;
+                    const auto base=entry.value("Base",std::int64_t{0}),id=entry.value("Config",std::int64_t{0});
+                    if(base>0 && base<=UINT32_MAX && id>0 && id<=UINT32_MAX)
+                        throwable_skins::Select(static_cast<std::uint32_t>(base),static_cast<std::uint32_t>(id));
+                }
+            }
+        }
 
         if (config.contains("ESPMenu")) {
+            Config.ESPMenu.WeaponItem = config["ESPMenu"].value("WeaponItem",false);
+            Config.ESPMenu.WeaponItemDistance = item_esp::DistanceLimit(config["ESPMenu"].value("WeaponItemDistance",item_esp::defaultDistance));
             Config.ESPMenu.Box = config["ESPMenu"]["Box"].get<bool>();
             Config.ESPMenu.Name = config["ESPMenu"]["Name"].get<bool>();
             Config.ESPMenu.Health = config["ESPMenu"]["Health"].get<bool>();
@@ -202,6 +230,8 @@ bool LoadConfiguration(const std::string& filename) {
 
         if (config.contains("ExtraMenu")) {
             Config.ExtraMenu.Flash = config["ExtraMenu"]["Flash"].get<bool>();
+            Config.ExtraMenu.NoSmoke = config["ExtraMenu"].value("NoSmoke",false);
+            Config.ExtraMenu.BreatheInWater = config["ExtraMenu"].value("BreatheInWater",false);
             Config.ExtraMenu.Diving = config["ExtraMenu"]["Diving"].get<bool>();
             Config.ExtraMenu.Fire = config["ExtraMenu"]["Fire"].get<bool>();
             Config.ExtraMenu.UnliAmmo = config["ExtraMenu"].value("UnliAmmo", false);

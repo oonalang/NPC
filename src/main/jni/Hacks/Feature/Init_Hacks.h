@@ -146,6 +146,8 @@ struct sWeaponAim {
         EspStyleTarget EspStyle;
         bool Armor;
         bool GrenadeWarn;
+        bool WeaponItem = false;
+        float WeaponItemDistance = 200.f;
         bool BRClass;
         bool Vehicle;
         bool VehicleHealth;
@@ -192,6 +194,7 @@ sColorsESPBOT sColorsESPBOT{0};
         bool BlackSky;
         bool Execute;
         bool NoSmoke;
+        bool BreatheInWater = false;
         bool UnliAmmo;
         float VehicleScale = 1.0f;
         bool SpeedhackX;

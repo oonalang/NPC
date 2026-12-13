@@ -56,6 +56,7 @@ void DrawTextWithBorder1(ImDrawList *draw, const std::string &text, const Vector
 }
 
 #include "System/Hooks/ThrowableAlert.h"
+#include "System/Hooks/ESPItems.h"
 #include "System/Hooks/ArmorEsp.h"
 #include "BRClassEsp.h"
 #include "NoGravity.h"
@@ -803,7 +804,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
         Config.ESPMenu.BRClass || Config.ESPMenu.Armor || Config.ESPMenu.EspStyle != EspStyleTarget::EspStyleNone;
     const bool pawnOverlay = pawnDetails || Config.ESPMenu.Count;
     if (!pawnOverlay && !Config.ESPMenu.GrenadeWarn && !Config.ESPMenu.ShowFov &&
-        !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle) return;
+        !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle && !Config.ESPMenu.WeaponItem) return;
 
     Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     npc_perf::FrameScope cameraFrame(Camera::FrameCache());
@@ -818,6 +819,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     }
     
     DrawThrowableAlert(draw, sWidth, sHeight, pLocalPawn_rootPos);
+    DrawWeaponItemESP(draw,sWidth,sHeight,static_cast<MatchGame*>(get_MatchGame),get_LocalPawn,pLocalPawn_rootPos);
 
     if (Config.ESPMenu.ShowFov) {
         ImVec2 center(get_width() / 2, get_height() / 2);

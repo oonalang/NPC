@@ -93,6 +93,7 @@ inline void Protection() {
     custom::Checkbox("Fast Armor Plate",&Config.ExtraMenu.FastArmorPlate);
     custom::Checkbox("Anti Flashbang",&Config.ExtraMenu.Flash);
     custom::Checkbox("No Smoke",&Config.ExtraMenu.NoSmoke);
+    custom::Checkbox("Breathe Underwater",&Config.ExtraMenu.BreatheInWater);
     custom::Checkbox("Clear Terrain",&Config.ExtraMenu.ClearTerrain);
 }
 inline void Camera() {

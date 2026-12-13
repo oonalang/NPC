@@ -2,6 +2,7 @@
 #include "../src/main/jni/Trigger/NativeProfile.h"
 #include "license_gate_stub.h"
 #include <array>
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -102,7 +103,11 @@ bool memberFxVisible = false;
 std::u16string paintedName;
 std::array<unsigned char,0x100> nativeName{}, managedString{};
 std::array<unsigned char,0xB8> streakWidget{};
-std::array<unsigned char,0xD0> settlement{};
+std::array<unsigned char,0xD8> settlement{};
+std::array<unsigned char,0x548> settlementView{};
+std::array<unsigned char,0x10> streakNode{},streakTransform{},playAgainButton{},playAgainTransform{},buttonTable{};
+std::vector<Address> resultOrder;
+int resultReflows=0;
 int nativeWins = 0, paintedWins = 0, streakModule = 0, createdStreaks = 0;
 bool streakRoot = true;
 std::array<unsigned char, 0x1C0> rankView{};
@@ -288,11 +293,33 @@ Address EncodeName(Address name,const void*) {
 }
 Address StreakRoom(Address,Method) {return At(room);}
 int StreakModule(Address,Method) {return streakModule;}
-Address StreakCreate(Address,Method) {++createdStreaks;return streakRoot?At(streakWidget):0;}
+Address StreakCreate(Address,Method) {
+    ++createdStreaks;
+    resultOrder={1,At(playAgainTransform),2,At(streakTransform)};
+    return streakRoot?At(streakWidget):0;
+}
+Address StreakNode(Address child,Method) {assert(child==At(streakWidget));return At(streakNode);}
+Address StreakTransform(Address component,Method) {
+    if(component==At(streakNode)) return At(streakTransform);
+    assert(component==At(playAgainButton));return At(playAgainTransform);
+}
+void StreakMove(Address child,int index,Method) {
+    const auto found=std::find(resultOrder.begin(),resultOrder.end(),child);
+    assert(found!=resultOrder.end());resultOrder.erase(found);
+    resultOrder.insert(resultOrder.begin()+std::clamp(index,0,static_cast<int>(resultOrder.size())),child);
+}
+void StreakFirst(Address child,Method method) {StreakMove(child,0,method);}
+int StreakIndex(Address child,Method) {
+    return static_cast<int>(std::find(resultOrder.begin(),resultOrder.end(),child)-resultOrder.begin());
+}
+void StreakReflow(Address table,Method) {assert(table==At(buttonTable));++resultReflows;}
 void StreakRefresh(Address object,Method) {paintedWins=Get<int>(object,0xA0);}
 void StreakData(Address object,int wins,int module,bool inRoom,int extra,Method) {
     Put(object,0xA0,wins);Put(object,0xAC,module);Put(object,0xA4,inRoom);Put(object,0xA8,extra);
     UiHook(streakRefreshRva)(object,nullptr);
+}
+profile_streak::Functions StreakBindings() {
+    return {StreakRoom,StreakModule,StreakData,StreakNode,StreakTransform,StreakFirst,StreakIndex,StreakMove,StreakReflow};
 }
 void StreakShow(Address object,Method) {
     if(nativeWins<2) return;
@@ -551,7 +578,7 @@ void MemberUpdate(Address, Method) {}
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
     if(count==3) {assert(rvas[0]==0x51B8078);return verified;}
-    if(count==11) {assert(rvas[0]==streakShowRva);return verified;}
+    if(count==17) {assert(rvas[0]==streakShowRva && rvas[16]==0xCF35930);return verified;}
     assert(address == base && count == 44 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
         rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva);
@@ -609,7 +636,7 @@ int main(int argc,char** argv) {
         verified=true;
         profile_display::PublishWinStreak(true,1);
         assert(profile_display::NeedsInstall() && profile_display::State()==Status::Waiting);
-        const profile_streak::Functions streakBindings{StreakRoom,StreakModule,StreakData};
+        const auto streakBindings=StreakBindings();
         assert(profile_streak::Install(base,&streakBindings));
         assert(profile_display::Install(base) && profile_display::State()==Status::Ready);
         std::puts("Native Win Streak installs independently without repeated profile initialization");
@@ -1683,11 +1710,15 @@ int main(int argc,char** argv) {
 
     // A zero real streak creates the game's results child view at shown 1.
     profile_display::PublishWinStreak(true,0);
-    const profile_streak::Functions streakBindings{StreakRoom,StreakModule,StreakData};
+    const auto streakBindings=StreakBindings();
     assert(profile_streak::Install(base,&streakBindings));
+    Put(At(settlement),0xC0,At(settlementView));Put(At(settlement),0xD0,At(settlementView));
+    Put(At(settlementView),0x1A0,At(playAgainButton));Put(At(settlementView),0x470,At(playAgainButton));
+    Put(At(settlementView),0x1A8,At(buttonTable));Put(At(settlementView),0x540,At(buttonTable));
     nativeWins=0;paintedWins=0;streakModule=0;createdStreaks=0;
     UiHook(streakShowRva)(At(settlement),metadata);
     assert(createdStreaks==1 && paintedWins==1 && nativeWins==0);
+    assert((resultOrder==std::vector<Address>{1,At(streakTransform),At(playAgainTransform),2}) && resultReflows==1);
     assert(Get<int>(At(streakWidget),0xA0)==0 && Get<int>(At(streakWidget),0xA8)==0);
     profile_display::PublishWinStreak(true,76);
     nativeWins=15;
@@ -1718,6 +1749,7 @@ int main(int argc,char** argv) {
     paintedWins=0;
     UiHook(0xB875CAC)(At(settlement),metadata);
     assert(paintedWins==12 && Get<int>(At(streakWidget),0xAC)==6 && nativeWins==0);
+    assert((resultOrder==std::vector<Address>{1,At(streakTransform),At(playAgainTransform),2}) && resultReflows==2);
     profile_display::PublishWinStreak(false,1);
     std::puts("Native Win Streak: real results child, zero wins to shown one, original count/bonus restoration, existing child reuse, disable and access loss passed");
 

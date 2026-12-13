@@ -12,6 +12,8 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
+#include "../Hooks/ItemESPProfile.h"
+#include "../../Skin/ThrowableSkins.h"
 
 extern JavaVM* VM;
 
@@ -24,6 +26,12 @@ void LoadConfig() {
     }
 
     Config.ProfileVisual.winStreakEnabled=false;
+    Config.ESPMenu.WeaponItem=false;
+    Config.ESPMenu.WeaponItemDistance=200.f;
+    Config.ExtraMenu.NoSmoke=false;
+    Config.ExtraMenu.BreatheInWater=false;
+    throwable_skins::Clear();
+    throwable_skins::SetEnabled(false);
     std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
     bool splitRanks=false, mpEnabled=false, brEnabled=false;
     int overlayMode=0, mpPoints=10000, brPoints=10000;
@@ -50,6 +58,8 @@ void LoadConfig() {
         else if (key == "ESPMenu.Name") Config.ESPMenu.Name = (valueStr == "1");
         else if (key == "ESPMenu.Distance") Config.ESPMenu.Distance = (valueStr == "1");
         else if (key == "ESPMenu.Count") Config.ESPMenu.Count = (valueStr == "1");
+        else if (key == "ESPMenu.WeaponItem") Config.ESPMenu.WeaponItem = (valueStr == "1");
+        else if (key == "ESPMenu.WeaponItemDistance") Config.ESPMenu.WeaponItemDistance = item_esp::DistanceLimit(std::stof(valueStr));
         else if (key == "ESPMenu.Crosshair") Config.ESPMenu.Crosshair = (valueStr == "1");
         else if (key == "ESPMenu.Aimline") Config.ESPMenu.Aimline = (valueStr == "1");
         else if (key == "ESPMenu.Target") Config.ESPMenu.Target = static_cast<LineTarget>(std::stoi(valueStr));
@@ -94,6 +104,14 @@ void LoadConfig() {
         else if (key == "ExtraMenu.Switch") Config.ExtraMenu.Switch = (valueStr == "1");
         else if (key == "ExtraMenu.Shake") Config.ExtraMenu.Shake = (valueStr == "1");
         else if (key == "ExtraMenu.Flash") Config.ExtraMenu.Flash = (valueStr == "1");
+        else if (key == "ExtraMenu.NoSmoke") Config.ExtraMenu.NoSmoke = (valueStr == "1");
+        else if (key == "ExtraMenu.BreatheInWater") Config.ExtraMenu.BreatheInWater = (valueStr == "1");
+        else if (key == "ThrowableSkins.Enabled") throwable_skins::SetEnabled(valueStr=="1");
+        else if (key.compare(0,sizeof("ThrowableSkins.Selection.")-1,"ThrowableSkins.Selection.")==0) {
+            std::uint32_t base=0,id=0;
+            if(throwable_skins::ParseId(key.substr(sizeof("ThrowableSkins.Selection.")-1),base) && throwable_skins::ParseId(valueStr,id))
+                throwable_skins::Select(base,id);
+        }
         else if (key == "ExtraMenu.Rpd") Config.ExtraMenu.Rpd = (valueStr == "1");
         else if (key == "ExtraMenu.Hit") Config.ExtraMenu.Hit = (valueStr == "1");
         else if (key == "ExtraMenu.HitboxScale") Config.ExtraMenu.HitboxScale = hitbox::NormalizeScale(std::stof(valueStr));
@@ -163,6 +181,8 @@ void SaveConfig() {
     file << "ESPMenu.Name " << Config.ESPMenu.Name << "\n";
     file << "ESPMenu.Distance " << Config.ESPMenu.Distance << "\n";
     file << "ESPMenu.Count " << Config.ESPMenu.Count << "\n";
+    file << "ESPMenu.WeaponItem " << Config.ESPMenu.WeaponItem << "\n";
+    file << "ESPMenu.WeaponItemDistance " << item_esp::DistanceLimit(Config.ESPMenu.WeaponItemDistance) << "\n";
     file << "ESPMenu.Crosshair " << Config.ESPMenu.Crosshair << "\n";
     file << "ESPMenu.Aimline " << Config.ESPMenu.Aimline << "\n";
     file << "ESPMenu.Target " << Config.ESPMenu.Target << "\n";
@@ -201,6 +221,11 @@ void SaveConfig() {
     file << "ExtraMenu.Switch " << Config.ExtraMenu.Switch << "\n";
     file << "ExtraMenu.Shake " << Config.ExtraMenu.Shake << "\n";
     file << "ExtraMenu.Flash " << Config.ExtraMenu.Flash << "\n";
+    file << "ExtraMenu.NoSmoke " << Config.ExtraMenu.NoSmoke << "\n";
+    file << "ExtraMenu.BreatheInWater " << Config.ExtraMenu.BreatheInWater << "\n";
+    file << "ThrowableSkins.Enabled " << throwable_skins::Enabled() << "\n";
+    for(const auto& selection:throwable_skins::Selections())
+        file << "ThrowableSkins.Selection." << selection.first << " " << selection.second << "\n";
     file << "ExtraMenu.Rpd " << Config.ExtraMenu.Rpd << "\n";
     file << "ExtraMenu.Hit " << Config.ExtraMenu.Hit << "\n";
     file << "ExtraMenu.HitboxScale " << hitbox::NormalizeScale(Config.ExtraMenu.HitboxScale) << "\n";

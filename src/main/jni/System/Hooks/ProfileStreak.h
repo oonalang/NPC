@@ -16,6 +16,12 @@ struct Functions {
     Address (*room)(Address, Method) = nullptr;
     int (*module)(Address, Method) = nullptr;
     void (*setData)(Address, int, int, bool, int, Method) = nullptr;
+    Address (*node)(Address, Method) = nullptr;
+    Address (*transform)(Address, Method) = nullptr;
+    void (*firstSibling)(Address, Method) = nullptr;
+    int (*siblingIndex)(Address, Method) = nullptr;
+    void (*setSiblingIndex)(Address, int, Method) = nullptr;
+    void (*reposition)(Address, Method) = nullptr;
 };
 bool Ready() noexcept;
 bool Install(Address base, const Functions* bindings = nullptr) noexcept;

@@ -16,6 +16,8 @@ The icon, information panel and effect refreshes use the selected count during
 their render and restore the controller's original count afterward. The setting
 applies when the native results UI opens or refreshes. No screen-space counter
 is drawn. Account streaks, bonus score, XP and rewards keep their original data.
+Forced zero-streak children use the native sibling order and table reflow so
+the widget appears immediately left of **Play Again** in MP and BR results.
 
 Names support 39 printable UTF-8 bytes and levels support 1–500. These settings
 target the room nameplate and the own leaderboard record. They save alongside

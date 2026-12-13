@@ -447,6 +447,7 @@ void ValidateTouch() {
 void ValidateBindings() {
     Config = {}; assert(Config.ExtraMenu.PickupRange == 1 && Config.ExtraMenu.HitboxScale == 1);
     assert(!lite_ui::EspEnabled()); Config.ESPMenu.EspStyle = EspStyle3DSphere; assert(lite_ui::EspEnabled());
+    Config={};Config.ESPMenu.WeaponItem=true;assert(lite_ui::EspEnabled());
     Config = {}; state = {}; view.ready = view.authorized = true; state.tab = lite_ui::Tab::Esp;
     auto& io = ImGui::GetIO(); io.DisplaySize = {1280,720};
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen); Frame(); Frame();

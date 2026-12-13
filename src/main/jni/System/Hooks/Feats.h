@@ -8,6 +8,7 @@
 #include "Pickup.h"
 #include "Hitbox.h"
 #include "RedWallhack.h"
+#include "LocalEffects.h"
 #include <cstring>
 #include "../../BlueprintTierFilter.h"
 #include <string>
@@ -162,17 +163,6 @@ inline float GetAssitAimSpeed(void * instance, Vector3 assistCentorPos, float as
         }
     }
     return orig_GetAssitAimSpeed(instance, assistCentorPos, assistDis, dis, angle, isPVE, gamepadInput);
-}
-
-//-- Anti Flashbang
-inline void (*orig_OnFlashBangExplode)(void *, int, float, float, float) = nullptr;
-inline void hook_OnFlashBangExplode(void *instance, int weaponItemID, float whiteTime, float whiteAlphaTime, float initIntensity) {
-    if (instance != nullptr && Config.ExtraMenu.Flash) {
-        whiteTime = 0.1f;
-        whiteAlphaTime = 0.1f;
-        initIntensity = 0.1f;
-    }
-    orig_OnFlashBangExplode(instance, weaponItemID, whiteTime, whiteAlphaTime, initIntensity);
 }
 
 //-- Firerate Speed
@@ -867,35 +857,6 @@ float InputSettingConfig_Instant_GetMainCameraFov_3p(void *instance) {
     return oInputSettingConfig_Instant_GetMainCameraFov_3p(instance);
 }
 
-//-- No Smoke
-inline bool NameHasSmokeToken(const char *name)
-{
-    if (!name)
-        return false;
-
-    std::string s(name);
-    for (char &c : s) {
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
-    }
-
-    return s.find("smoke") != std::string::npos ||
-           s.find("smog") != std::string::npos ||
-           s.find("smk") != std::string::npos;
-}
-
-inline String *(*UnityObject_get_name)(void *instance) = nullptr;
-inline void (*orig_GameObjectSetActive)(void *instance, bool value) = nullptr;
-inline void hook_GameObjectSetActive(void *instance, bool value)
-{
-    if (Config.ExtraMenu.NoSmoke && value && instance && UnityObject_get_name) {
-        String *name = UnityObject_get_name(instance);
-        if (name && NameHasSmokeToken(name->CString()))
-            value = false;
-    }
-    return orig_GameObjectSetActive(instance, value);
-}
-
 
    //-- Unlimited Fly
 inline bool (*orig_CheckForwardValid)(void *) = nullptr;
@@ -990,8 +951,8 @@ inline void InitializeAllHooks() {
     //-- Aim Assist
     LICENSE_HOOK_LIB("libunity.so", "0x66BD7F0", GetAssitAimSpeed, orig_GetAssitAimSpeed);
 
-    //-- Anti Flashbang
-    LICENSE_HOOK_LIB("libunity.so", "0x53BC2E8", hook_OnFlashBangExplode, orig_OnFlashBangExplode);
+    //-- Local flash/smoke rendering and local swimming oxygen.
+    local_effects::Install(static_cast<std::uintptr_t>(m_unity));
     
     //-- Firerate Speed
     LICENSE_HOOK_LIB("libunity.so", "0x54AC7A0", get_FireBoltTime, orig_get_FireBoltTime);
@@ -1060,14 +1021,6 @@ inline void InitializeAllHooks() {
 
 
 
-    //-- No smoke
-    UnityObject_get_name = reinterpret_cast<String *(*)(void *)>(
-          getAbsoluteAddress("libunity.so", 0x5302EA4));
-
-    DobbyHook((void *)getAbsoluteAddress("libunity.so", 0x52E8EC0),
-          (void *)&hook_GameObjectSetActive,
-          (void **)&orig_GameObjectSetActive);
-          
     //-- Throwable Alert      
     DobbyHook((void *)getAbsoluteAddress("libunity.so", ThrowAlertCfg::TickRva),
           (void *)&hook_WeaponProjectileTick,

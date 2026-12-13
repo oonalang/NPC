@@ -14,7 +14,8 @@ constexpr Address showRva = 0xB864750, createRva = 0xB86632C, refreshRva = 0xB5A
 constexpr Address brShowRva = 0xB875CAC, brCreateRva = 0xB876A1C;
 constexpr Address iconRva = 0xB5A5470, infoRva = 0xB5A5534, fxRva = 0xB5A577C;
 constexpr Address entrypoints[]{showRva, createRva, refreshRva, 0xB865B38, 0xB6ECE20, 0xB5A5310,
-    brShowRva, brCreateRva, iconRva, infoRva, fxRva};
+    brShowRva, brCreateRva, iconRva, infoRva, fxRva,
+    0xBCD1AB0, 0x52DAEC4, 0x53503D8, 0x535043C, 0x5350410, 0xCF35930};
 Refresh originalShow = nullptr, originalRefresh = nullptr;
 Getter originalCreate = nullptr;
 Refresh originalBrShow = nullptr;
@@ -71,6 +72,24 @@ void RefreshView(Address instance, Method method) { Render(instance, method, ori
 void RefreshIcon(Address instance, Method method) { Render(instance, method, originalIcon); }
 void RefreshInfo(Address instance, Method method) { Render(instance, method, originalInfo); }
 void RefreshFx(Address instance, Method method) { Render(instance, method, originalFx); }
+void PlaceBeforePlayAgain(Address parent, Address child, bool br) {
+    if (!functions.node || !functions.transform || !functions.firstSibling ||
+        !functions.siblingIndex || !functions.setSiblingIndex || !functions.reposition) return;
+    Address view = 0, button = 0, table = 0;
+    if (!managed_read::Read(parent, br ? 0xD0 : 0xC0, view) ||
+        !managed_read::Read(view, br ? 0x470 : 0x1A0, button) || !button ||
+        !managed_read::Read(view, br ? 0x540 : 0x1A8, table) || !table) return;
+    const auto node = functions.node(child, nullptr);
+    const auto childTransform = node ? functions.transform(node, nullptr) : 0;
+    const auto buttonTransform = functions.transform(button, nullptr);
+    if (!childTransform || !buttonTransform) return;
+    // Match the native settlement ordering: move to the front before reading
+    // the button index, then insert immediately before that button and reflow.
+    functions.firstSibling(childTransform, nullptr);
+    const int index = functions.siblingIndex(buttonTransform, nullptr);
+    if (index > 0) functions.setSiblingIndex(childTransform, index - 1, nullptr);
+    functions.reposition(table, nullptr);
+}
 void ShowResults(Address instance, Method method, bool br, Refresh original) {
     ShowContext context(instance);
     if (original) original(instance, method);
@@ -82,7 +101,10 @@ void ShowResults(Address instance, Method method, bool br, Refresh original) {
     // The native factory attaches the real child view to this results window.
     // No account streak, bonus score, XP, or matchmaking record is edited.
     const auto child = br ? CreateBr(instance, nullptr) : Create(instance, nullptr);
-    if (child) functions.setData(child, 0, module, false, 0, nullptr);
+    if (child) {
+        functions.setData(child, 0, module, false, 0, nullptr);
+        PlaceBeforePlayAgain(instance, child, br);
+    }
 }
 void Show(Address instance, Method method) { ShowResults(instance, method, false, originalShow); }
 void ShowBr(Address instance, Method method) { ShowResults(instance, method, true, originalBrShow); }
@@ -99,7 +121,12 @@ bool Install(Address base, const Functions* bindings) noexcept {
         functions = bindings ? *bindings : Functions{
             reinterpret_cast<Getter>(base + 0xB865B38),
             reinterpret_cast<int(*)(Address, Method)>(base + 0xB6ECE20),
-            reinterpret_cast<void(*)(Address, int, int, bool, int, Method)>(base + 0xB5A5310)};
+            reinterpret_cast<void(*)(Address, int, int, bool, int, Method)>(base + 0xB5A5310),
+            reinterpret_cast<Getter>(base + 0xBCD1AB0), reinterpret_cast<Getter>(base + 0x52DAEC4),
+            reinterpret_cast<Refresh>(base + 0x53503D8),
+            reinterpret_cast<int(*)(Address, Method)>(base + 0x535043C),
+            reinterpret_cast<void(*)(Address, int, Method)>(base + 0x5350410),
+            reinterpret_cast<Refresh>(base + 0xCF35930)};
         if (!functions.room || !functions.module || !functions.setData) return false;
         verifiedBase = base;
     }
