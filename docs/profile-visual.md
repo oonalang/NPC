@@ -25,3 +25,13 @@ rank/level selection are covered by tests/profile_visual_test.cpp.
 
 Run `tests/run-profile-visual-tests.sh` for the host-side regression test.
 An Android build and on-device visual inspection are still required.
+
+The local Legendary emblem preview automatically upgrades at **10,000 displayed
+rank points** (inclusive) when Legendary is selected. At 9,999 or fewer, it
+shows a standard shield; at 10,000 or more, the overlay shows a stylized
+gold-winged/red emblem and a 10K+ indicator. This vector approximation is not
+the official game badge texture. It has no effect on CODM's built-in rank sprites.
+
+The separate Top 5,000 status in CODM depends on actual leaderboard placement,
+not a fixed point threshold. The manually controlled #1 text is independent
+and does not change the emblem automatically.

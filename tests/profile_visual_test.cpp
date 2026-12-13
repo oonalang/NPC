@@ -13,6 +13,13 @@ int main() {
     assert(std::strcmp(TierName(6),"Legendary")==0);
     assert(std::strcmp(TierName(-1),"Rookie")==0);
     assert(std::strcmp(ModeName(0),"MP")==0 && std::strcmp(ModeName(1),"BR")==0);
+    assert(EmblemFor(6,7999)==LegendaryEmblem::Standard);
+    assert(EmblemFor(6,9999)==LegendaryEmblem::Standard);
+    assert(EmblemFor(6,10000)==LegendaryEmblem::TenThousand);
+    assert(EmblemFor(6,10001)==LegendaryEmblem::TenThousand);
+    assert(EmblemFor(6,MaxPoints)==LegendaryEmblem::TenThousand);
+    assert(EmblemFor(5,10000)==LegendaryEmblem::None);
+    assert(EmblemFor(0,MaxPoints)==LegendaryEmblem::None);
     assert(ClampPoints(-1)==0 && ClampPoints(10000000)==MaxPoints);
     assert(ParsePoints(nullptr)==0 && ParsePoints("")==0);
     assert(ParsePoints("0")==0 && ParsePoints("123456")==123456);

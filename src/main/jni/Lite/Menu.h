@@ -20,6 +20,42 @@ namespace lite_ui {
 
 using lite_widgets::Fade;
 
+
+inline void DrawLegendaryEmblem(ImDrawList* draw, ImVec2 center, profile_visual::LegendaryEmblem emblem) {
+    if (!draw || emblem == profile_visual::LegendaryEmblem::None) return;
+    const bool upgraded = emblem == profile_visual::LegendaryEmblem::TenThousand;
+    const ImU32 rim = upgraded ? IM_COL32(250,201,110,255) : IM_COL32(191,178,165,255);
+    draw->AddCircleFilled(center, 17.f, IM_COL32(35,29,37,255), 24);
+    draw->AddCircle(center,17.f,rim,24,2.f);
+    if (upgraded) {
+        const ImVec2 left1[]{ {center.x-9,center.y-7},{center.x-29,center.y-21},
+                              {center.x-24,center.y-3},{center.x-14,center.y+5} };
+        const ImVec2 right1[]{ {center.x+9,center.y-7},{center.x+29,center.y-21},
+                               {center.x+24,center.y-3},{center.x+14,center.y+5} };
+        const ImVec2 left2[]{ {center.x-12,center.y},{center.x-24,center.y-10},
+                              {center.x-19,center.y+10},{center.x-10,center.y+7} };
+        const ImVec2 right2[]{ {center.x+12,center.y},{center.x+24,center.y-10},
+                               {center.x+19,center.y+10},{center.x+10,center.y+7} };
+        draw->AddConvexPolyFilled(left1,4,IM_COL32(250,194,88,255));
+        draw->AddConvexPolyFilled(right1,4,IM_COL32(250,194,88,255));
+        draw->AddConvexPolyFilled(left2,4,IM_COL32(191,109,53,255));
+        draw->AddConvexPolyFilled(right2,4,IM_COL32(191,109,53,255));
+    }
+    const ImVec2 shield[]{ {center.x,center.y-14},{center.x+11,center.y-6},
+                            {center.x+10,center.y+8},{center.x,center.y+16},
+                            {center.x-10,center.y+8},{center.x-11,center.y-6} };
+    draw->AddConvexPolyFilled(shield,6,IM_COL32(58,39,47,255));
+    draw->AddPolyline(shield,6,rim,ImDrawFlags_Closed,2.f);
+    const ImVec2 gem[]{ {center.x,center.y-11},{center.x+7,center.y-1},
+                          {center.x,center.y+10},{center.x-7,center.y-1} };
+    draw->AddConvexPolyFilled(gem,4,upgraded ? IM_COL32(238,50,58,255) : IM_COL32(167,39,59,255));
+    draw->AddPolyline(gem,4,IM_COL32(255,174,136,255),ImDrawFlags_Closed,1.f);
+    if (upgraded) {
+        draw->AddLine({center.x,center.y-10},{center.x,center.y+7},IM_COL32(255,223,168,255),1.5f);
+        draw->AddCircleFilled({center.x,center.y-16},2.2f,IM_COL32(255,218,126,255),8);
+    }
+}
+
 inline void DrawProfileVisualOverlay(ImDrawList* draw, const ImVec2 display, const sConfig::sProfileVisual& config) {
     const bool showName = config.nameEnabled && config.displayName[0];
     const bool showRank = config.rankEnabled;
@@ -39,13 +75,20 @@ inline void DrawProfileVisualOverlay(ImDrawList* draw, const ImVec2 display, con
         y += 24.f;
     }
     if (showRank) {
+        const int points=profile_visual::ParsePoints(config.rankPoints);
+        const auto emblem=profile_visual::EmblemFor(config.rankTier,points);
         char text[90];
         std::snprintf(text,sizeof(text),"%s RANK  %s%s",profile_visual::ModeName(config.rankMode),
                       profile_visual::TierName(config.rankTier),config.topRankEnabled ? "  #1" : "");
-        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),text);
+        draw->AddText({top.x+22.f,y},IM_COL32(240,235,255,255),text);
+        if (emblem != profile_visual::LegendaryEmblem::None && width >= 210.f)
+            DrawLegendaryEmblem(draw,{top.x+width-33.f,y+20.f},emblem);
         y += 24.f;
-        std::snprintf(text,sizeof(text),"RANK POINTS  %d",profile_visual::ParsePoints(config.rankPoints));
-        draw->AddText({top.x + 22.f,y},IM_COL32(218,197,250,255),text);
+        if (emblem == profile_visual::LegendaryEmblem::TenThousand)
+            std::snprintf(text,sizeof(text),"POINTS %d  |  10K+",points);
+        else
+            std::snprintf(text,sizeof(text),"RANK POINTS  %d",points);
+        draw->AddText({top.x+22.f,y},IM_COL32(218,197,250,255),text);
         y += 24.f;
     }
     if (showLevel) {
@@ -862,6 +905,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Input("Exact rank points",Config.ProfileVisual.rankPoints,
                                   sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
                             lite_widgets::Checkbox("Show #1 placement",&Config.ProfileVisual.topRankEnabled);
+                            if (Config.ProfileVisual.rankTier == 6) {
+                                const bool tenK=profile_visual::EmblemFor(6,
+                                    profile_visual::ParsePoints(Config.ProfileVisual.rankPoints)) ==
+                                    profile_visual::LegendaryEmblem::TenThousand;
+                                ImGui::TextDisabled("%s",tenK ?
+                                    "10K+ Legendary emblem active" : "Standard Legendary emblem (upgrade at 10,000)");
+                            }
                         }
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)

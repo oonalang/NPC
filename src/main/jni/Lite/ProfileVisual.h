@@ -83,6 +83,12 @@ inline bool DecodeName(const std::string& value, char (&buffer)[40]) noexcept {
     CopyName(buffer,decoded);
     return true;
 }
+enum class LegendaryEmblem : unsigned char { None, Standard, TenThousand };
+inline LegendaryEmblem EmblemFor(int tier,int points) noexcept {
+    if (ClampTier(tier) != 6) return LegendaryEmblem::None;
+    return ClampPoints(points) >= 10000 ?
+        LegendaryEmblem::TenThousand : LegendaryEmblem::Standard;
+}
 inline const char* TierName(int tier) noexcept {
     constexpr const char* names[]{"Rookie","Veteran","Elite","Pro","Master","Grandmaster","Legendary"};
     return names[ClampTier(tier)];
