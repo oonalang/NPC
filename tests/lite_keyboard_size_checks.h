@@ -17,6 +17,18 @@ void KeyboardTap(int index) {
     io.AddMouseButtonEvent(0,true);KeyboardFrame();
     io.AddMouseButtonEvent(0,false);KeyboardFrame();KeyboardFrame();
 }
+void CheckKeyboardDrag() {
+    auto& io=ImGui::GetIO();
+    auto* window=Find("##keyboard_fixture");
+    const auto initial=window->Pos;
+    const auto start=initial+ImVec2(32,12);
+    io.AddMousePosEvent(start.x,start.y); KeyboardFrame();
+    io.AddMouseButtonEvent(0,true); KeyboardFrame();
+    io.AddMousePosEvent(1,1); KeyboardFrame(); KeyboardFrame();
+    io.AddMouseButtonEvent(0,false); KeyboardFrame(); KeyboardFrame();
+    assert(window->Pos.x==0 && window->Pos.y==0 && initial.y>0);
+    assert(keyboardOpen && !keyboardText[0]);
+}
 void ValidateKeyboard() {
     auto& io=ImGui::GetIO();const bool trickle=io.ConfigInputTrickleEventQueue;lite_touch::Input::Configure(io);
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
@@ -34,6 +46,7 @@ void ValidateKeyboard() {
             const auto key = lite_keyboard::state.keys[lite_keyboard::firstLetter].bounds;
             assert(key.GetWidth() >= 24.f && key.GetHeight() >= 44.f);
         }
+        CheckKeyboardDrag();
         KeyboardTap(lite_keyboard::firstDigit);assert(std::strcmp(keyboardText,"1")==0);
         KeyboardTap(lite_keyboard::caseKey);KeyboardTap(lite_keyboard::firstLetter);assert(std::strcmp(keyboardText,"1Q")==0);
         KeyboardTap(lite_keyboard::caseKey);KeyboardTap(lite_keyboard::firstLetter);assert(std::strcmp(keyboardText,"1Qq")==0);
@@ -68,6 +81,7 @@ void ValidateKeyboard() {
     KeyboardFrame();
     assert(std::fabs(Find("##keyboard_fixture")->Pos.y - target.y) <= 1.f);
     for (int i = 0; i < 10; ++i) KeyboardFrame();
+    CheckKeyboardDrag();
     assert(lite_keyboard::state.keys[lite_keyboard::firstLetter].bounds.GetWidth() == 0.f);
     for (int i = 0; i < 10; ++i) KeyboardTap(lite_keyboard::firstDigit + i);
     assert(std::strcmp(keyboardText, "1234567890") == 0);

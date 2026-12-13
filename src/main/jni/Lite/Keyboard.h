@@ -77,6 +77,8 @@ inline bool Backspace(char* buffer, std::size_t capacity)
 
 struct Key { ImRect bounds{}; };
 struct State {
+    bool dragging = false, moved = false;
+    ImVec2 grab{}, position{};
     ImGuiID owner = 0;
     char* buffer = nullptr;
     std::array<Key, keyCount> keys{};
@@ -245,6 +247,18 @@ inline void Render(const char* id, char* buffer, std::size_t capacity, bool* sho
     if (geom.size.x < 92.f || geom.rowHeight < 8.f)
         return;
     const bool enabled = age > .10f && reveal >= .9f;
+    const auto& io = ImGui::GetIO();
+    if (state.dragging && ImGui::IsMouseDown(0) && ImGui::IsMousePosValid() &&
+        ImGui::IsMouseDragging(0)) {
+        state.position = io.MousePos - state.grab;
+        state.moved = true;
+    }
+    if (state.moved) {
+        const auto limit = io.DisplaySize - geom.size;
+        state.position.x = ImClamp(state.position.x, 0.f, ImMax(0.f, limit.x));
+        state.position.y = ImClamp(state.position.y, 0.f, ImMax(0.f, limit.y));
+        geom.position = state.position;
+    }
     ImGui::SetNextWindowPos(geom.position, ImGuiCond_Always);
     ImGui::SetNextWindowSize(geom.size, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -256,6 +270,20 @@ inline void Render(const char* id, char* buffer, std::size_t capacity, bool* sho
     geom.position = ImGui::GetWindowPos();
     geom.size = ImGui::GetWindowSize();
     DrawFrame(geom, buffer, capacity, progress);
+
+    // Reserve the title strip only. Key swipes and the close button stay independent.
+    ImGui::SetCursorScreenPos(geom.position);
+    ImGui::InvisibleButton("##move_keyboard",
+        {geom.size.x - geom.padding - 36.f * geom.scale, geom.header - 5.f * geom.scale});
+    if (enabled && ImGui::IsItemActivated() && ImGui::IsMouseDown(0)) {
+        state.grab = io.MousePos - geom.position;
+        state.dragging = true;
+    }
+    if (!ImGui::IsItemActive() || !ImGui::IsMouseDown(0)) state.dragging = false;
+    const auto center = geom.position + ImVec2(geom.size.x * .5f, 4.f * geom.scale);
+    const ImVec2 half(20.f * geom.scale, 0.f);
+    ImGui::GetWindowDrawList()->AddLine(center - half, center + half,
+        IM_COL32(190,190,195,170), 2.f * geom.scale);
 
     const auto key = [&](int index, const char* label, ImRect rect, Tone tone = Tone::Letter, Glyph glyph = Glyph::Text) {
         return DrawKey(index, label, rect, geom.scale, now, enabled, animate, tone, glyph);
