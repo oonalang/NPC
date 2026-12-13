@@ -46,6 +46,14 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         # Own-row setter preserves info and tab in x1/x2, renders isMyRank=true.
         0xB8E36D8: "f3 03 02 aa f4 03 01 aa",
         0xB8E37F4: "e0 03 15 aa e1 03 14 aa e3 03 13 aa 22 00 80 52",
+        # Row parameter renderer reads the BR/MP expiry and compares it with
+        # the native timestamp before selecting the seasonal icon variant.
+        0xABB28D0: "9a 66 40 f9",
+        0xABB2A98: "9a 5a 40 f9",
+        0xABB2AB0: "1f 03 1a eb c2 01 00 54",
+        # MP and BR paths pass the record score to the 10K icon helper.
+        0xABB2B68: "e3 23 00 91 e0 03 16 aa e1 03 14 2a 22 00 80 52 45 00 00 14",
+        0xABB2C7C: "e3 23 00 91 e0 03 16 aa e1 03 14 2a 42 00 80 52 24 00 80 52 e5 03 1f aa 36 00 80 52 69 df dc 96",
         # Singleton uses x1 as MethodInfo.
         0xD616718: "f3 03 01 aa",
     }

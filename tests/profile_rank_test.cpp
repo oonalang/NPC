@@ -5,8 +5,11 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <limits>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -71,7 +74,10 @@ std::array<unsigned char, 32> nativeAssets{};
 std::array<unsigned char, 0xA8> rankChild{};
 std::array<unsigned char, 0x1C0> rankView{};
 std::array<unsigned char, 0x60> rankModel{}, rankManager{}, rankTab{}, alternateTab{};
-std::array<unsigned char, 0x40> rankProtocol{};
+std::array<unsigned char, 0x78> rankProtocol{};
+std::array<unsigned char, 0x28> loadedList{};
+std::array<unsigned char, 0x50> loadedItems{};
+std::array<std::array<unsigned char, 0xD0>, 6> loadedPlayers{};
 std::array<unsigned char, 0xD0> selfInfo{}, alternateInfo{}, displayedRow{};
 std::array<unsigned char, 0xD0> showBeforeRow{}, showAfterRow{}, showOtherRow{};
 struct Pair { int rank, score; } rendered{}, renderedLocal{};
@@ -213,6 +219,9 @@ void SelfRow(Address object, Address info, Address tab, Method method) {
     if (selfRowServerUpdate && info) {
         Put(info, 0x5C, 21u);
         Put(info, 0xC0, std::uint64_t{5400});
+        Put(info, 0xB0, std::uint64_t{12345});
+        Put(info, 0x68, 9u);
+        Put(info, 0x64, 10u);
     }
 }
 void ShowRank(Address object, Method method) {
@@ -337,7 +346,28 @@ void ConnectSelfRow() {
     Put(At(selfInfo), 0x68, 0xFFFFFFFFu);
     Put(At(selfInfo), 0xA8, std::uint64_t{0x123456789ABC});
     Put(At(selfInfo), 0xC0, std::uint64_t{5087});
+    Put(At(selfInfo), 0xB0, std::uint64_t{0});
+    Put(At(selfInfo), 0xC8, std::uint64_t{0});
     alternateInfo = selfInfo;
+}
+void ConnectRankList(std::initializer_list<std::pair<unsigned, std::uint64_t>> entries) {
+    assert(entries.size() <= loadedPlayers.size());
+    loadedList.fill(0); loadedItems.fill(0);
+    Put(At(rankProtocol), 0x40, At(loadedList));
+    Put(At(loadedList), 0x10, At(loadedItems));
+    Put(At(loadedList), 0x18, static_cast<int>(entries.size()));
+    Put(At(loadedItems), 0x18, static_cast<Address>(loadedPlayers.size()));
+    int index = 0;
+    for (const auto& entry : entries) {
+        auto& record = loadedPlayers[index];
+        record.fill(0);
+        Put(At(record), 0x24, Get<int>(At(rankProtocol), 0x18));
+        Put(At(record), 0x68, entry.first);
+        Put(At(record), 0xA8, std::uint64_t{0x100} + index);
+        Put(At(record), 0xC0, entry.second);
+        Put(At(loadedItems), 0x20 + sizeof(Address) * index, At(record));
+        ++index;
+    }
 }
 void ResetStores() {
     manager.fill(0); local.fill(0); mp.fill(0); br.fill(0);
@@ -940,6 +970,8 @@ int main() {
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
     assert(displayedRow == expectedRow);
     assert(Get<unsigned>(At(selfInfo), 0x5C) == 21 && Get<std::uint64_t>(At(selfInfo), 0xC0) == 5400);
+    assert(Get<std::uint64_t>(At(selfInfo), 0xB0) == 12345);
+    assert(Get<unsigned>(At(selfInfo), 0x68) == 9 && Get<unsigned>(At(selfInfo), 0x64) == 10);
     selfRowServerUpdate = false;
     selfInfo = originalSelfInfo;
     Publish(true, 0, 10004);
@@ -1143,7 +1175,118 @@ int main() {
     assert(displayedRow == initialZeroIdRow && selfInfo == initialZeroIdRow);
     AssertNativeStores();
     ResetStores();
-    std::puts("Rank self row: local UID only, exact ladder IDs, original position and unrelated bytes, scoped restoration, server updates, native pulse edits/disable/access loss, stale-response guards and configuration retry passed");
+    std::puts("Rank self row: local UID only, exact ladder IDs, scoped restoration, server updates, native pulse edits/disable/access loss, stale-response guards and configuration retry passed");
+
+    ResetStores();
+    ConnectSelfRow();
+    constexpr unsigned noPosition = std::numeric_limits<unsigned>::max();
+    const auto checkPosition = [&](int points, unsigned expected) {
+        const auto native = selfInfo;
+        const auto nativePercent = Get<unsigned>(At(selfInfo), 0x64);
+        const auto otherRows = loadedPlayers;
+        const auto nativeList = loadedList;
+        const auto nativeItems = loadedItems;
+        Publish(true, selectedRankId == 1 ? 1 : 0, points);
+        UiHook(showRankRva)(At(rankChild), metadata);
+        assert(Get<unsigned>(At(displayedRow), 0x68) == expected);
+        assert(Get<unsigned>(At(displayedRow), 0x64) ==
+            (expected == noPosition ? nativePercent : 0));
+        assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == static_cast<unsigned>(points));
+        assert(selfInfo == native && loadedPlayers == otherRows);
+        assert(loadedList == nativeList && loadedItems == nativeItems);
+        AssertNativeStores();
+    };
+    // Equal scores remain ahead of the local insertion. A missing top page
+    // cannot establish a position above the first loaded row.
+    ConnectRankList({{17, 20000}, {18, 19500}, {19, 19021}, {20, 17980}});
+    checkPosition(19021, 20);
+    checkPosition(19022, 19);
+    checkPosition(19700, 18);
+    checkPosition(21000, noPosition);
+    checkPosition(17000, noPosition);
+
+    // Use the native rank numbering, whether its first entry is zero or one.
+    ConnectRankList({{0, 23000}, {1, 20000}, {2, 17980}});
+    checkPosition(19021, 2);
+    checkPosition(24000, 0);
+    ConnectRankList({{1, 23000}, {2, 20000}, {3, 17980}});
+    checkPosition(24000, 1);
+    Put(At(rankProtocol), 0x20, 1);
+    checkPosition(24000, noPosition);
+    Put(At(rankProtocol), 0x20, 0);
+
+    // Gaps, stale categories, invalid lengths and incomplete tied ranges
+    // leave the native position intact instead of inventing a precise rank.
+    ConnectRankList({{17, 20000}, {20, 17980}});
+    checkPosition(19021, noPosition);
+    ConnectRankList({{17, 20000}, {18, 19021}, {20, 17980}});
+    checkPosition(19021, noPosition);
+    ConnectRankList({{17, 17980}, {18, 20000}});
+    checkPosition(19021, noPosition);
+    ConnectRankList({{17, 20000}, {18, 17980}});
+    Put(At(loadedPlayers[1]), 0x24, 1);
+    checkPosition(19021, noPosition);
+    Put(At(loadedPlayers[1]), 0x24, 2);
+    Put(At(loadedItems), 0x18, Address{1});
+    checkPosition(19021, noPosition);
+
+    // The existing own row is removed before calculating its new position.
+    Put(At(selfInfo), 0x68, 18u);
+    ConnectRankList({{17, 23000}, {18, 22000}, {19, 21000}, {20, 20000}, {21, 18000}});
+    Put(At(loadedPlayers[1]), 0xA8, Get<std::uint64_t>(At(selfInfo), 0xA8));
+    checkPosition(19021, 20);
+    Put(At(selfInfo), 0x68, noPosition);
+
+    // Updates to the loaded scores invalidate a placement even if the user
+    // leaves the same points entered. Stable data does not replay the row.
+    ConnectRankList({{17, 20000}, {18, 19500}, {19, 18000}});
+    checkPosition(19021, 19);
+    const auto beforeLoadedUpdate = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeLoadedUpdate);
+    Put(At(loadedPlayers[1]), 0xC0, std::uint64_t{19000});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeLoadedUpdate + 1 && Get<unsigned>(At(displayedRow), 0x68) == 18);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeLoadedUpdate + 1);
+    Publish(false, 0, 19021);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(displayedRow == selfInfo);
+
+    // Native effect eligibility comes from a bracketing peer, independently
+    // for MP and BR. Clearing the peer expiry removes the preview style.
+    ConnectSelfRow();
+    ConnectRankList({{17, 20000}, {18, 19021}, {19, 17980}});
+    Put(At(loadedPlayers[2]), 0xB0, std::uint64_t{90000});
+    checkPosition(19021, 19);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xB0) == 90000);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC8) == 0);
+    const auto beforePeerEffectChange = selfRowCalls;
+    Put(At(loadedPlayers[2]), 0xB0, std::uint64_t{0});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforePeerEffectChange + 1);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xB0) == 0);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforePeerEffectChange + 1);
+    selectedRankId = 1;
+    Put(At(rankProtocol), 0x18, 1);
+    Put(At(selfInfo), 0x24, 1);
+    ConnectRankList({{17, 20000}, {18, 17980}});
+    Put(At(loadedPlayers[1]), 0xC8, std::uint64_t{91000});
+    Put(At(loadedPlayers[1]), 0xB0, std::uint64_t{92000});
+    checkPosition(19021, 18);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xB0) == 0);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC8) == 91000);
+    const auto beforeExpiryUpdate = selfRowCalls;
+    Put(At(selfInfo), 0xC8, std::uint64_t{12345});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeExpiryUpdate + 1);
+    assert(Get<std::uint64_t>(At(selfInfo), 0xC8) == 12345);
+    Publish(false, 1, 19021);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(displayedRow == selfInfo);
+    ResetStores();
+    std::puts("Leaderboard preview: native MP/BR peer icon expiry, loaded score placement, ties, gaps, original own row removal, live edits, idle stability and restoration passed");
 
     Publish(false, 0, 0);
     profile_rank::Publish(true, 10000, true, 23000);

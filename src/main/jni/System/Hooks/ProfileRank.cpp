@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <limits>
 #include <mutex>
 
 namespace profile_rank {
@@ -483,25 +484,100 @@ public:
 
 struct SelfSource {
     int rankId = 0, mode = -1;
-    std::uint32_t level = 0;
-    std::uint64_t score = 0, player = 0;
+    std::uint32_t level = 0, position = 0, percent = 0;
+    std::uint64_t score = 0, player = 0, effectExpiry = 0;
 };
 bool ReadSelfSource(Address info, SelfSource& source, int contextId = 0) {
     if (!managed_read::Read(info, 0x24, source.rankId) ||
         !managed_read::Read(info, 0xA8, source.player) ||
         !managed_read::Read(info, 0xC0, source.score)) return false;
     source.mode = RankMode(source.rankId ? source.rankId : contextId);
-    return source.mode < 0 || managed_read::Read(info,
-        source.mode == 1 ? 0x58 : 0x5C, source.level);
+    return source.mode < 0 ||
+        (managed_read::Read(info, source.mode == 1 ? 0x58 : 0x5C, source.level) &&
+         managed_read::Read(info, source.mode == 1 ? 0xC8 : 0xB0, source.effectExpiry) &&
+         managed_read::Read(info, 0x68, source.position) &&
+         managed_read::Read(info, 0x64, source.percent));
 }
+
+constexpr auto unknownPosition = std::numeric_limits<std::uint32_t>::max();
+
+struct LeaderboardPreview {
+    std::uint32_t position = unknownPosition;
+    std::uint64_t effectExpiry = 0;
+    bool operator==(const LeaderboardPreview& other) const {
+        return position == other.position && effectExpiry == other.effectExpiry;
+    }
+};
+
+// Resolve only a position bracketed by adjacent loaded scores, or ahead of
+// the first row on the first page. Keep the protocol's native rank convention.
+LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, int points) {
+    Address list = 0, items = 0;
+    int category = 0, page = -1, count = 0, version = 0;
+    std::uintptr_t capacity = 0;
+    if (!managed_read::Read(protocol, 0x18, category) || RankMode(category) != self.mode ||
+        (self.rankId && self.rankId != category) ||
+        !functions.rankId || functions.rankId(0, nullptr) != category ||
+        !managed_read::Read(protocol, 0x20, page) ||
+        !managed_read::Read(protocol, 0x40, list) ||
+        !managed_read::Read(list, 0x10, items) ||
+        !managed_read::Read(list, 0x18, count) || count < 1 || count > 10000 ||
+        !managed_read::Read(list, 0x1C, version) ||
+        !managed_read::Read(items, 0x18, capacity) || capacity < static_cast<unsigned>(count))
+        return {};
+
+    std::uint32_t upper = unknownPosition, lower = unknownPosition;
+    std::uint32_t previousRank = 0;
+    std::uint64_t previousScore = 0, lowerExpiry = 0;
+    bool havePrevious = false, startsAtTop = false;
+    for (int index = 0; index < count; ++index) {
+        Address record = 0;
+        int rankId = 0;
+        std::uint32_t rank = 0;
+        std::uint64_t score = 0, player = 0, expiry = 0;
+        if (!managed_read::Read(items, 0x20 + sizeof(Address) * index, record) ||
+            !managed_read::Read(record, 0x24, rankId) || (rankId && rankId != category) ||
+            !managed_read::Read(record, 0x68, rank) || rank == unknownPosition ||
+            !managed_read::Read(record, 0xC0, score) ||
+            !managed_read::Read(record, 0xA8, player) || !player ||
+            !managed_read::Read(record, self.mode == 1 ? 0xC8 : 0xB0, expiry))
+            return {};
+        if (index == 0) startsAtTop = page == 0 && rank <= 1;
+        if (player == self.player) continue;
+        // Remove the original own-row position before calculating an insertion.
+        if (self.position != unknownPosition && self.position < rank) --rank;
+        if (havePrevious && (rank <= previousRank || score > previousScore))
+            return {};
+        havePrevious = true;
+        previousRank = rank;
+        previousScore = score;
+        if (score >= static_cast<std::uint64_t>(points)) upper = rank;
+        else if (lower == unknownPosition) {
+            lower = rank;
+            lowerExpiry = expiry;
+        }
+    }
+    int finalVersion = 0;
+    if (!managed_read::Read(list, 0x1C, finalVersion) || finalVersion != version)
+        return {};
+    if (lower != unknownPosition &&
+        ((upper == unknownPosition && startsAtTop) ||
+         (upper != unknownPosition && upper + 1 == lower))) return {lower, lowerExpiry};
+    return {};
+}
+
 struct SelfStamp {
     Stamp view;
     Address info = 0, tab = 0;
     SelfSource source;
-    bool Dirty(Address instance, Address record, Address config, Request key, const SelfSource& next) const {
+    LeaderboardPreview preview;
+    bool Dirty(Address instance, Address record, Address config, Request key, const SelfSource& next,
+               const LeaderboardPreview& nextPreview) const {
         return view.Dirty(instance, next.mode, key) || info != record || tab != config ||
             source.rankId != next.rankId || source.level != next.level ||
-            source.score != next.score || source.player != next.player;
+            source.score != next.score || source.player != next.player ||
+            source.effectExpiry != next.effectExpiry || source.position != next.position ||
+            source.percent != next.percent || !(preview == nextPreview);
     }
 };
 thread_local SelfStamp selfStamp;
@@ -509,11 +585,11 @@ thread_local SelfStamp selfStamp;
 struct SelfContext;
 thread_local const SelfContext* selfContext = nullptr;
 struct SelfContext {
-    Address instance, info;
+    Address instance, info, protocol;
     int rankId;
     const SelfContext* previous;
-    SelfContext(Address view, Address record, int selected)
-        : instance(view), info(record), rankId(selected), previous(selfContext) { selfContext = this; }
+    SelfContext(Address view, Address record, int selected, Address owner)
+        : instance(view), info(record), protocol(owner), rankId(selected), previous(selfContext) { selfContext = this; }
     ~SelfContext() { selfContext = previous; }
 };
 
@@ -542,21 +618,37 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
         if (projection.enabled && projection.projected) {
             ScopedField<std::uint32_t> level;
             ScopedField<std::uint64_t> score;
+            ScopedField<std::uint64_t> expiry;
+            ScopedField<std::uint32_t> position;
+            ScopedField<std::uint32_t> percent;
+            const int points = Points(projection.key);
+            const auto preview = contextId
+                ? PreviewLeaderboard(selfContext->protocol, source, points) : LeaderboardPreview{};
+            // Reuse the neighboring row's native style eligibility when its
+            // loaded position brackets the preview. No timestamp is invented.
+            const auto shownExpiry = preview.position == unknownPosition
+                ? source.effectExpiry : preview.effectExpiry;
             const bool changed = level.Set(info, source.mode == 1 ? 0x58 : 0x5C,
                 static_cast<std::uint32_t>(projection.Rank())) &&
-                score.Set(info, 0xC0, static_cast<std::uint64_t>(Points(projection.key)));
+                score.Set(info, 0xC0, static_cast<std::uint64_t>(points)) &&
+                expiry.Set(info, source.mode == 1 ? 0xC8 : 0xB0, shownExpiry) &&
+                (preview.position == unknownPosition ||
+                 (position.Set(info, 0x68, preview.position) && percent.Set(info, 0x64, 0)));
             if (changed) {
                 if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
-                selfStamp = {{instance, projection.key, source.mode}, info, tab, source};
+                selfStamp = {{instance, projection.key, source.mode}, info, tab, source, preview};
                 return;
             }
-            // A failed second write must not render a mixed native/preview pair.
+            // Restore every field before falling back after a failed write.
             level.Restore();
             score.Restore();
+            expiry.Restore();
+            position.Restore();
+            percent.Restore();
         }
     }
     if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
-    selfStamp = {{instance, 0, source.mode}, info, tab, source};
+    selfStamp = {{instance, 0, source.mode}, info, tab, source, {}};
 }
 
 void ShowSelfList(Address controller, Method method) {
@@ -569,9 +661,9 @@ void ShowSelfList(Address controller, Method method) {
         managed_read::Read(protocol, 0x28, info) &&
         managed_read::Read(info, 0x24, recordId) && (!recordId || recordId == protocolId);
     // Cover the native initial own-row call even if the parent timer pauses.
-    // Context supplies only the category for this view/record pair. Other
+    // Context supplies the category and loaded scores for this view/record pair. Other
     // rows run through their unchanged native renderers.
-    SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0);
+    SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0, valid ? protocol : 0);
     if (originalSelfList) originalSelfList(controller, method);
 }
 
@@ -595,10 +687,11 @@ void RefreshSelf(Address detail) {
     const Address tab = functions.rankTab(model, mode, tabIndex, nullptr);
     if (!view || !tab) return;
     const Request desired = IsLocalPlayer(source.player) ? Desired(source.mode) : 0;
-    if (selfStamp.Dirty(view, info, tab, desired, source)) {
+    const auto preview = desired ? PreviewLeaderboard(protocol, source, Points(desired)) : LeaderboardPreview{};
+    if (selfStamp.Dirty(view, info, tab, desired, source, preview)) {
         // Some server records omit their redundant rank_id. Only this live,
         // selected protocol/view relationship can supply the missing context.
-        SelfContext context(view, info, protocolId);
+        SelfContext context(view, info, protocolId, protocol);
         SetSelf(view, info, tab, nullptr);
     }
 }

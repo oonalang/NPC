@@ -216,9 +216,20 @@ The leaderboard's own summary uses
 `RankRoomRankListDetailView.SetMyRankInfo`. It reads a `RankPlayerInfo`
 protocol record separately from the ladder stores. The wrapper supplies the
 selected ladder level and `uint64 rank_value` only while the original own-row
-renderer runs, then restores the record. It preserves player identity, actual
-leaderboard position, rank percentage and every unrelated field. Generic list
-row renderers are unchanged.
+renderer runs, then restores the record. With adjacent loaded scores around
+the entered points, it also previews the insertion position in the bottom own
+summary. Equal scores stay ahead of the insertion. A score above the first
+entry can use its position only on the first page. Gaps, missing pages and
+scores below the loaded range retain the native position.
+
+The same bracketing entry supplies the mode-specific visual effect expiry.
+The native row renderer uses that expiry to select its seasonal badge style.
+Points alone do not enable a special seasonal effect. MP and BR expiries are
+handled separately. The source record and loaded list are restored or left
+untouched after rendering. The scrolling list keeps its server ordering.
+The calculated numbered position suppresses the original percentage for that
+render. Player identity and unrelated fields keep their native values.
+Changes to loaded placement or effect eligibility invalidate the row preview.
 
 Exact rank IDs select the supported tier categories.
 
@@ -301,7 +312,10 @@ season and DMZ, and confirm that no preview history is applied there.
 
 For lobby and leaderboard acceptance, set MP points, return to its lobby and
 open the tier leaderboard. Check that the own summary badge/name/score agree
-with the displayed rank while actual position and other players stay native.
+with the displayed rank. Load adjacent entries around the edited score and
+check the calculated position and seasonal style in the bottom summary.
+Check ties, a missing page and the scrolling list's original order. With no
+valid score bracket, the summary retains its original position and expiry.
 Repeat with BR, edit points while the views are open, and disable the override.
 Check server/friends tabs and an unrelated leaderboard category. Reopen a view
 if its underlying timer is paused. Confirm that the original own summary and
