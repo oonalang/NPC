@@ -21,6 +21,7 @@ using IconSetter = void(*)(Address, Address, Method);
 using InitializeView = void(*)(Address, int, Method);
 using SetEntrance = void(*)(Address, int, Address, Method);
 using SetSelfRow = void(*)(Address, Address, Address, Method);
+using SetMemberRow = void(*)(Address, Address, int, Address, int, bool, int, Method);
 constexpr Address base = 0x100000;
 constexpr Address localRva = 0x6F94FF4, mpRva = 0x6F99990, brRva = 0x6F96A7C;
 constexpr Address lobbyMpRva = 0x72601DC, lobbyBrRva = 0x7260B0C;
@@ -30,11 +31,14 @@ constexpr Address lobbyFxRva = 0x72614B8, detailFxRva = 0x6303330;
 constexpr Address rewardRva = 0x62F36C0;
 constexpr Address entranceRva = 0x7260130, selfRowRva = 0xB8E36C8;
 constexpr Address showRankRva = 0xABD8E44;
+constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
+constexpr Address memberSetterRva = 0x5F63AD0, memberUpdateRva = 0x5F678D0;
 constexpr Address detailMpIconRva = 0x63029BC, detailBrIconRva = 0x63048A8, detailInitRva = 0x62F9344;
 
 namespace {
 std::unordered_map<Address, void*> hooks;
 bool verified = false, unsupported = false, failHook = true, configReady = true;
+bool failRoomHook = true;
 bool concurrentServerUpdate = false, nested = false;
 bool lobbyUsesCachedStores = false;
 bool publishDuringRender = false;
@@ -68,6 +72,14 @@ std::array<unsigned char, 0x100> mp{}, br{};
 std::array<unsigned char, 0x150> detail{};
 std::array<unsigned char, 0xA0> room{};
 std::array<unsigned char, 0x300> view{};
+std::array<unsigned char, 0x200> arcade{};
+std::array<unsigned char, 0x360> member{};
+std::array<unsigned char, 0x1B8> groupInfo{}, shownGroup{};
+int arcadeMode = 1, memberCalls = 0;
+int lastMemberType = 0, lastMemberPosition = 0, lastMemberContext = 0;
+bool lastMemberDynamic = false;
+Address lastMemberHandler = 0;
+Method lastMemberMethod = nullptr;
 std::array<unsigned char, 0xE8> entrance{};
 std::array<unsigned char, 0x80> mpConfig{}, brConfig{}, staleConfig{};
 std::array<unsigned char, 32> nativeAssets{};
@@ -403,11 +415,32 @@ void AssertNativeStores() {
 void Publish(bool enabled, int mode, int score) {
     profile_display::Publish(enabled && mode == 0, score, enabled && mode == 1, score, false, 1, false, "");
 }
+Address ArcadeEntrance(Address object, Method) { return Get<Address>(object, 0x2F8); }
+bool ArcadeMpRoom(Address, Method) { return arcadeMode == 1; }
+bool ArcadeBrRoom(Address, Method) { return arcadeMode == 2; }
+void ArcadeMp(Address object, Method) {
+    assert(object == At(arcade));
+    rendered = Get<Pair>(Get<Address>(object, 0x1B0), 0x38);
+}
+void ArcadeBr(Address object, Method) {
+    assert(object == At(arcade));
+    rendered = Get<Pair>(Get<Address>(object, 0x1B8), 0x18);
+}
+void MemberSet(Address object, Address info, int type, Address handler, int position,
+               bool dynamic, int context, Method method) {
+    ++memberCalls;
+    Put(object, 0x210, info); Put(object, 0x218, handler);
+    Put(object, 0x224, context); Put(object, 0x318, dynamic);
+    if (info) std::memcpy(shownGroup.data(), reinterpret_cast<void*>(info), shownGroup.size());
+    lastMemberType = type; lastMemberHandler = handler; lastMemberPosition = position;
+    lastMemberDynamic = dynamic; lastMemberContext = context; lastMemberMethod = method;
+}
+void MemberUpdate(Address, Method) {}
 }
 
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
-    assert(address == base && count == 30 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
+    assert(address == base && count == 37 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
         rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva);
     failure = unsupported ? "Unsupported game library build ID" : verified ? nullptr : "Waiting for game library";
@@ -436,16 +469,21 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
         case entranceRva: *original = reinterpret_cast<void*>(Entrance); break;
         case selfRowRva: *original = reinterpret_cast<void*>(SelfRow); break;
         case showRankRva: *original = reinterpret_cast<void*>(ShowRank); break;
+        case arcadeMpRva: *original = reinterpret_cast<void*>(ArcadeMp); break;
+        case arcadeBrRva: *original = reinterpret_cast<void*>(ArcadeBr); break;
+        case memberSetterRva: *original = reinterpret_cast<void*>(MemberSet); break;
+        case memberUpdateRva: *original = reinterpret_cast<void*>(MemberUpdate); break;
         default: assert(false && "Do not patch the tiny getters or the level getter for rank-only display");
     }
     if (rva == detailBrRva && failHook) return -1;
+    if (rva == arcadeMpRva && failRoomHook) return -1;
     hooks[rva] = replacement;
     return 0;
 }
 
 int main() {
     using profile_display::Status;
-    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager, LobbyEntrance, RankManager, RankTab, RankId};
+    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager, LobbyEntrance, RankManager, RankTab, RankId, ArcadeEntrance, ArcadeMpRoom, ArcadeBrRoom};
     ResetStores();
     assert(!profile_rank::Install(base, &functions) && hookCalls == 0);
     Publish(true, 0, 10000);
@@ -454,13 +492,21 @@ int main() {
     unsupported = true;
     assert(!profile_rank::Install(base, &functions) && profile_display::State() == Status::Unsupported);
     unsupported = false; verified = true;
-    assert(!profile_rank::Install(base, &functions) && hookCalls == 18 && profile_display::State() == Status::HookFailed);
-    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 18);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 22 && profile_display::State() == Status::HookFailed);
+    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 22);
     failHook = false;
-    assert(profile_rank::Install(base, &functions) && hookCalls == 19);
-    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 19);
-    assert(!profile_display::Install(base + 4096) && hookCalls == 19);
-    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 18);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 24);
+    assert(profile_rank::State() == Status::Waiting);
+    UiHook(detailMpRva)(At(detail), nullptr);
+    assert(rendered.score == 10000); // A room-hook retry keeps the Ranked display usable.
+    Publish(true, 0, 10001);
+    failRoomHook = false;
+    assert(profile_rank::Install(base, &functions) && hookCalls == 25);
+    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 25);
+    assert(!profile_display::Install(base + 4096) && hookCalls == 25);
+    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 22);
+    Publish(true, 0, 10000);
+    lookupCalls = 0;
 
     const Method metadata = &functions;
     const auto nativeLocal = local;
@@ -894,6 +940,108 @@ int main() {
     AssertNativeStores();
     assert(entranceCalls > 0);
     std::puts("Rank lobby: public entrance cached reads, callback and metadata forwarding, nested publication, MP/BR and DMZ isolation, disabled restoration passed");
+
+    // The alternate room entrance reads cached stores directly. It must also
+    // refresh when the older entrance is absent from the current room view.
+    ResetStores();
+    arcade.fill(0);
+    Put(At(view), 0x2E8, Address{0});
+    Put(At(view), 0x2F8, At(arcade));
+    Put(At(arcade), 0x1B0, At(mp)); Put(At(arcade), 0x1B8, At(br));
+    Put(At(arcade), 0x1E8, At(local));
+    arcadeMode = 1;
+    profile_rank::Publish(true, 19021, true, 23000);
+    UiHook(arcadeMpRva)(At(arcade), metadata);
+    assert(rendered.score == 19021 && rendered.rank == 35);
+    AssertNativeStores();
+    arcadeMode = 2;
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 23000 && rendered.rank == 78);
+    AssertNativeStores();
+    profile_rank::Publish(true, 19500, true, 24000);
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 24000);
+    Publish(false, 1, 0);
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 2800 && rendered.rank == 10);
+    arcadeMode = 1;
+    Publish(true, 0, 19500);
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 19500);
+    license_test::allowed = false;
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 5087);
+    license_test::allowed = true;
+    configReady = false;
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 5087);
+    configReady = true;
+    UiHook(roomRva)(At(room), metadata);
+    assert(rendered.score == 19500);
+    AssertNativeStores();
+
+    // The nameplate receives a room protocol record, independent of both
+    // ladder datastores. Repaint its local item through the native setter.
+    const auto setMember = reinterpret_cast<SetMemberRow>(hooks.at(memberSetterRva));
+    member.fill(0); groupInfo.fill(0x55);
+    Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
+    Put(At(groupInfo), 0x1B0, std::uint64_t{0x123456789ABC});
+    Put(At(groupInfo), 0x9C, 20u); Put(At(groupInfo), 0x70, 5087);
+    Put(At(groupInfo), 0xC0, 10u); Put(At(groupInfo), 0x28, 2800);
+    const auto nativeGroup = groupInfo;
+    auto expectedGroup = nativeGroup;
+    Put(At(expectedGroup), 0x9C, 35u); Put(At(expectedGroup), 0x70, 19500);
+    setMember(At(member), At(groupInfo), 1, At(nativeAssets), 4, true, 2, metadata);
+    assert(shownGroup == expectedGroup && groupInfo == nativeGroup);
+    assert(lastMemberType == 1 && lastMemberHandler == At(nativeAssets) && lastMemberPosition == 4);
+    assert(lastMemberDynamic && lastMemberContext == 2 && lastMemberMethod == metadata);
+    const int beforeMemberEdit = memberCalls;
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeMemberEdit);
+    profile_rank::Publish(true, 19021, true, 23000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    Put(At(expectedGroup), 0x70, 19021);
+    assert(memberCalls == beforeMemberEdit + 1 && shownGroup == expectedGroup && groupInfo == nativeGroup);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeMemberEdit + 1);
+    expectedGroup = nativeGroup;
+    Put(At(expectedGroup), 0xC0, 78u); Put(At(expectedGroup), 0x28, 23000);
+    setMember(At(member), At(groupInfo), 2, At(nativeAssets), 3, false, 1, metadata);
+    assert(shownGroup == expectedGroup && groupInfo == nativeGroup);
+    license_test::allowed = false;
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(shownGroup == nativeGroup && groupInfo == nativeGroup);
+    license_test::allowed = true;
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(shownGroup == expectedGroup && groupInfo == nativeGroup);
+    Publish(false, 1, 0);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(shownGroup == nativeGroup);
+    Publish(true, 1, 23000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(shownGroup == expectedGroup);
+    Put(At(local), 0x78, std::uint64_t{0x777777});
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(shownGroup == nativeGroup && groupInfo == nativeGroup);
+    const int afterIdentityLoss = memberCalls;
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == afterIdentityLoss);
+    Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
+    setMember(At(member), At(groupInfo), 3, At(nativeAssets), 0, false, 0, metadata);
+    assert(shownGroup == nativeGroup && groupInfo == nativeGroup);
+    Put(At(groupInfo), 0x1B0, std::uint64_t{0x777777});
+    const auto otherGroup = groupInfo;
+    setMember(At(member), At(groupInfo), 2, At(nativeAssets), 1, false, 0, metadata);
+    assert(shownGroup == otherGroup && groupInfo == otherGroup);
+    groupInfo = nativeGroup;
+    setMember(At(member), At(groupInfo), 2, At(nativeAssets), 3, false, 1, metadata);
+    const int beforeStaleMember = memberCalls;
+    Put(At(member), 0x210, Address{0});
+    Publish(true, 1, 24000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember && groupInfo == nativeGroup);
+    AssertNativeStores();
+    std::puts("Room alternate entrance and local nameplate: cached reads, MP/BR isolation, native argument forwarding, live edits, disable, access/identity loss, stale owner guards and scoped restoration passed");
 
     // Only the local player's bottom leaderboard summary is projected. Every
     // unrelated record byte, player ID and leaderboard position remains native.

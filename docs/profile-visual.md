@@ -5,9 +5,10 @@ Enter separate **MP points** and **BR points** (0–9,999,999 each).
 Older profiles keep their points in the previously selected mode.
 When both are enabled, **Overlay mode** selects which rank appears on the
 single manual lobby card and name badge. Both rank settings stay active.
-The Ranked screen uses native
-artwork. The native lobby refresh still left the card and badge unchanged on
-the test phone. **Lobby overlay** supplies an optional screen-space fallback
+The Ranked screen uses native artwork. Earlier native lobby coverage left the
+card and badge unchanged on the test phone. The pre-match room now also covers
+the alternate entrance and the room-player nameplate renderer. These additional
+paths still need phone verification. **Lobby overlay** supplies an optional screen-space fallback
 with a simplified tier emblem, mode and points at the upper left and a matching
 emblem beside the name. It estimates broad tiers using fixed score thresholds.
 **Badge X** and **Badge Y** adjust the small emblem in screen percentages.
@@ -112,6 +113,8 @@ provided for this fix. SHA-256:
 | `RoomLadderEntrance.SetLadderEntrance` | `0x7260130` |
 | `RankRoomRankListDetailView.SetMyRankInfo` | `0xB8E36C8` |
 | `RankRoomRankListDetailController.ShowRankDataList` | `0xABD8E44` |
+| `RoomLadderArcadeEntrance.RefreshMpRankView` / `RefreshBrRankView` | `0x829F2A8` / `0x829ED58` |
+| `RoomMemberNameItem.SetContent` / `Update` | `0x5F63AD0` / `0x5F678D0` |
 
 | Called method | RVA |
 | --- | --- |
@@ -203,6 +206,26 @@ rendering methods are unreadable in the supplied file, so phone verification
 is still required for slider placement and checkmark rendering.
 
 ## Lobby card and own leaderboard row
+
+The alternate pre-match room card is a `RoomLadderArcadeEntrance`. Its MP/BR
+refresh functions now run under the same scoped rank projection, including
+its cached ladder and local-profile stores. The room refresh also obtains this
+entrance separately, so a missing legacy entrance does not skip the new card.
+
+The room nameplate uses `GroupRoomPlayerInfo` independently of the ladder
+stores. Its native `SetContent` receives the projected rank and score for the
+local player's selected mode. Other player IDs, level data, and DMZ retain their
+native input. Temporary fields are restored after that renderer returns.
+The item's own `Update` can repaint after a points edit, disable or access loss.
+It obtains the current record and event handler from the live item and rejects
+a changed owner, identity or layout before replaying a saved call.
+
+New room hooks retry independently of core readiness, so a delayed room hook
+keeps existing Ranked rendering available during installation. Some alternate
+entrance bodies are unreadable in the downloaded binary. Current evidence
+verifies the caller and nameplate input fields, and host tests cover cached
+reads and restoration. Native artwork, visibility and animation need a phone
+check with the manual **Lobby overlay** disabled.
 
 The lobby now also wraps `RoomLadderEntrance.SetLadderEntrance`, preparing the
 selected mode before the original receives its type, callback and metadata.

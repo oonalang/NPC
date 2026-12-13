@@ -18,6 +18,7 @@ using InitializeView = void(*)(Address, int, Method);
 using Getter = Functions::Getter;
 using EntranceSetter = void(*)(Address, int, Address, Method);
 using SelfSetter = void(*)(Address, Address, Address, Method);
+using MemberSetter = void(*)(Address, Address, int, Address, int, bool, int, Method);
 using Request = std::uint64_t;
 
 // Dump 1.6.59. These are UI refresh methods and long datastore accessors;
@@ -40,11 +41,14 @@ constexpr Address detailRewardsRva = 0x62F36C0;
 constexpr Address entranceSetterRva = 0x7260130;
 constexpr Address selfSetterRva = 0xB8E36C8;
 constexpr Address selfListRva = 0xABD8E44;
+constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
+constexpr Address memberSetterRva = 0x5F63AD0, memberUpdateRva = 0x5F678D0;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
     lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
-    entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva};
+    entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva,
+    arcadeMpRva, arcadeBrRva, memberSetterRva, memberUpdateRva, 0x67FE7D4, 0x829DF24, 0x829E924};
 
 std::atomic<Request> requested[2]{};
 std::atomic<Request> applied[2]{};
@@ -65,7 +69,11 @@ Refresh originalDetailRewards = nullptr;
 EntranceSetter originalEntranceSetter = nullptr;
 SelfSetter originalSelfSetter = nullptr;
 Refresh originalSelfList = nullptr;
-std::array<bool, 18> installed{};
+Refresh originalArcadeMp = nullptr, originalArcadeBr = nullptr, originalMemberUpdate = nullptr;
+MemberSetter originalMemberSetter = nullptr;
+bool fullyInstalled = false;
+constexpr std::size_t coreHookCount = 18;
+std::array<bool, 22> installed{};
 
 Request EffectiveRequest(int mode) {
     if (mode < 0 || mode > 1) return 0;
@@ -245,7 +253,7 @@ struct Stamp {
         return instance != object || mode != target || key != desired;
     }
 };
-thread_local Stamp lobbyStamp, detailStamp, rewardStamp;
+thread_local Stamp lobbyStamp, arcadeStamp, detailStamp, rewardStamp;
 
 struct EffectStamp {
     Stamp view;
@@ -434,6 +442,24 @@ void Lobby(Address instance, Method method, int mode, Refresh original) {
 void LobbyMp(Address instance, Method method) { Lobby(instance, method, 0, originalLobbyMp); }
 void LobbyBr(Address instance, Method method) { Lobby(instance, method, 1, originalLobbyBr); }
 
+void Arcade(Address instance, Method method, int mode, Refresh original) {
+    Projection projection(mode);
+    Address store = 0, local = 0;
+    if (projection.enabled) {
+        managed_read::Read(instance, mode == 1 ? 0x1B8 : 0x1B0, store);
+        managed_read::Read(instance, 0x1E8, local);
+        projection.Ladder(store);
+        projection.Local(local);
+        PrepareLobby(projection);
+    }
+    if (original) original(instance, method);
+    if (!projection.enabled || projection.projected)
+        arcadeStamp = {instance, projection.enabled ? projection.key : 0, mode};
+    else arcadeStamp = {};
+}
+void ArcadeMp(Address instance, Method method) { Arcade(instance, method, 0, originalArcadeMp); }
+void ArcadeBr(Address instance, Method method) { Arcade(instance, method, 1, originalArcadeBr); }
+
 void SetEntrance(Address instance, int type, Address callback, Method method) {
     if (type != 1 && type != 2) {
         if (originalEntranceSetter) originalEntranceSetter(instance, type, callback, method);
@@ -601,6 +627,62 @@ bool IsLocalPlayer(std::uint64_t player) {
     return player && managed_read::Read(local, 0x78, localId) && player == localId;
 }
 
+struct MemberStamp {
+    Stamp view;
+    Address info = 0, handler = 0;
+    std::uint64_t player = 0;
+    int position = 0, context = 0;
+    bool dynamic = false;
+};
+thread_local MemberStamp memberStamp;
+thread_local unsigned memberDepth = 0;
+
+void SetMember(Address instance, Address info, int type, Address handler, int position,
+               bool dynamic, int context, Method method) {
+    EffectCall call(memberDepth);
+    std::uint64_t player = 0;
+    if ((type != 1 && type != 2) || !managed_read::Read(info, 0x1B0, player) || !IsLocalPlayer(player)) {
+        if (memberStamp.view.instance == instance) memberStamp = {};
+        if (originalMemberSetter) originalMemberSetter(instance, info, type, handler, position, dynamic, context, method);
+        return;
+    }
+    Projection projection(type - 1);
+    PrepareLobby(projection);
+    ScopedField<std::uint32_t> shownRank;
+    ScopedField<int> shownScore;
+    bool changed = false;
+    if (projection.enabled && projection.projected) {
+        changed = shownRank.Set(info, type == 1 ? 0x9C : 0xC0,
+            static_cast<std::uint32_t>(projection.Rank())) &&
+            shownScore.Set(info, type == 1 ? 0x70 : 0x28, Points(projection.key));
+        if (!changed) { shownRank.Restore(); shownScore.Restore(); }
+    }
+    if (originalMemberSetter) originalMemberSetter(instance, info, type, handler, position, dynamic, context, method);
+    memberStamp = {{instance, changed ? projection.key : 0, type - 1},
+        info, handler, player, position, context, dynamic};
+}
+
+void MemberUpdate(Address instance, Method method) {
+    if (originalMemberUpdate) originalMemberUpdate(instance, method);
+    if (memberDepth || memberStamp.view.instance != instance) return;
+    Address info = 0, handler = 0;
+    std::uint64_t player = 0;
+    int context = 0;
+    bool dynamic = false;
+    // Cached addresses are compared only. Dereference the fresh live owners.
+    if (!managed_read::Read(instance, 0x210, info) || info != memberStamp.info ||
+        !managed_read::Read(instance, 0x218, handler) || handler != memberStamp.handler ||
+        !managed_read::Read(instance, 0x224, context) || context != memberStamp.context ||
+        !managed_read::Read(instance, 0x318, dynamic) || dynamic != memberStamp.dynamic ||
+        !managed_read::Read(info, 0x1B0, player) || player != memberStamp.player) {
+        memberStamp = {};
+        return;
+    }
+    if (!IsLocalPlayer(player) || Desired(memberStamp.view.mode) != memberStamp.view.key)
+        SetMember(instance, info, memberStamp.view.mode + 1, handler, memberStamp.position,
+            memberStamp.dynamic, memberStamp.context, nullptr);
+}
+
 void SetSelf(Address instance, Address info, Address tab, Method method) {
     EffectCall call(selfDepth);
     const int contextId = selfContext && selfContext->instance == instance && selfContext->info == info
@@ -715,22 +797,32 @@ void DetailBr(Address instance, Method method) { Detail(instance, method, 1, ori
 // there, rather than touching managed objects from eglSwapBuffers/Publish.
 void RoomRefresh(Address instance, Method method) {
     if (originalRoomRefresh) originalRoomRefresh(instance, method);
-    if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key) return;
-    Address view = 0, entrance = 0;
+    if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key && !arcadeStamp.key) return;
+    Address view = 0;
+    if (!managed_read::Read(instance, 0x98, view) || !view) return;
+    const auto entrance = functions.lobbyEntrance ? functions.lobbyEntrance(view, nullptr) : 0;
     int type = 0;
-    if (!managed_read::Read(instance, 0x98, view) || !view || !functions.lobbyEntrance) return;
-    entrance = functions.lobbyEntrance(view, nullptr);
-    if (!managed_read::Read(entrance, 0xB0, type) || (type != 1 && type != 2)) return;
-    // GameUI.Room.ELadderType: ESpvp=1, EBr=2, EDMZ=3.
-    const int mode = type - 1;
-    const auto desired = Desired(mode);
-    if (lobbyStamp.Dirty(entrance, mode, desired) ||
-        (desired && lobbyEffects.view.Dirty(entrance, mode, desired)) ||
-        (!desired && lobbyEffects.view.key)) {
-        if (mode == 1) LobbyBr(entrance, nullptr);
-        else LobbyMp(entrance, nullptr);
+    if (managed_read::Read(entrance, 0xB0, type) && (type == 1 || type == 2)) {
+        const int mode = type - 1;
+        const auto desired = Desired(mode);
+        if (lobbyStamp.Dirty(entrance, mode, desired) ||
+            (desired && lobbyEffects.view.Dirty(entrance, mode, desired)) ||
+            (!desired && lobbyEffects.view.key)) {
+            if (mode == 1) LobbyBr(entrance, nullptr);
+            else LobbyMp(entrance, nullptr);
+        }
+    }
+    const auto arcade = functions.lobbyArcadeEntrance ? functions.lobbyArcadeEntrance(view, nullptr) : 0;
+    if (!arcade) return;
+    int mode = -1;
+    if (functions.arcadeIsMpRoom && functions.arcadeIsMpRoom(arcade, nullptr)) mode = 0;
+    else if (functions.arcadeIsBrRoom && functions.arcadeIsBrRoom(arcade, nullptr)) mode = 1;
+    if (mode >= 0 && arcadeStamp.Dirty(arcade, mode, Desired(mode))) {
+        if (mode == 1) ArcadeBr(arcade, nullptr);
+        else ArcadeMp(arcade, nullptr);
     }
 }
+
 void DetailTimer(Address instance, Method method) {
     if (originalDetailTimer) originalDetailTimer(instance, method);
     RefreshSelf(instance);
@@ -780,7 +872,10 @@ Functions Resolve(Address base) {
         reinterpret_cast<Getter>(base + 0x67FE310),
         reinterpret_cast<Getter>(base + 0xAB8C560),
         reinterpret_cast<Functions::TabGetter>(base + 0xABA93B8),
-        reinterpret_cast<Functions::IdGetter>(base + 0xB8E7810)};
+        reinterpret_cast<Functions::IdGetter>(base + 0xB8E7810),
+        reinterpret_cast<Getter>(base + 0x67FE7D4),
+        reinterpret_cast<Functions::Predicate>(base + 0x829DF24),
+        reinterpret_cast<Functions::Predicate>(base + 0x829E924)};
 }
 }
 
@@ -828,7 +923,7 @@ const char* StatusText() noexcept {
 
 bool Install(Address base, const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installationMutex);
-    if (ready.load(std::memory_order_acquire)) return base == verifiedBase;
+    if (fullyInstalled) return base == verifiedBase;
     if (!base || !Requested() || (verifiedBase && verifiedBase != base)) return false;
     if (!verifiedBase) {
         const char* failure = nullptr;
@@ -841,7 +936,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         functions = bindings ? *bindings : Resolve(base);
         if (!functions.detailMpStore || !functions.detailBrStore || !functions.mpSeason ||
             !functions.brSeason || !functions.mpLookup || !functions.brLookup || !functions.manager ||
-            !functions.lobbyEntrance || !functions.rankManager || !functions.rankTab || !functions.rankId) return false;
+            !functions.lobbyEntrance || !functions.rankManager || !functions.rankTab || !functions.rankId ||
+            !functions.lobbyArcadeEntrance || !functions.arcadeIsMpRoom || !functions.arcadeIsBrRoom) return false;
         verifiedBase = base;
     }
     struct Hook { Address rva; void* replacement; void** original; };
@@ -863,16 +959,23 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {detailRewardsRva, reinterpret_cast<void*>(&DetailRewards), reinterpret_cast<void**>(&originalDetailRewards)},
         {entranceSetterRva, reinterpret_cast<void*>(&SetEntrance), reinterpret_cast<void**>(&originalEntranceSetter)},
         {selfSetterRva, reinterpret_cast<void*>(&SetSelf), reinterpret_cast<void**>(&originalSelfSetter)},
-        {selfListRva, reinterpret_cast<void*>(&ShowSelfList), reinterpret_cast<void**>(&originalSelfList)}
+        {selfListRva, reinterpret_cast<void*>(&ShowSelfList), reinterpret_cast<void**>(&originalSelfList)},
+        {arcadeMpRva, reinterpret_cast<void*>(&ArcadeMp), reinterpret_cast<void**>(&originalArcadeMp)},
+        {arcadeBrRva, reinterpret_cast<void*>(&ArcadeBr), reinterpret_cast<void**>(&originalArcadeBr)},
+        {memberSetterRva, reinterpret_cast<void*>(&SetMember), reinterpret_cast<void**>(&originalMemberSetter)},
+        {memberUpdateRva, reinterpret_cast<void*>(&MemberUpdate), reinterpret_cast<void**>(&originalMemberUpdate)}
     };
-    bool complete = true;
+    bool complete = true, coreComplete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {
         if (!installed[i]) installed[i] = DobbyHook(reinterpret_cast<void*>(base + hooks[i].rva),
             hooks[i].replacement, hooks[i].original) == 0 && *hooks[i].original;
         complete = complete && installed[i];
+        if (i < coreHookCount) coreComplete = coreComplete && installed[i];
     }
-    ready.store(complete, std::memory_order_release);
-    status.store(complete ? Status::Ready : Status::HookFailed, std::memory_order_release);
+    fullyInstalled = complete;
+    ready.store(coreComplete, std::memory_order_release);
+    status.store(complete ? Status::Ready : coreComplete ? Status::Waiting : Status::HookFailed,
+        std::memory_order_release);
     return complete;
 }
 }

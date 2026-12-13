@@ -11,6 +11,7 @@ struct Functions {
     using Season = unsigned(*)(Address, Method);
     using TabGetter = Address(*)(Address, int, int, Method);
     using IdGetter = int(*)(Address, Method);
+    using Predicate = bool(*)(Address, Method);
     // This build retains the unused first argument on static IL2CPP calls.
     using Lookup = Address(*)(Address, int, int, Method);
     Getter detailMpStore = nullptr;
@@ -24,6 +25,9 @@ struct Functions {
     Getter rankManager = nullptr;
     TabGetter rankTab = nullptr;
     IdGetter rankId = nullptr;
+    Getter lobbyArcadeEntrance = nullptr;
+    Predicate arcadeIsMpRoom = nullptr;
+    Predicate arcadeIsBrRoom = nullptr;
 };
 
 void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept;

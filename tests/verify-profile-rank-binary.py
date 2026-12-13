@@ -46,6 +46,16 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         # Own-row setter preserves info and tab in x1/x2, renders isMyRank=true.
         0xB8E36D8: "f3 03 02 aa f4 03 01 aa",
         0xB8E37F4: "e0 03 15 aa e1 03 14 aa e3 03 13 aa 22 00 80 52",
+        # Multiplayer also forwards to the alternate room card's refresh.
+        0x5FA21BC: "e0 03 14 aa e1 03 16 aa e2 03 1f aa 50 ed 8b 94 e0 03 14 aa f4 4f 42 a9 f6 57 41 a9 e1 03 1f aa fe 07 43 f8 1d ec 8b 14",
+        # Room nameplate ABI, cached live owners, local UID, MP/BR rank/score.
+        0x5F63AF8: "f5 03 06 2a f8 03 05 2a 48 83 77 39 f7 03 04 2a f9 03 03 aa f6 03 02 2a f4 03 01 aa f3 03 00 aa",
+        0x5F63B8C: "77 5a 03 b9 77 42 08 91 e0 03 17 aa 74 0a 01 f9 72 31 52 97 60 62 08 91 79 0e 01 f9 6f 31 52 97 b9 53 04 f0 08 03 00 12 39 e3 47 f9 68 62 0c 39 75 26 02 b9",
+        0x5F63CE8: "88 da 40 f9",
+        0x5F646B4: "99 9e 40 b9",
+        0x5F648B8: "9c 72 40 b9",
+        0x5F64140: "99 c2 40 b9",
+        0x5F64450: "9c 2a 40 b9",
         # Row parameter renderer reads the BR/MP expiry and compares it with
         # the native timestamp before selecting the seasonal icon variant.
         0xABB28D0: "9a 66 40 f9",
