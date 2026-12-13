@@ -1,85 +1,147 @@
-# Profile display (client-side, in-game values)
+# Profile display
 
-Under **Skins > Category**, below the existing Skin category selector:
+In **Skins > Category**, enable **Rank display**, choose Multiplayer or Battle
+Royale, and enter exact points (0–9,999,999). The selected mode's lobby rank
+card and Ranked screen use their own native badge, tier name, points,
+progress controls and rank effects. There is no drawn replacement badge or
+profile preview.
+Changes repaint on the native lobby/Ranked refresh callback. If that screen is
+closed or its timer is paused, reopen it. The other mode and DMZ stay native.
 
-- **Display name**: custom name, up to 39 printable UTF-8 bytes.
-- **Rank display**: Multiplayer or Battle Royale, plus exact rank points (0-9,999,999).
-- **Level display**: 1-500.
+This is local appearance only. Account rank, rewards, matchmaking and leaderboard
+placement are unchanged. A points total does not grant Top 5,000 or #1 placement.
+The game's current-season artwork decides the ordinary/10,000-point badge.
+The `applied` status confirms that a native rank refresh consumed the request;
+it does not claim server acceptance or verify the pixels on a device.
 
-The game's own profile screens now show these values. Nothing is drawn on top of
-the game. The old `RANK DATA` corner panel and the menu preview card are removed.
+## Why the old display stayed at Master II / 5,087
 
-## How it works
+The previous implementation wrote only `LocalPlayerDataStore` while the game
+read player level. Ranked also reads **SPVPLadderDataStore** and
+**BRLadderDataStore**, which still contained the native score/rank. It cached a
+failed config lookup indefinitely and reused successful results across seasons.
+Installing the level hook was incorrectly reported as an active rank display.
 
-Only one game function is hooked: `LocalPlayerDataStore.get_PlayerCurrentLevel`
-(RVA `0x5BA2CD0`, about 392 bytes). The hook receives the game's own
-`LocalPlayerDataStore` instance and passes it to the original function.
+`System/Hooks/ProfileRank.cpp` now runs a scoped projection during native rank
+UI refreshes. It obtains the current season from the relevant ladder store,
+asks the game's config table for the rank corresponding to the entered points,
+and supplies the score/rank pair together. A failed lookup leaves both native
+and is retried on the next refresh. No failed or cross-season result is cached.
 
-The other values are not hooked. The rank points, rank level and name getters
-are 8 bytes long each (load field, return), so a 16-byte hook patch would
-overwrite the setter that follows each getter and crash the game. Instead, the
-level hook writes the backing fields those tiny getters read:
+The matching local-profile pair is projected for the same UI call. Original
+pairs are restored immediately afterwards, including when the UI nests another
+rank refresh. If another update replaces a pair during that call, its new value
+is preserved. The published request is a single atomic snapshot with a revision,
+so edits, mode changes and off/on cycles cannot acknowledge an older render.
+Only live callback arguments and native accessor results are dereferenced;
+refresh stamps keep addresses only for comparison.
 
-| Field in `LocalPlayerDataStore` | Offset | Written value |
-| --- | --- | --- |
-| `m_LadderScore` | `0x270` | MP rank points |
-| `m_LadderRank` | `0x26C` | MP rank level |
-| `m_BrLadderScore` | `0x280` | BR rank points |
-| `m_BRLadderRank` | `0x27C` | BR rank level |
-| `m_PlayerNickName` | `0x68` | shown name |
+The existing lobby refresh and Ranked refresh timer repaint a changed setting
+on the game UI thread. Disabling the option or losing feature access repaints
+the native rank. Render-thread publication only updates the request; it does
+not call game UI or edit a managed object.
 
-Only the mode you pick is written (MP fields for MP, BR fields for BR). The
-other mode keeps the real values. The level itself is returned by the hook, so
-it only shows while the level toggle is on.
+## Matching glow and animation
 
-The rank level is not hard-coded. The hook asks the game's own config table
-`LadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score, 0)` (RVA
-`0x8149224`) or `BRLadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score,
-seasonNo)` (RVA `0xA2FB474`) and reads the `Level` field (`0x28` for MP, `0x24`
-for BR). So the tier name and emblem come from the game's current season table
-for the points you type. 9,999 points gives the standard Legendary emblem and
-10,000 or more gives the upgraded one, exactly as the game does it.
+Rank FX are initialized separately from the points and badge. Updating only a
+badge can leave a glow or animation associated with the previous rank. The
+rank fix also covers the lobby's `InitLadderFx`, the Ranked controller's
+`InitLadderFX`, its MP/BR icon setters, and its initial `InitView` call.
 
-The display name is built as a real managed `System.String` with
-`System.String.InternalAllocateStr` (RVA `0x51B8078`), the same allocator the CP
-display uses, then stored in `m_PlayerNickName`. It is rebuilt only when the
-name text changes.
+The icon setters receive the same real season config as the projected rank,
+including `AnimatorName` and `Icon_Effect_Name`. The native FX initializer is
+called when that request or its animation/effect asset references change.
+Calls already made by the game are tracked so the patch does not issue a
+duplicate rebuild. Native badge refreshes called from FX initialization are
+protected against an extra recursive FX rebuild.
 
-Before the hook is installed, the library build ID is checked
-(`NativeProfileDetail::ValidateGameModule`) and every RVA must fall inside a
-readable and executable segment. A different build reports "This game build is
-not supported" and stays untouched.
+Nested badge/FX callbacks share one request even if the user edits points
+during a refresh. `InitView` computes the game's own entrance-animation
+parameters under that request; the patch does not guess level/sublevel
+arguments or replay the entrance animation on each timer tick. The native
+initializer handles effect objects; the patch does not destroy UI roots,
+recolor a particle system, or invent rank-specific colors.
 
-## Limits
+Disabling the override restores native FX even if only an FX callback had
+applied it. MP/BR selection and DMZ isolation also apply to effects. Actual
+purple/Legendary glow colors, asset loading and animation timing need device
+verification; the dump contains declarations, not method bodies or assets.
 
-- Server-side rank, points, level and name are not changed. Other players do not
-  see the fake values.
-- Turning a toggle off does not restore the old field values. The last fake
-  points, rank level and name stay in the fields until the game loads fresh
-  data into them (for example after a match or a reconnect). The level returns
-  to the real value as soon as its toggle is off.
-- The field writes only happen while the game reads the player level (profile
-  screens, lobby). Background or server messages that update the fields can
-  overwrite the fake values. The next level read reapplies them.
-- The menu's tier picker was removed. The game derives the tier from the points,
-  so there is no second source of truth.
-- The `#1` leaderboard placement is not implemented. It needs its own hook and
-  was left out.
-- The profile screen is refreshed by the game. A change can appear on the next
-  profile refresh, not always on the same frame.
-- 16-byte instruction fingerprints are not verified for the level hook because
-  the game library is not in this repository. The build ID and segment checks
-  are.
+## Verified dump mappings
 
-## CP display (unchanged)
+Source: [Dump 1.6.59.cs](https://huggingface.co/datasets/jeudhehs/dump/blob/main/Dump%201.6.59.cs)
+provided for this fix. SHA-256:
+`f370b52ac099770074b888a745e0d255407c6ea6d5314f10561a10e2927954b6`.
 
-`GameBase.LocalPlayerDataStore.get_DiamondNumFormat()` (RVA `0x5BA329C`) and
-`get_PlayerCurrentDiamondFormated()` (RVA `0x5BA3824`) still replace only
-formatted CP text. Values 0 to 18,446,744,073,709,551,615 can be shown. Clearing
-the field restores the native text. The profile hooks do not touch these.
+| Hooked method | RVA |
+| --- | --- |
+| `DataStoreManager.get_LocalPlayerDataStore` | `0x6F94FF4` |
+| `DataStoreManager.get_SPVPLadderDataStore` | `0x6F99990` |
+| `DataStoreManager.get_BRLadderDataStore` | `0x6F96A7C` |
+| `RoomLadderEntrance.RefreshRankStatistic_MP` | `0x72601DC` |
+| `RoomLadderEntrance.RefreshRankStatistic_BR` | `0x7260B0C` |
+| `RankDetailWindowControllerNew.SetSpvpPlayerRankInfo` | `0x62FCAD8` |
+| `RankDetailWindowControllerNew.SetBrPlayerRankInfo` | `0x62FE4A4` |
+| `RoomBaseController.RefreshRoom` | `0x67E60C4` |
+| `RankDetailWindowControllerNew.RefreshTimer` | `0x62EE6D4` |
+| `RoomLadderEntrance.InitLadderFx` | `0x72614B8` |
+| `RankDetailWindowControllerNew.InitLadderFX` | `0x6303330` |
+| `RankDetailWindowControllerNew.SetSpvpRankIcon` | `0x63029BC` |
+| `RankDetailWindowControllerNew.SetBrRankIcon` | `0x63048A8` |
+| `RankDetailWindowControllerNew.InitView` | `0x62F9344` |
 
-Risk assessment: the level hook, field writes and name build are **MEDIUM**
-because they run in the game process on the game's own strings. The CP
-formatter is **MEDIUM** for the same reasons. The name falls back to the real
-name, and the rank level falls back to the real field, when a value cannot be
-built.
+| Called method | RVA |
+| --- | --- |
+| Ranked controller `get_SpvpLadderDS` / `get_BrLadderDS` | `0x62EC7D4` / `0x62EC85C` |
+| MP / BR `get_SeasonNo` | `0x7CB4E78` / `0x97DF3EC` |
+| MP / BR `GetLadderRankInfoByLadderScore` | `0x8149224` / `0xA2FB474` |
+
+| Rank/score fields | Offsets |
+| --- | --- |
+| `SPVPLadderDataStore.m_LadderRank` / `m_LadderScore` | `0x38` / `0x3C` |
+| `BRLadderDataStore.m_LadderRank` / `m_LadderScore` | `0x18` / `0x1C` |
+| Local profile MP rank / score | `0x26C` / `0x270` |
+| Local profile BR rank / score | `0x27C` / `0x280` |
+| MP / BR config `Level` | `0x28` / `0x24` |
+| MP and BR config `AnimatorName` / `Icon_Effect_Name` | `0x40` / `0x50` |
+
+`ERankDetailType` and `GameUI.Room.ELadderType` both define MP=1, BR=2, DMZ=3.
+No eight-byte rank getters/setters are hooked. Rank-only use does not install
+the player-level hook. The module's existing build-ID and executable-segment
+checks cover every hooked/called RVA. A dump establishes signatures and fields,
+not machine-code fingerprints: the game binary was not supplied, so instruction
+bytes and actual rendering still require on-device verification.
+
+## Name, level and CP
+
+Name (39 printable UTF-8 bytes) and level (1–500) keep the existing separate
+`LocalPlayerDataStore.get_PlayerCurrentLevel` hook (`0x5BA2CD0`). Name writes
+`m_PlayerNickName` at `0x68`; turning that toggle off still requires fresh game
+data to restore the old name. Level returns its native value when disabled.
+These options do not determine rank or cause a rank-only level hook.
+
+CP keeps its existing formatted-text hooks at `0x5BA329C` and `0x5BA3824`.
+Clearing the CP field restores native formatting. Wallet amounts are unchanged.
+
+## Validation
+
+- `tests/run-profile-rank-tests.sh`: sanitizer-backed hook integration fixture
+  covering distinct MP/BR stores, current-season lookup, delayed config data,
+  9,999/10,000/10,001/23,000 points, paired score/rank, native callback arguments,
+  live refresh, disable, access loss, nested rendering, concurrent publication,
+  server updates, read-only fallback, build rejection and partial hook retry;
+  native FX callbacks and animation config forwarding, stale-config fallback,
+  separate FX initialization/disable, live asset changes, re-entry, coherent
+  mid-render edits, and no timer-driven entrance replay.
+- `tests/run-profile-visual-tests.sh`: existing input and configuration helpers.
+- `tests/run-currency-display-tests.sh`: existing CP formatting regression suite.
+- `tests/run-lite-ui-tests.sh`: existing menu layout and interaction suite.
+
+The host fixture records what the native refresh callbacks consume; it cannot
+prove that a phone displays the correct sprite. Device acceptance: set MP to
+10,000, check both the lobby and Ranked screen, try 9,999 and 10,001, switch to
+BR, then disable the option and check native values return. Check a screen
+already open while changing points, and reopen it if its native timer is paused.
+Verify the looping glow and entrance animation match the native badge in each
+mode, including 9,999 -> 10,000 -> 10,001 and turning the override off. Check
+that staying on the screen does not repeatedly restart its entrance animation.

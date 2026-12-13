@@ -1,0 +1,481 @@
+#include "ProfileRank.h"
+#include "../../Lite/ProfileVisual.h"
+#include "../../Runtime/ManagedRead.h"
+#include "../../Security/Access.h"
+#include "../../Trigger/NativeProfile.h"
+#include "../../IL2CppSDKGenerator/Dobby/dobby.h"
+#include <array>
+#include <atomic>
+#include <cstring>
+#include <mutex>
+
+namespace profile_rank {
+namespace {
+using Refresh = void(*)(Address, Method);
+using IconSetter = void(*)(Address, Address, Method);
+using InitializeView = void(*)(Address, int, Method);
+using Getter = Functions::Getter;
+using Request = std::uint64_t;
+
+// Dump 1.6.59. These are UI refresh methods and long datastore accessors;
+// none of the adjacent eight-byte rank getters/setters are patched.
+constexpr Address localStoreRva = 0x6F94FF4;
+constexpr Address mpStoreRva = 0x6F99990;
+constexpr Address brStoreRva = 0x6F96A7C;
+constexpr Address lobbyMpRva = 0x72601DC;
+constexpr Address lobbyBrRva = 0x7260B0C;
+constexpr Address detailMpRva = 0x62FCAD8;
+constexpr Address detailBrRva = 0x62FE4A4;
+constexpr Address roomRefreshRva = 0x67E60C4;
+constexpr Address detailTimerRva = 0x62EE6D4;
+constexpr Address lobbyFxRva = 0x72614B8;
+constexpr Address detailFxRva = 0x6303330;
+constexpr Address detailMpIconRva = 0x63029BC;
+constexpr Address detailBrIconRva = 0x63048A8;
+constexpr Address detailInitRva = 0x62F9344;
+constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
+    lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
+    0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
+    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva};
+
+std::atomic<Request> requested{0};
+std::atomic<Request> applied{0};
+std::atomic<Request> unavailable{0};
+std::atomic<Status> status{Status::Waiting};
+std::atomic<bool> ready{false};
+std::mutex installationMutex;
+Address verifiedBase = 0;
+Functions functions;
+Getter originalLocalStore = nullptr, originalMpStore = nullptr, originalBrStore = nullptr;
+Refresh originalLobbyMp = nullptr, originalLobbyBr = nullptr;
+Refresh originalDetailMp = nullptr, originalDetailBr = nullptr;
+Refresh originalRoomRefresh = nullptr, originalDetailTimer = nullptr;
+Refresh originalLobbyFx = nullptr, originalDetailFx = nullptr;
+IconSetter originalDetailMpIcon = nullptr, originalDetailBrIcon = nullptr;
+InitializeView originalDetailInit = nullptr;
+std::array<bool, 14> installed{};
+
+Request EffectiveRequest() {
+    return ready.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
+        ? requested.load(std::memory_order_acquire) : 0;
+}
+int Points(Request key) { return static_cast<int>(static_cast<unsigned>(key) >> 2); }
+
+struct RankPair {
+    int rank;
+    int score;
+    bool operator==(const RankPair& other) const { return rank == other.rank && score == other.score; }
+};
+static_assert(sizeof(RankPair) == 2 * sizeof(int));
+
+class Projection;
+thread_local Projection* current = nullptr;
+
+// Fields are projected only during a native UI refresh, then restored. No
+// forged score remains in the datastores for matchmaking or protocol code.
+class Projection {
+    struct Saved {
+        Address address = 0;
+        RankPair native{}, shown{};
+    };
+    std::array<Saved, 4> saved{};
+    std::size_t count = 0;
+    Projection* previous;
+    Address ladderStore = 0;
+    Address configuration = 0;
+    int resolvedRank = 0;
+    bool resolving = false;
+public:
+    const int mode;
+    const Request key;
+    const bool enabled;
+    bool projected = false;
+
+    explicit Projection(int targetMode)
+        : previous(current), mode(targetMode),
+          key(previous && previous->mode == targetMode ? previous->key : EffectiveRequest()),
+          enabled((key & 1u) && static_cast<int>((key >> 1) & 1u) == targetMode) {
+        if (previous && previous->mode == mode && previous->projected) {
+            ladderStore = previous->ladderStore;
+            configuration = previous->configuration;
+            resolvedRank = previous->resolvedRank;
+            projected = true;
+        }
+        current = this;
+    }
+    ~Projection() {
+        for (std::size_t i = count; i > 0; --i) {
+            const auto& field = saved[i - 1];
+            RankPair value{};
+            if (managed_read::Read(field.address, 0, value) && value == field.shown)
+                managed_read::Copy(reinterpret_cast<Address>(&field.native),
+                    reinterpret_cast<void*>(field.address), sizeof(value));
+        }
+        current = previous;
+        if (enabled && projected) {
+            applied.store(key, std::memory_order_release);
+            unavailable.store(0, std::memory_order_release);
+        } else if (enabled) {
+            auto previousApplied = key;
+            applied.compare_exchange_strong(previousApplied, 0, std::memory_order_release);
+        }
+    }
+    bool Save(Address object, std::size_t offset) {
+        if (!object || !resolvedRank) return false;
+        for (std::size_t i = 0; i < count; ++i) {
+            auto& field = saved[i];
+            if (field.address != object + offset) continue;
+            RankPair value{};
+            if (!managed_read::Read(field.address, 0, value)) return false;
+            if (value == field.shown) return true;
+            // A server refresh can arrive between the badge and FX callbacks.
+            // Preserve it for restoration while keeping this draw coherent.
+            field.native = value;
+            return managed_read::Copy(reinterpret_cast<Address>(&field.shown),
+                reinterpret_cast<void*>(field.address), sizeof(value));
+        }
+        if (count == saved.size()) return false;
+        RankPair native{};
+        if (!managed_read::Read(object, offset, native)) return false;
+        const RankPair shown{resolvedRank, Points(key)};
+        if (!managed_read::Copy(reinterpret_cast<Address>(&shown),
+                reinterpret_cast<void*>(object + offset), sizeof(shown))) return false;
+        saved[count++] = {object + offset, native, shown};
+        return true;
+    }
+    void Ladder(Address store) {
+        if (!enabled || !store || resolving) return;
+        if (store != ladderStore) {
+            const auto seasonGetter = mode == 1 ? functions.brSeason : functions.mpSeason;
+            const auto lookup = mode == 1 ? functions.brLookup : functions.mpLookup;
+            if (!seasonGetter || !lookup) return;
+            resolving = true;
+            const unsigned season = seasonGetter(store, nullptr);
+            if (!season || season > 0x7FFFFFFFu) {
+                resolving = false;
+                unavailable.store(key, std::memory_order_release);
+                return;
+            }
+            const Address config = lookup(Points(key), static_cast<int>(season), nullptr);
+            resolving = false;
+            int rank = 0;
+            if (!managed_read::Read(config, mode == 1 ? 0x24 : 0x28, rank) || rank <= 0) {
+                unavailable.store(key, std::memory_order_release);
+                return;
+            }
+            // Do not cache failures (or reuse a result from another season).
+            ladderStore = store;
+            configuration = config;
+            resolvedRank = rank;
+        }
+        projected = Save(store, mode == 1 ? 0x18 : 0x38);
+    }
+    void Local(Address store) {
+        if (enabled && projected) Save(store, mode == 1 ? 0x27C : 0x26C);
+    }
+    void Manager(Address manager, Address local = 0) {
+        if (!enabled) return;
+        Address ladder = 0;
+        managed_read::Read(manager, mode == 1 ? 0x168 : 0x310, ladder);
+        Ladder(ladder);
+        if (!local) managed_read::Read(manager, 0x70, local);
+        Local(local);
+    }
+    Address Config() const { return projected ? configuration : 0; }
+    void Reapply() {
+        for (std::size_t i = 0; i < count; ++i)
+            if (!Save(saved[i].address, 0)) projected = false;
+    }
+};
+
+Address LocalStore(Address manager, Method method) {
+    const Address store = originalLocalStore ? originalLocalStore(manager, method) : 0;
+    if (current) current->Manager(manager, store);
+    return store;
+}
+Address MpStore(Address manager, Method method) {
+    const Address store = originalMpStore ? originalMpStore(manager, method) : 0;
+    if (current && current->mode == 0) {
+        current->Ladder(store);
+        current->Manager(manager);
+    }
+    return store;
+}
+Address BrStore(Address manager, Method method) {
+    const Address store = originalBrStore ? originalBrStore(manager, method) : 0;
+    if (current && current->mode == 1) {
+        current->Ladder(store);
+        current->Manager(manager);
+    }
+    return store;
+}
+
+struct Stamp {
+    Address instance = 0;
+    Request key = 0;
+    int mode = -1;
+    bool Dirty(Address object, int target, Request desired) const {
+        return instance != object || mode != target || key != desired;
+    }
+};
+thread_local Stamp lobbyStamp, detailStamp;
+
+struct EffectStamp {
+    Stamp view;
+    Address config = 0, animator = 0, effect = 0;
+    bool Dirty(Address instance, const Projection& projection) const {
+        Address nextAnimator = 0, nextEffect = 0;
+        const Address nextConfig = projection.Config();
+        if (nextConfig) {
+            managed_read::Read(nextConfig, 0x40, nextAnimator);
+            managed_read::Read(nextConfig, 0x50, nextEffect);
+        }
+        return view.Dirty(instance, projection.mode, projection.enabled ? projection.key : 0) ||
+            config != nextConfig || animator != nextAnimator || effect != nextEffect;
+    }
+    void Record(Address instance, const Projection& projection) {
+        if (projection.enabled && !projection.projected) { *this = {}; return; }
+        view = {instance, projection.enabled ? projection.key : 0, projection.mode};
+        config = projection.Config();
+        animator = effect = 0;
+        if (config) {
+            managed_read::Read(config, 0x40, animator);
+            managed_read::Read(config, 0x50, effect);
+        }
+    }
+};
+thread_local EffectStamp lobbyEffects, detailEffects;
+thread_local unsigned lobbyEffectDepth = 0, detailEffectDepth = 0;
+
+struct EffectCall {
+    unsigned& depth;
+    explicit EffectCall(unsigned& value) : depth(value) { ++depth; }
+    ~EffectCall() { --depth; }
+};
+
+void PrepareDetail(Projection& projection, Address instance) {
+    if (!projection.enabled || !instance) return;
+    const auto getter = projection.mode == 1 ? functions.detailBrStore : functions.detailMpStore;
+    projection.Ladder(getter ? getter(instance, nullptr) : 0);
+    Address local = 0;
+    managed_read::Read(instance, 0x108, local);
+    projection.Local(local);
+}
+
+void RefreshEffects(Address instance, Projection& projection, Refresh original,
+                    EffectStamp& stamp, unsigned& depth) {
+    if (depth || !original || (projection.enabled && !projection.projected) ||
+        (!projection.enabled && !stamp.view.key) || !stamp.Dirty(instance, projection)) return;
+    projection.Reapply();
+    if (projection.enabled && !projection.projected) return;
+    EffectCall call(depth);
+    original(instance, nullptr);
+    stamp.Record(instance, projection);
+}
+
+void LobbyFx(Address instance, Method method) {
+    EffectCall call(lobbyEffectDepth);
+    int type = 0;
+    if (!managed_read::Read(instance, 0xB0, type) || (type != 1 && type != 2)) {
+        lobbyEffects = {};
+        if (originalLobbyFx) originalLobbyFx(instance, method);
+        return;
+    }
+    Projection projection(type - 1);
+    if (originalLobbyFx) originalLobbyFx(instance, method);
+    lobbyEffects.Record(instance, projection);
+}
+void DetailFx(Address instance, Method method) {
+    EffectCall call(detailEffectDepth);
+    int type = 0;
+    if (!managed_read::Read(instance, 0x98, type) || (type != 1 && type != 2)) {
+        detailEffects = {};
+        if (originalDetailFx) originalDetailFx(instance, method);
+        return;
+    }
+    Projection projection(type - 1);
+    PrepareDetail(projection, instance);
+    if (originalDetailFx) originalDetailFx(instance, method);
+    detailEffects.Record(instance, projection);
+}
+
+void DetailIcon(Address instance, Address nativeConfig, Method method, int mode, IconSetter original) {
+    Projection projection(mode);
+    PrepareDetail(projection, instance);
+    // Pass the same native config, including AnimatorName/Icon_Effect_Name,
+    // to the sprite setup. Do not recolor an old effect.
+    const auto shownConfig = projection.enabled ? projection.Config() : 0;
+    if (original) original(instance, shownConfig ? shownConfig : nativeConfig, method);
+}
+void DetailMpIcon(Address instance, Address config, Method method) {
+    DetailIcon(instance, config, method, 0, originalDetailMpIcon);
+}
+void DetailBrIcon(Address instance, Address config, Method method) {
+    DetailIcon(instance, config, method, 1, originalDetailBrIcon);
+}
+void DetailInit(Address instance, int type, Method method) {
+    if (type != 1 && type != 2) {
+        if (originalDetailInit) originalDetailInit(instance, type, method);
+        return;
+    }
+    Projection projection(type - 1);
+    PrepareDetail(projection, instance);
+    // Let InitView compute its own entrance-animation parameters while the
+    // matching rank is visible, rather than guessing level/sublevel arguments.
+    if (originalDetailInit) originalDetailInit(instance, type, method);
+}
+
+Request Desired(int mode) {
+    const auto key = EffectiveRequest();
+    return (key & 1u) && static_cast<int>((key >> 1) & 1u) == mode ? key : 0;
+}
+
+void Lobby(Address instance, Method method, int mode, Refresh original) {
+    Projection projection(mode);
+    if (original) original(instance, method);
+    int type = 0;
+    if (managed_read::Read(instance, 0xB0, type) && type == mode + 1)
+        RefreshEffects(instance, projection, originalLobbyFx, lobbyEffects, lobbyEffectDepth);
+    if (!projection.enabled || projection.projected)
+        lobbyStamp = {instance, projection.enabled ? projection.key : 0, mode};
+    else lobbyStamp = {};
+}
+void LobbyMp(Address instance, Method method) { Lobby(instance, method, 0, originalLobbyMp); }
+void LobbyBr(Address instance, Method method) { Lobby(instance, method, 1, originalLobbyBr); }
+
+void Detail(Address instance, Method method, int mode, Refresh original) {
+    Projection projection(mode);
+    PrepareDetail(projection, instance);
+    if (original) original(instance, method);
+    int type = 0;
+    if (managed_read::Read(instance, 0x98, type) && type == mode + 1)
+        RefreshEffects(instance, projection, originalDetailFx, detailEffects, detailEffectDepth);
+    if (!projection.enabled || projection.projected)
+        detailStamp = {instance, projection.enabled ? projection.key : 0, mode};
+    else detailStamp = {};
+}
+void DetailMp(Address instance, Method method) { Detail(instance, method, 0, originalDetailMp); }
+void DetailBr(Address instance, Method method) { Detail(instance, method, 1, originalDetailBr); }
+
+// Both callbacks already run on the game's UI thread. Repaint dirty views
+// there, rather than touching managed objects from eglSwapBuffers/Publish.
+void RoomRefresh(Address instance, Method method) {
+    if (originalRoomRefresh) originalRoomRefresh(instance, method);
+    if (!(EffectiveRequest() & 1u) && !lobbyStamp.key && !lobbyEffects.view.key) return;
+    Address view = 0, entrance = 0;
+    int type = 0;
+    if (!managed_read::Read(instance, 0x98, view) ||
+        !managed_read::Read(view, 0x2E8, entrance) ||
+        !managed_read::Read(entrance, 0xB0, type) || (type != 1 && type != 2)) return;
+    // GameUI.Room.ELadderType: ESpvp=1, EBr=2, EDMZ=3.
+    const int mode = type - 1;
+    const auto desired = Desired(mode);
+    if (lobbyStamp.Dirty(entrance, mode, desired) ||
+        (desired && lobbyEffects.view.Dirty(entrance, mode, desired)) ||
+        (!desired && lobbyEffects.view.key)) {
+        if (mode == 1) LobbyBr(entrance, nullptr);
+        else LobbyMp(entrance, nullptr);
+    }
+}
+void DetailTimer(Address instance, Method method) {
+    if (originalDetailTimer) originalDetailTimer(instance, method);
+    if (!(EffectiveRequest() & 1u) && !detailStamp.key && !detailEffects.view.key) return;
+    int type = 0;
+    if (!managed_read::Read(instance, 0x98, type) || (type != 1 && type != 2)) return;
+    // ERankDetailType has the same MP/BR values; DMZ is left alone.
+    const int mode = type - 1;
+    const auto desired = Desired(mode);
+    if (detailStamp.Dirty(instance, mode, desired) ||
+        (desired && detailEffects.view.Dirty(instance, mode, desired)) ||
+        (!desired && detailEffects.view.key)) {
+        if (mode == 1) DetailBr(instance, nullptr);
+        else DetailMp(instance, nullptr);
+    }
+}
+
+Functions Resolve(Address base) {
+    return {reinterpret_cast<Getter>(base + 0x62EC7D4), reinterpret_cast<Getter>(base + 0x62EC85C),
+        reinterpret_cast<Functions::Season>(base + 0x7CB4E78),
+        reinterpret_cast<Functions::Season>(base + 0x97DF3EC),
+        reinterpret_cast<Functions::Lookup>(base + 0x8149224),
+        reinterpret_cast<Functions::Lookup>(base + 0xA2FB474)};
+}
+}
+
+void Publish(bool enabled, int mode, int points) noexcept {
+    const auto settings = (static_cast<unsigned>(profile_visual::ClampPoints(points)) << 2) |
+        (static_cast<unsigned>(profile_visual::ClampMode(mode)) << 1) | (enabled ? 1u : 0u);
+    auto previous = requested.load(std::memory_order_relaxed);
+    // The revision distinguishes off/on cycles and settings changed during a
+    // native callback. A completed old refresh cannot acknowledge a new edit.
+    while (static_cast<unsigned>(previous) != settings) {
+        const Request next = ((previous >> 32) + 1) << 32 | settings;
+        if (requested.compare_exchange_weak(previous, next,
+                std::memory_order_release, std::memory_order_relaxed)) break;
+    }
+}
+bool Requested() noexcept { return (requested.load(std::memory_order_acquire) & 1u) != 0; }
+Status State() noexcept { return status.load(std::memory_order_acquire); }
+const char* StatusText() noexcept {
+    switch (State()) {
+        case Status::Unsupported: return "This game build is not supported.";
+        case Status::HookFailed: return "Native rank display hook failed.";
+        case Status::Ready: {
+            if (!Requested()) return "Native rank display.";
+            if (!license::Allows(license::Capability::Features)) return "Rank display inactive.";
+            const auto key = requested.load(std::memory_order_acquire);
+            if (unavailable.load(std::memory_order_acquire) == key)
+                return "Waiting for current-season rank data.";
+            if (applied.load(std::memory_order_acquire) != key)
+                return "Waiting for the selected rank view to refresh.";
+            return "Native rank display applied locally.";
+        }
+        default: return "Waiting for the game to load.";
+    }
+}
+
+bool Install(Address base, const Functions* bindings) noexcept {
+    std::lock_guard<std::mutex> lock(installationMutex);
+    if (ready.load(std::memory_order_acquire)) return base == verifiedBase;
+    if (!base || !Requested() || (verifiedBase && verifiedBase != base)) return false;
+    if (!verifiedBase) {
+        const char* failure = nullptr;
+        if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base, entrypoints,
+                sizeof(entrypoints) / sizeof(entrypoints[0]), failure)) {
+            status.store(failure && std::strcmp(failure, "Unsupported game library build ID") == 0
+                ? Status::Unsupported : Status::Waiting, std::memory_order_release);
+            return false;
+        }
+        functions = bindings ? *bindings : Resolve(base);
+        if (!functions.detailMpStore || !functions.detailBrStore || !functions.mpSeason ||
+            !functions.brSeason || !functions.mpLookup || !functions.brLookup) return false;
+        verifiedBase = base;
+    }
+    struct Hook { Address rva; void* replacement; void** original; };
+    const Hook hooks[]{
+        {localStoreRva, reinterpret_cast<void*>(&LocalStore), reinterpret_cast<void**>(&originalLocalStore)},
+        {mpStoreRva, reinterpret_cast<void*>(&MpStore), reinterpret_cast<void**>(&originalMpStore)},
+        {brStoreRva, reinterpret_cast<void*>(&BrStore), reinterpret_cast<void**>(&originalBrStore)},
+        {lobbyMpRva, reinterpret_cast<void*>(&LobbyMp), reinterpret_cast<void**>(&originalLobbyMp)},
+        {lobbyBrRva, reinterpret_cast<void*>(&LobbyBr), reinterpret_cast<void**>(&originalLobbyBr)},
+        {detailMpRva, reinterpret_cast<void*>(&DetailMp), reinterpret_cast<void**>(&originalDetailMp)},
+        {detailBrRva, reinterpret_cast<void*>(&DetailBr), reinterpret_cast<void**>(&originalDetailBr)},
+        {roomRefreshRva, reinterpret_cast<void*>(&RoomRefresh), reinterpret_cast<void**>(&originalRoomRefresh)},
+        {detailTimerRva, reinterpret_cast<void*>(&DetailTimer), reinterpret_cast<void**>(&originalDetailTimer)},
+        {lobbyFxRva, reinterpret_cast<void*>(&LobbyFx), reinterpret_cast<void**>(&originalLobbyFx)},
+        {detailFxRva, reinterpret_cast<void*>(&DetailFx), reinterpret_cast<void**>(&originalDetailFx)},
+        {detailMpIconRva, reinterpret_cast<void*>(&DetailMpIcon), reinterpret_cast<void**>(&originalDetailMpIcon)},
+        {detailBrIconRva, reinterpret_cast<void*>(&DetailBrIcon), reinterpret_cast<void**>(&originalDetailBrIcon)},
+        {detailInitRva, reinterpret_cast<void*>(&DetailInit), reinterpret_cast<void**>(&originalDetailInit)}
+    };
+    bool complete = true;
+    for (std::size_t i = 0; i < installed.size(); ++i) {
+        if (!installed[i]) installed[i] = DobbyHook(reinterpret_cast<void*>(base + hooks[i].rva),
+            hooks[i].replacement, hooks[i].original) == 0 && *hooks[i].original;
+        complete = complete && installed[i];
+    }
+    ready.store(complete, std::memory_order_release);
+    status.store(complete ? Status::Ready : Status::HookFailed, std::memory_order_release);
+    return complete;
+}
+}

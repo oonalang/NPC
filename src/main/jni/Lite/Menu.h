@@ -825,7 +825,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
                             Input("Exact rank points",Config.ProfileVisual.rankPoints,
                                   sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
-                            ImGui::TextDisabled("The game picks the rank and emblem from these points.");
+                            ImGui::TextWrapped("Uses the game's rank badge and progress. Refreshes with the lobby or Ranked screen.");
                         }
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)
@@ -845,8 +845,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         } else ImGui::TextDisabled("Empty = native CP display.");
                         ImGui::Separator();
                         ImGui::TextUnformatted("In-game profile display");
-                        ImGui::TextDisabled("%s",view.profileStatus ? view.profileStatus : "");
-                        ImGui::TextDisabled("Changes the values the game shows. Account and server data do not change.");
+                        ImGui::TextWrapped("%s",view.profileStatus ? view.profileStatus : "");
+                        ImGui::TextWrapped("Local appearance only. Account rank stays the same.");
                     });
                     else Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);
