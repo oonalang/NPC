@@ -123,7 +123,7 @@ inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
 inline const char* const sectionsMemory[]{"Movement","Tuning","Weapon","World"};
-inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN","PROFILE"};
+inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
@@ -132,7 +132,7 @@ inline const char* const* Sections(Tab tab,int& count) {
         case Tab::Aim: count=2; return sectionsAim;
         case Tab::Trigger: count=2; return sectionsTrigger;
         case Tab::Memory: count=4; return sectionsMemory;
-        case Tab::Skins: count=4; return sectionsSkins;
+        case Tab::Skins: count=3; return sectionsSkins;
         default: count=3; return sectionsSettings;
     }
 }
@@ -843,14 +843,11 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     break;
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
-                    else if (state.section==1) Panel("category", "Category", fit(220), [&] {
+                    else if (state.section==1) Panel("category", "Category", fit(540), [&] {
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
                         Combo("Skin category",state.skinCategory,categories,7);
-                    });
-                    else if (state.section == 2) Panel("skin library", "Skin library", cardHeight, [&] {
-                        if(view.skins) view.skins(state.skinCategory);
-                    });
-                    else Panel("profile visual", "Profile display", fit(540), [&] {
+                        ImGui::Separator();
+                        ImGui::TextUnformatted("Profile display");
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
@@ -872,6 +869,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
                         if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled || Config.ProfileVisual.nameEnabled)
                             ImGui::TextDisabled("Local overlay only. Does not change account or leaderboard data.");
+                    });
+                    else Panel("skin library", "Skin library", cardHeight, [&] {
+                        if(view.skins) view.skins(state.skinCategory);
                     });
                     break;
                 case Tab::Settings:

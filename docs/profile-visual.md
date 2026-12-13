@@ -1,6 +1,6 @@
 # Profile display (client-side visual only)
 
-Under **Skins > PROFILE** in the ULTIMA menu, set independent display options:
+Under **Skins > Category**, below the existing Skin category selector, set independent display options:
 
 - **Display name**: custom name text, up to 39 UTF-8 bytes; no network/player-name write.
 - **Rank display**: Rookie through Legendary, plus MP or BR designation.
