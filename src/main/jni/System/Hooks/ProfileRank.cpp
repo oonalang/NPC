@@ -36,7 +36,7 @@ constexpr Address detailInitRva = 0x62F9344;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
-    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva};
+    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708};
 
 std::atomic<Request> requested{0};
 std::atomic<Request> applied{0};
@@ -156,7 +156,7 @@ public:
                 unavailable.store(key, std::memory_order_release);
                 return;
             }
-            const Address config = lookup(Points(key), static_cast<int>(season), nullptr);
+            const Address config = lookup(0, Points(key), static_cast<int>(season), nullptr);
             resolving = false;
             int rank = 0;
             if (!managed_read::Read(config, mode == 1 ? 0x24 : 0x28, rank) || rank <= 0) {
@@ -273,6 +273,17 @@ void RefreshEffects(Address instance, Projection& projection, Refresh original,
     stamp.Record(instance, projection);
 }
 
+void PrepareLobby(Projection& projection) {
+    if (!projection.enabled || !functions.manager) return;
+    // Resolve the live singleton for this callback. The native refresh can
+    // read cached fields directly and never enter our datastore accessor hooks.
+    const Address manager = functions.manager(0, nullptr);
+    if (!manager) return;
+    const auto getter = projection.mode == 1 ? originalBrStore : originalMpStore;
+    projection.Ladder(getter ? getter(manager, nullptr) : 0);
+    projection.Local(originalLocalStore ? originalLocalStore(manager, nullptr) : 0);
+}
+
 void LobbyFx(Address instance, Method method) {
     EffectCall call(lobbyEffectDepth);
     int type = 0;
@@ -282,6 +293,7 @@ void LobbyFx(Address instance, Method method) {
         return;
     }
     Projection projection(type - 1);
+    PrepareLobby(projection);
     if (originalLobbyFx) originalLobbyFx(instance, method);
     lobbyEffects.Record(instance, projection);
 }
@@ -332,6 +344,7 @@ Request Desired(int mode) {
 
 void Lobby(Address instance, Method method, int mode, Refresh original) {
     Projection projection(mode);
+    PrepareLobby(projection);
     if (original) original(instance, method);
     int type = 0;
     if (managed_read::Read(instance, 0xB0, type) && type == mode + 1)
@@ -393,12 +406,27 @@ void DetailTimer(Address instance, Method method) {
     }
 }
 
+Address LiveManager(Address, Method) {
+    // Reproduce get_SpvpLadderDS's metadata setup and generic singleton call.
+    // Verified in build 056d6390cc712865 at 0x62EC7EC..0x62EC818.
+    Address usage = 0, metadataSlot = 0, metadata = 0;
+    unsigned usageId = 0;
+    if (!managed_read::Read(verifiedBase, 0xECE23D8, usage) ||
+        !managed_read::Read(usage, 0, usageId)) return 0;
+    using InitializeMetadata = void(*)(unsigned);
+    reinterpret_cast<InitializeMetadata>(verifiedBase + 0x337C0F0)(usageId);
+    if (!managed_read::Read(verifiedBase, 0xEA26340, metadataSlot) ||
+        !managed_read::Read(metadataSlot, 0, metadata) || !metadata) return 0;
+    return reinterpret_cast<Getter>(verifiedBase + 0xD616708)(
+        0, reinterpret_cast<Method>(metadata));
+}
+
 Functions Resolve(Address base) {
     return {reinterpret_cast<Getter>(base + 0x62EC7D4), reinterpret_cast<Getter>(base + 0x62EC85C),
         reinterpret_cast<Functions::Season>(base + 0x7CB4E78),
         reinterpret_cast<Functions::Season>(base + 0x97DF3EC),
         reinterpret_cast<Functions::Lookup>(base + 0x8149224),
-        reinterpret_cast<Functions::Lookup>(base + 0xA2FB474)};
+        reinterpret_cast<Functions::Lookup>(base + 0xA2FB474), LiveManager};
 }
 }
 
@@ -448,7 +476,7 @@ bool Install(Address base, const Functions* bindings) noexcept {
         }
         functions = bindings ? *bindings : Resolve(base);
         if (!functions.detailMpStore || !functions.detailBrStore || !functions.mpSeason ||
-            !functions.brSeason || !functions.mpLookup || !functions.brLookup) return false;
+            !functions.brSeason || !functions.mpLookup || !functions.brLookup || !functions.manager) return false;
         verifiedBase = base;
     }
     struct Hook { Address rva; void* replacement; void** original; };

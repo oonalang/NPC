@@ -33,6 +33,8 @@ pairs are restored immediately afterwards, including when the UI nests another
 rank refresh. If another update replaces a pair during that call, its new value
 is preserved. The published request is a single atomic snapshot with a revision,
 so edits, mode changes and off/on cycles cannot acknowledge an older render.
+The lobby explicitly obtains its live manager and stores before invoking the
+native refresh. Cached or inlined reads do not have to enter an accessor hook.
 Only live callback arguments and native accessor results are dereferenced;
 refresh stamps keep addresses only for comparison.
 
@@ -108,9 +110,38 @@ provided for this fix. SHA-256:
 `ERankDetailType` and `GameUI.Room.ELadderType` both define MP=1, BR=2, DMZ=3.
 No eight-byte rank getters/setters are hooked. Rank-only use does not install
 the player-level hook. The module's existing build-ID and executable-segment
-checks cover every hooked/called RVA. A dump establishes signatures and fields,
-not machine-code fingerprints: the game binary was not supplied, so instruction
-bytes and actual rendering still require on-device verification.
+checks cover every hooked/called RVA. The downloaded binary verifies the rank lookup ABI and the singleton metadata
+references described below. Actual rendering still requires device verification.
+
+## Correction after the first device test
+
+The first device screenshots showed a Legendary icon with Rookie I and
+10,000/200, while the lobby retained Master II and 5,087. The initial host
+fixture modeled the wrong static-function ABI and therefore missed this defect.
+
+The supplied dataset also contains
+[libunity.so](https://huggingface.co/datasets/jeudhehs/dump/blob/main/libunity.so).
+Its build ID is `056d6390cc712865` and SHA-256 is
+`4e2e723da70deefb2cb986375645ae2fcab47343472cb7fdfcb49077b4919111`.
+Both MP and BR lookup functions read score from w1 and season from w2.
+They retain an unused first argument. Calls now pass
+`(0, points, season, nullptr)`. The earlier three-argument call passed the
+season as score and zero as season, producing an unrelated configuration.
+
+The lobby now resolves the live DataStoreManager before its badge/FX calls,
+then prepares both ladder and local profile stores. This covers native reads
+that use cached fields directly. It reproduces the metadata initialization and
+generic singleton invocation from `get_SpvpLadderDS`, using metadata usage
+slot `0xECE23D8`, MethodInfo slot `0xEA26340`, initializer `0x337C0F0`
+and singleton getter `0xD616708`. It retains no manager pointer across calls.
+
+Run `python3 tests/verify-profile-rank-binary.py /path/to/libunity.so` to
+verify those ABI instructions and metadata references. The sanitizer fixture
+also covers lobby reads that bypass datastore accessor hooks. Parts of the
+downloaded file do not contain readable native instructions at their dump
+RVAs. The complete lobby method body and runtime asset behavior remain
+unverified. These changes require a fresh phone test before claiming the
+visual mismatch is resolved.
 
 ## Name, level and CP
 

@@ -28,6 +28,7 @@ namespace {
 std::unordered_map<Address, void*> hooks;
 bool verified = false, unsupported = false, failHook = true, configReady = true;
 bool concurrentServerUpdate = false, nested = false;
+bool lobbyUsesCachedStores = false;
 bool publishDuringRender = false;
 bool nativeUiInvokesFx = false;
 bool nativeFxInvokesBadge = false;
@@ -104,8 +105,9 @@ Address Lookup(int score, int season, Method method, bool isBr) {
     Put(At(config), 0x50, Animator(isBr, score, static_cast<unsigned>(season)) + 1);
     return At(config);
 }
-Address MpLookup(int score, int season, Method method) { return Lookup(score, season, method, false); }
-Address BrLookup(int score, int season, Method method) { return Lookup(score, season, method, true); }
+Address MpLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, false); }
+Address BrLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, true); }
+Address LiveManager(Address unused, Method method) { assert(!unused && !method); return At(manager); }
 
 void Observe(Address store, int mode, Method method) {
     rendered = Get<Pair>(store, mode == 1 ? 0x18 : 0x38);
@@ -122,8 +124,8 @@ void Observe(Address store, int mode, Method method) {
 }
 void LobbyMp(Address object, Method method) {
     assert(object == At(entrance)); ++lobbyCalls;
-    const auto store = StoreHook(mpRva)(At(manager), nullptr);
-    assert(StoreHook(localRva)(At(manager), nullptr) == At(local));
+    const auto store = lobbyUsesCachedStores ? At(mp) : StoreHook(mpRva)(At(manager), nullptr);
+    if (!lobbyUsesCachedStores) assert(StoreHook(localRva)(At(manager), nullptr) == At(local));
     Observe(store, 0, method);
     if (nativeUiInvokesFx) UiHook(lobbyFxRva)(object, nullptr);
     if (nested) {
@@ -135,7 +137,7 @@ void LobbyMp(Address object, Method method) {
 void LobbyBr(Address object, Method method) {
     assert(object == At(entrance)); ++lobbyCalls;
     const auto store = StoreHook(brRva)(At(manager), nullptr);
-    assert(StoreHook(localRva)(At(manager), nullptr) == At(local));
+    if (!lobbyUsesCachedStores) assert(StoreHook(localRva)(At(manager), nullptr) == At(local));
     Observe(store, 1, method);
     if (nativeUiInvokesFx) UiHook(lobbyFxRva)(object, nullptr);
 }
@@ -222,7 +224,7 @@ void Publish(bool enabled, int mode, int score) {
 
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
-    assert(address == base && count == 20 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
+    assert(address == base && count == 22 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
         rvas[18] == detailBrIconRva && rvas[19] == detailInitRva);
     failure = unsupported ? "Unsupported game library build ID" : verified ? nullptr : "Waiting for game library";
@@ -256,7 +258,7 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
 
 int main() {
     using profile_display::Status;
-    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup};
+    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager};
     ResetStores();
     assert(!profile_rank::Install(base, &functions) && hookCalls == 0);
     Publish(true, 0, 10000);
@@ -290,6 +292,12 @@ int main() {
     UiHook(detailMpRva)(At(detail), metadata);
     assert(rendered.score == 10000 && rendered.rank == 35 && lastMethod == metadata);
     AssertNativeStores();
+
+    lobbyUsesCachedStores = true;
+    UiHook(lobbyMpRva)(At(entrance), metadata);
+    assert(rendered.score == 10000 && rendered.rank == 35 && renderedLocal.score == 10000);
+    AssertNativeStores();
+    lobbyUsesCachedStores = false;
 
     Publish(false, 0, 10000);
     Publish(true, 0, 10000);
