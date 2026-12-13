@@ -19,6 +19,8 @@ using Getter = Functions::Getter;
 using EntranceSetter = void(*)(Address, int, Address, Method);
 using SelfSetter = void(*)(Address, Address, Address, Method);
 using MemberSetter = void(*)(Address, Address, int, Address, int, bool, int, Method);
+using NameSetter = void(*)(Address, Address, bool, Method);
+using FxEligibility = bool(*)(Address, std::uint64_t, std::uint64_t, Method);
 using Request = std::uint64_t;
 
 // Dump 1.6.59. These are UI refresh methods and long datastore accessors;
@@ -43,12 +45,15 @@ constexpr Address selfSetterRva = 0xB8E36C8;
 constexpr Address selfListRva = 0xABD8E44;
 constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
 constexpr Address memberSetterRva = 0x5F63AD0, memberUpdateRva = 0x5F678D0;
+constexpr Address memberNameRva = 0x5F63818;
+constexpr Address memberFxEligibilityRva = 0xAA06B48;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
     lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
     entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva,
-    arcadeMpRva, arcadeBrRva, memberSetterRva, memberUpdateRva, 0x67FE7D4, 0x829DF24, 0x829E924};
+    arcadeMpRva, arcadeBrRva, memberSetterRva, memberUpdateRva, 0x67FE7D4, 0x829DF24, 0x829E924,
+    memberNameRva, memberFxEligibilityRva, 0x5F65390, 0x516BC24, 0x341A19C, 0x33F0164, 0xA2DE368};
 
 std::atomic<Request> requested[2]{};
 std::atomic<Request> applied[2]{};
@@ -71,9 +76,11 @@ SelfSetter originalSelfSetter = nullptr;
 Refresh originalSelfList = nullptr;
 Refresh originalArcadeMp = nullptr, originalArcadeBr = nullptr, originalMemberUpdate = nullptr;
 MemberSetter originalMemberSetter = nullptr;
+NameSetter originalMemberName = nullptr;
+FxEligibility originalMemberFxEligibility = nullptr;
 bool fullyInstalled = false;
 constexpr std::size_t coreHookCount = 18;
-std::array<bool, 22> installed{};
+std::array<bool, 24> installed{};
 
 Request EffectiveRequest(int mode) {
     if (mode < 0 || mode > 1) return 0;
@@ -597,13 +604,15 @@ struct SelfStamp {
     Address info = 0, tab = 0;
     SelfSource source;
     LeaderboardPreview preview;
+    std::uint64_t profileKey = 0;
     bool Dirty(Address instance, Address record, Address config, Request key, const SelfSource& next,
                const LeaderboardPreview& nextPreview) const {
         return view.Dirty(instance, next.mode, key) || info != record || tab != config ||
             source.rankId != next.rankId || source.level != next.level ||
             source.score != next.score || source.player != next.player ||
             source.effectExpiry != next.effectExpiry || source.position != next.position ||
-            source.percent != next.percent || !(preview == nextPreview);
+            source.percent != next.percent || !(preview == nextPreview) ||
+            profileKey != (profile_display::RoomRequested() ? profile_display::RoomRevision() : 0);
     }
 };
 thread_local SelfStamp selfStamp;
@@ -613,9 +622,11 @@ thread_local const SelfContext* selfContext = nullptr;
 struct SelfContext {
     Address instance, info, protocol;
     int rankId;
+    bool placementAllowed;
     const SelfContext* previous;
-    SelfContext(Address view, Address record, int selected, Address owner)
-        : instance(view), info(record), protocol(owner), rankId(selected), previous(selfContext) { selfContext = this; }
+    SelfContext(Address view, Address record, int selected, Address owner, bool placed = false)
+        : instance(view), info(record), protocol(owner), rankId(selected), placementAllowed(placed),
+          previous(selfContext) { selfContext = this; }
     ~SelfContext() { selfContext = previous; }
 };
 
@@ -627,29 +638,146 @@ bool IsLocalPlayer(std::uint64_t player) {
     return player && managed_read::Read(local, 0x78, localId) && player == localId;
 }
 
+template<class T> bool WriteField(Address object, std::size_t offset, T value) {
+    return object && managed_read::Copy(reinterpret_cast<Address>(&value),
+        reinterpret_cast<void*>(object + offset), sizeof(value));
+}
+bool WriteReference(Address object, std::size_t offset, Address value) {
+    if (!functions.writeBarrier || !WriteField(object, offset, value)) return false;
+    functions.writeBarrier(object + offset);
+    return true;
+}
+Address PersonalizeRecord(Address info) {
+    if (!profile_display::RoomRequested() || !functions.clone) return info;
+    unsigned level = 0;
+    Address nickname = 0;
+    if (!managed_read::Read(info, 0x60, level) || !managed_read::Read(info, 0x80, nickname)) return info;
+    const auto shownLevel = static_cast<unsigned>(profile_display::RoomLevel(static_cast<int>(level)));
+    const auto shownName = profile_display::RoomNameBytes(nickname);
+    if (shownLevel == level && shownName == nickname) return info;
+    const auto copy = functions.clone(info, nullptr);
+    if (!copy || !WriteField(copy, 0x60, shownLevel) || !WriteReference(copy, 0x80, shownName)) return info;
+    return copy;
+}
+
+// Build a managed presentation list. The server protocol and every original
+// player record stay intact, including the identity used by avatar clicks.
+bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
+                     Projection& projection) {
+    if (!projection.enabled || !projection.projected || !functions.clone || !functions.newArray ||
+        !functions.setListData || !functions.writeBarrier) return false;
+    const auto preview = PreviewLeaderboard(protocol, source, Points(projection.key));
+    if (preview.position == unknownPosition) return false;
+    Address easy = 0, model = 0, array = 0, arrayClass = 0, list = 0, items = 0;
+    int count = 0, version = 0, userContext = 0;
+    if (!managed_read::Read(controller, 0xA8, easy) ||
+        !managed_read::Read(easy, 0xB0, model) || !managed_read::Read(model, 0x10, array) ||
+        !managed_read::Read(array, 0, arrayClass) || !arrayClass ||
+        !managed_read::Read(easy, 0xB8, userContext) ||
+        !managed_read::Read(protocol, 0x40, list) || !managed_read::Read(list, 0x10, items) ||
+        !managed_read::Read(list, 0x18, count) || count < 1 || count > 10000 ||
+        !managed_read::Read(list, 0x1C, version)) return false;
+    const auto copy = functions.clone(model, nullptr);
+    // Reuse the live array's managed class with the native SZArray allocator.
+    // This also handles a full source list without a shared-generic Add call.
+    const auto backing = functions.newArray(arrayClass, count + 1);
+    Address capacity = 0;
+    if (!copy || !backing || !managed_read::Read(backing, 0x18, capacity) ||
+        capacity < static_cast<Address>(count + 1) || !WriteReference(copy, 0x10, backing) ||
+        !WriteField(copy, 0x18, 0) || !WriteField(copy, 0x1C, 0)) return false;
+    auto ownCopy = functions.clone(ownInfo, nullptr);
+    if (!ownCopy || !WriteField(ownCopy, source.mode == 1 ? 0x58 : 0x5C,
+            static_cast<unsigned>(projection.Rank())) ||
+        !WriteField(ownCopy, 0xC0, static_cast<std::uint64_t>(Points(projection.key))) ||
+        !WriteField(ownCopy, 0x68, preview.position) || !WriteField(ownCopy, 0x64, 0u) ||
+        !WriteField(ownCopy, source.mode == 1 ? 0xC8 : 0xB0, preview.effectExpiry)) return false;
+    ownCopy = PersonalizeRecord(ownCopy);
+    bool inserted = false;
+    int written = 0;
+    const auto append = [&](Address record) {
+        if (!WriteReference(backing, 0x20 + written * sizeof(Address), record)) return false;
+        ++written;
+        return true;
+    };
+    for (int index = 0; index < count; ++index) {
+        Address record = 0;
+        std::uint64_t player = 0;
+        unsigned position = 0;
+        if (!managed_read::Read(items, 0x20 + index * sizeof(Address), record) ||
+            !managed_read::Read(record, 0xA8, player) || !managed_read::Read(record, 0x68, position)) return false;
+        if (player == source.player) continue;
+        if (source.position != unknownPosition && source.position < position) --position;
+        if (!inserted && position == preview.position) {
+            if (!append(ownCopy)) return false;
+            inserted = true;
+        }
+        const auto peer = functions.clone(record, nullptr);
+        if (!peer || !WriteField(peer, 0x68, position + (inserted ? 1u : 0u))) return false;
+        if (!append(peer)) return false;
+    }
+    int latest = 0;
+    if (!inserted || !managed_read::Read(list, 0x1C, latest) || latest != version ||
+        !IsLocalPlayer(source.player) || !WriteField(copy, 0x18, written) ||
+        !WriteField(copy, 0x1C, 1)) return false;
+    functions.setListData(easy, copy, userContext, false, false, nullptr);
+    return true;
+}
+
+thread_local unsigned listDepth = 0;
+
 struct MemberStamp {
     Stamp view;
     Address info = 0, handler = 0;
     std::uint64_t player = 0;
     int position = 0, context = 0;
+    int type = 0;
     bool dynamic = false;
+    std::uint64_t profileKey = 0;
 };
 thread_local MemberStamp memberStamp;
 thread_local unsigned memberDepth = 0;
+thread_local const Projection* drawingMember = nullptr;
+thread_local Address drawingMemberItem = 0;
+struct MemberRender {
+    const Projection* previous = drawingMember;
+    Address previousItem = drawingMemberItem;
+    MemberRender(Address item, const Projection* projection) { drawingMemberItem=item; drawingMember=projection; }
+    ~MemberRender() { drawingMember=previous; drawingMemberItem=previousItem; }
+};
+
+void MemberName(Address instance, Address name, bool subscriptions, Method method) {
+    if (drawingMemberItem == instance) name = profile_display::RoomName(name);
+    if (originalMemberName) originalMemberName(instance, name, subscriptions, method);
+}
+
+bool MemberFxEligibility(Address config, std::uint64_t now, std::uint64_t expiry, Method method) {
+    if (drawingMember && drawingMember->enabled && drawingMember->projected)
+        return Points(drawingMember->key) >= 10000;
+    return originalMemberFxEligibility ? originalMemberFxEligibility(config, now, expiry, method) : false;
+}
 
 void SetMember(Address instance, Address info, int type, Address handler, int position,
                bool dynamic, int context, Method method) {
     EffectCall call(memberDepth);
     std::uint64_t player = 0;
-    if ((type != 1 && type != 2) || !managed_read::Read(info, 0x1B0, player) || !IsLocalPlayer(player)) {
+    if (!managed_read::Read(info, 0x1B0, player) || !IsLocalPlayer(player)) {
+        MemberRender render(0, nullptr);
         if (memberStamp.view.instance == instance) memberStamp = {};
         if (originalMemberSetter) originalMemberSetter(instance, info, type, handler, position, dynamic, context, method);
         return;
     }
-    Projection projection(type - 1);
+    const auto profileKey = profile_display::RoomRevision();
+    Projection projection(type == 1 || type == 2 ? type - 1 : -1);
+    MemberRender render(instance, &projection);
     PrepareLobby(projection);
     ScopedField<std::uint32_t> shownRank;
     ScopedField<int> shownScore;
+    ScopedField<int> shownLevel;
+    int nativeLevel = 0;
+    if (managed_read::Read(info, 0x5C, nativeLevel)) {
+        const auto level = profile_display::RoomLevel(nativeLevel);
+        if (level != nativeLevel) shownLevel.Set(info, 0x5C, level);
+    }
     bool changed = false;
     if (projection.enabled && projection.projected) {
         changed = shownRank.Set(info, type == 1 ? 0x9C : 0xC0,
@@ -658,8 +786,11 @@ void SetMember(Address instance, Address info, int type, Address handler, int po
         if (!changed) { shownRank.Restore(); shownScore.Restore(); }
     }
     if (originalMemberSetter) originalMemberSetter(instance, info, type, handler, position, dynamic, context, method);
-    memberStamp = {{instance, changed ? projection.key : 0, type - 1},
-        info, handler, player, position, context, dynamic};
+    if (changed && Points(projection.key) >= 10000 && functions.memberFx &&
+        memberStamp.view.Dirty(instance, projection.mode, projection.key))
+        functions.memberFx(instance, nullptr);
+    memberStamp = {{instance, changed ? projection.key : 0, projection.mode},
+        info, handler, player, position, context, type, dynamic, profileKey};
 }
 
 void MemberUpdate(Address instance, Method method) {
@@ -678,13 +809,15 @@ void MemberUpdate(Address instance, Method method) {
         memberStamp = {};
         return;
     }
-    if (!IsLocalPlayer(player) || Desired(memberStamp.view.mode) != memberStamp.view.key)
-        SetMember(instance, info, memberStamp.view.mode + 1, handler, memberStamp.position,
+    if (!IsLocalPlayer(player) || Desired(memberStamp.view.mode) != memberStamp.view.key ||
+        profile_display::RoomRevision() != memberStamp.profileKey)
+        SetMember(instance, info, memberStamp.type, handler, memberStamp.position,
             memberStamp.dynamic, memberStamp.context, nullptr);
 }
 
 void SetSelf(Address instance, Address info, Address tab, Method method) {
     EffectCall call(selfDepth);
+    const auto profileKey = profile_display::RoomRequested() ? profile_display::RoomRevision() : 0;
     const int contextId = selfContext && selfContext->instance == instance && selfContext->info == info
         ? selfContext->rankId : 0;
     SelfSource source;
@@ -704,7 +837,7 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
             ScopedField<std::uint32_t> position;
             ScopedField<std::uint32_t> percent;
             const int points = Points(projection.key);
-            const auto preview = contextId
+            const auto preview = contextId && selfContext->placementAllowed
                 ? PreviewLeaderboard(selfContext->protocol, source, points) : LeaderboardPreview{};
             // Reuse the neighboring row's native style eligibility when its
             // loaded position brackets the preview. No timestamp is invented.
@@ -717,8 +850,8 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
                 (preview.position == unknownPosition ||
                  (position.Set(info, 0x68, preview.position) && percent.Set(info, 0x64, 0)));
             if (changed) {
-                if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
-                selfStamp = {{instance, projection.key, source.mode}, info, tab, source, preview};
+                if (originalSelfSetter) originalSelfSetter(instance, PersonalizeRecord(info), tab, method);
+                selfStamp = {{instance, projection.key, source.mode}, info, tab, source, preview, profileKey};
                 return;
             }
             // Restore every field before falling back after a failed write.
@@ -729,11 +862,14 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
             percent.Restore();
         }
     }
-    if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
-    selfStamp = {{instance, 0, source.mode}, info, tab, source, {}};
+    const auto shown = source.mode >= 0 && IsLocalPlayer(source.player) ? PersonalizeRecord(info) : info;
+    if (originalSelfSetter) originalSelfSetter(instance, shown, tab, method);
+    selfStamp = {{instance, 0, source.mode}, info, tab, source, {}, profileKey};
 }
 
 void ShowSelfList(Address controller, Method method) {
+    EffectCall drawing(listDepth);
+    const auto profileKey = profile_display::RoomRequested() ? profile_display::RoomRevision() : 0;
     Address view = 0, protocol = 0, info = 0;
     int protocolId = 0, recordId = 0;
     const bool valid = managed_read::Read(controller, 0x90, view) && view &&
@@ -747,10 +883,21 @@ void ShowSelfList(Address controller, Method method) {
     // rows run through their unchanged native renderers.
     SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0, valid ? protocol : 0);
     if (originalSelfList) originalSelfList(controller, method);
+    if (selfStamp.view.instance == view && selfStamp.info == info) selfStamp.profileKey = profileKey;
+    SelfSource source;
+    if (!valid || listDepth != 1 || !ReadSelfSource(info, source, protocolId) || !IsLocalPlayer(source.player)) return;
+    Projection projection(source.mode);
+    PrepareLobby(projection);
+    if (SortVisibleList(controller, protocol, info, source, projection)) {
+        SelfContext placed(view, info, protocolId, protocol, true);
+        SetSelf(view, info, selfStamp.tab, nullptr);
+        selfStamp.profileKey = profileKey;
+    }
 }
 
 void RefreshSelf(Address detail) {
-    if (selfDepth || (!AnyEnabled() && !selfStamp.view.key)) return;
+    if (selfDepth || listDepth || (!AnyEnabled() && !selfStamp.view.key &&
+        !profile_display::RoomRequested() && !selfStamp.profileKey)) return;
     Address controller = 0, view = 0, model = 0, protocol = 0, info = 0;
     int protocolId = 0;
     if (!managed_read::Read(detail, 0x118, controller) ||
@@ -773,8 +920,7 @@ void RefreshSelf(Address detail) {
     if (selfStamp.Dirty(view, info, tab, desired, source, preview)) {
         // Some server records omit their redundant rank_id. Only this live,
         // selected protocol/view relationship can supply the missing context.
-        SelfContext context(view, info, protocolId, protocol);
-        SetSelf(view, info, tab, nullptr);
+        ShowSelfList(controller, nullptr);
     }
 }
 
@@ -875,7 +1021,12 @@ Functions Resolve(Address base) {
         reinterpret_cast<Functions::IdGetter>(base + 0xB8E7810),
         reinterpret_cast<Getter>(base + 0x67FE7D4),
         reinterpret_cast<Functions::Predicate>(base + 0x829DF24),
-        reinterpret_cast<Functions::Predicate>(base + 0x829E924)};
+        reinterpret_cast<Functions::Predicate>(base + 0x829E924),
+        reinterpret_cast<Functions::Refresh>(base + 0x5F65390),
+        reinterpret_cast<Getter>(base + 0x516BC24),
+        reinterpret_cast<Address(*)(Address, int)>(base + 0x341A19C),
+        reinterpret_cast<void(*)(Address)>(base + 0x33F0164),
+        reinterpret_cast<void(*)(Address, Address, int, bool, bool, Method)>(base + 0xA2DE368)};
 }
 }
 
@@ -924,7 +1075,7 @@ const char* StatusText() noexcept {
 bool Install(Address base, const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installationMutex);
     if (fullyInstalled) return base == verifiedBase;
-    if (!base || !Requested() || (verifiedBase && verifiedBase != base)) return false;
+    if (!base || (!Requested() && !profile_display::RoomRequested()) || (verifiedBase && verifiedBase != base)) return false;
     if (!verifiedBase) {
         const char* failure = nullptr;
         if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base, entrypoints,
@@ -937,7 +1088,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         if (!functions.detailMpStore || !functions.detailBrStore || !functions.mpSeason ||
             !functions.brSeason || !functions.mpLookup || !functions.brLookup || !functions.manager ||
             !functions.lobbyEntrance || !functions.rankManager || !functions.rankTab || !functions.rankId ||
-            !functions.lobbyArcadeEntrance || !functions.arcadeIsMpRoom || !functions.arcadeIsBrRoom) return false;
+            !functions.lobbyArcadeEntrance || !functions.arcadeIsMpRoom || !functions.arcadeIsBrRoom ||
+            !functions.memberFx) return false;
         verifiedBase = base;
     }
     struct Hook { Address rva; void* replacement; void** original; };
@@ -963,7 +1115,9 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {arcadeMpRva, reinterpret_cast<void*>(&ArcadeMp), reinterpret_cast<void**>(&originalArcadeMp)},
         {arcadeBrRva, reinterpret_cast<void*>(&ArcadeBr), reinterpret_cast<void**>(&originalArcadeBr)},
         {memberSetterRva, reinterpret_cast<void*>(&SetMember), reinterpret_cast<void**>(&originalMemberSetter)},
-        {memberUpdateRva, reinterpret_cast<void*>(&MemberUpdate), reinterpret_cast<void**>(&originalMemberUpdate)}
+        {memberUpdateRva, reinterpret_cast<void*>(&MemberUpdate), reinterpret_cast<void**>(&originalMemberUpdate)},
+        {memberNameRva, reinterpret_cast<void*>(&MemberName), reinterpret_cast<void**>(&originalMemberName)},
+        {memberFxEligibilityRva, reinterpret_cast<void*>(&MemberFxEligibility), reinterpret_cast<void**>(&originalMemberFxEligibility)}
     };
     bool complete = true, coreComplete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {

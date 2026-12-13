@@ -3,35 +3,39 @@
 In **Skins > Category**, enable **MP rank**, **BR rank**, or both.
 Enter separate **MP points** and **BR points** (0–9,999,999 each).
 Older profiles keep their points in the previously selected mode.
-When both are enabled, **Overlay mode** selects which rank appears on the
-single manual lobby card and name badge. Both rank settings stay active.
-The Ranked screen uses native artwork. Earlier native lobby coverage left the
-card and badge unchanged on the test phone. The pre-match room now also covers
-the alternate entrance and the room-player nameplate renderer. These additional
-paths still need phone verification. **Lobby overlay** supplies an optional screen-space fallback
-with a simplified tier emblem, mode and points at the upper left and a matching
-emblem beside the name. It estimates broad tiers using fixed score thresholds.
-**Badge X** and **Badge Y** adjust the small emblem in screen percentages.
-The default positions use a 1280 × 576 landscape lobby as reference.
+Both modes stay active independently. The pre-match MP card is confirmed working
+on the test phone. The manual lobby overlay and its position controls are removed.
+The room nameplate now renders the selected level and name as well as rank.
+Nameplate effects use the game's own FX setup and a local 10,000-point eligibility
+check during the local player's render.
+
+**Win streak** uses the game's results widget. Enable it and enter a count from
+1 to 9,999,999 before opening results. It starts at 1. Native MP and BR result
+controllers create their normal child view even when the real streak is zero.
+The icon, information panel and effect refreshes use the selected count during
+their render and restore the controller's original count afterward. The setting
+applies when the native results UI opens or refreshes. No screen-space counter
+is drawn. Account streaks, bonus score, XP and rewards keep their original data.
+
+Names support 39 printable UTF-8 bytes and levels support 1–500. These settings
+target the room nameplate and the own leaderboard record. They save alongside
+the independent MP/BR point values in JSON and INI profiles.
 
 Drag the keyboard or number pad by its header. The position is bounded by
 the screen and resets when a new input session begins.
-
-**Win streak preview** displays the count inside the Category panel.
-Enter 1 to 9,999,999 wins. The initial count is 1. Empty or zero hides the preview.
-The 1.6.59 dump lists a native WinningStreakCountView with LabelWinningCount
-and a BaseSettlementWindowController.CreateWinStreakChildCtr method.
-The declarations alone do not establish whether a zero-win result creates
-that view. The preview is independent of the native widget.
-
-The manual lobby overlay stays visible across landscape screens until switched
-off. The preview and overlay settings reset on restart.
 Menu effects default to off and can be enabled from Settings.
-The profile page omits diagnostic text and the session panel.
+The profile page keeps only the client-side visual notice and controls.
 
-This is local appearance only. Account rank, rewards, matchmaking and leaderboard
-placement are unchanged. A points total does not grant Top 5,000 or #1 placement.
-The game's current-season artwork decides the ordinary/10,000-point badge.
+The leaderboard uses a separate managed presentation list. It inserts the local
+player among adjacent loaded scores, keeps equal scores ahead, and renumbers
+the following displayed rows. It retains player IDs and avatar data. The server
+protocol stays intact. Gaps or missing score brackets retain the native list.
+Its backing array uses the native allocator with the existing array class,
+including when the source list is full. Managed reference writes use the
+native GC barrier. The shared generic `List.Add` method is not called.
+Native appearance, list integration and zero-streak widget layout still
+need phone verification for this update.
+
 ## Why the old display stayed at Master II / 5,087
 
 The previous implementation wrote only `LocalPlayerDataStore` while the game
@@ -115,6 +119,11 @@ provided for this fix. SHA-256:
 | `RankRoomRankListDetailController.ShowRankDataList` | `0xABD8E44` |
 | `RoomLadderArcadeEntrance.RefreshMpRankView` / `RefreshBrRankView` | `0x829F2A8` / `0x829ED58` |
 | `RoomMemberNameItem.SetContent` / `Update` | `0x5F63AD0` / `0x5F678D0` |
+| `RoomMemberNameItem.SetName` | `0x5F63818` |
+| Native nameplate `IsShowFX` | `0xAA06B48` |
+| MP results streak display / child factory | `0xB864750` / `0xB86632C` |
+| BR results streak display / child factory | `0xB875CAC` / `0xB876A1C` |
+| Streak all / icon / information / FX refresh | `0xB5A53A0` / `0xB5A5470` / `0xB5A5534` / `0xB5A577C` |
 
 | Called method | RVA |
 | --- | --- |
@@ -125,6 +134,7 @@ provided for this fix. SHA-256:
 | `RankManager.get_Instance` | `0xAB8C560` |
 | `RankModel.GetTabCsv` | `0xABA93B8` |
 | `RankUtil.GetCurRankId` | `0xB8E7810` |
+| Native SZArray allocator / reference write barrier | `0x341A19C` / `0x33F0164` |
 
 | Rank/score fields | Offsets |
 | --- | --- |
@@ -136,8 +146,8 @@ provided for this fix. SHA-256:
 | MP and BR config `AnimatorName` / `Icon_Effect_Name` | `0x40` / `0x50` |
 
 `ERankDetailType` and `GameUI.Room.ELadderType` both define MP=1, BR=2, DMZ=3.
-No eight-byte rank getters/setters are hooked. Rank-only use does not install
-the player-level hook. The module's existing build-ID and executable-segment
+No eight-byte rank getters/setters are hooked. The global player-level hook is
+removed. The module's existing build-ID and executable-segment
 checks cover every hooked/called RVA. The downloaded binary verifies the rank lookup ABI and the singleton metadata
 references described below. Actual rendering still requires device verification.
 
@@ -225,7 +235,7 @@ keeps existing Ranked rendering available during installation. Some alternate
 entrance bodies are unreadable in the downloaded binary. Current evidence
 verifies the caller and nameplate input fields, and host tests cover cached
 reads and restoration. Native artwork, visibility and animation need a phone
-check with the manual **Lobby overlay** disabled.
+check.
 
 The lobby now also wraps `RoomLadderEntrance.SetLadderEntrance`, preparing the
 selected mode before the original receives its type, callback and metadata.
@@ -248,8 +258,9 @@ scores below the loaded range retain the native position.
 The same bracketing entry supplies the mode-specific visual effect expiry.
 The native row renderer uses that expiry to select its seasonal badge style.
 Points alone do not enable a special seasonal effect. MP and BR expiries are
-handled separately. The source record and loaded list are restored or left
-untouched after rendering. The scrolling list keeps its server ordering.
+handled separately. The source record and protocol list remain intact. The scrolling widget gets
+a managed list containing copies of the original rows and the inserted own row.
+The normal UI refresh restores the original ordering on disable.
 The calculated numbered position suppresses the original percentage for that
 render. Player identity and unrelated fields keep their native values.
 Changes to loaded placement or effect eligibility invalidate the row preview.
@@ -268,7 +279,8 @@ protocol's category only inside a scoped call with the matching own view and
 record. The record's rank ID itself stays unchanged.
 The native initial `ShowRankDataList` call establishes this scoped context
 around its original implementation, so zero-ID records also work when the
-parent timer is paused. Generic list rows receive no projection.
+parent timer is paused. Generic row renderers use the managed presentation
+records prepared for that list.
 
 The existing Ranked timer obtains its live child leaderboard controller,
 model, protocol and view. It reproduces the native own-row input lookup and
@@ -287,11 +299,14 @@ allows its normal native setup call to consume the current request.
 
 ## Name, level and CP
 
-Name (39 printable UTF-8 bytes) and level (1–500) keep the existing separate
-`LocalPlayerDataStore.get_PlayerCurrentLevel` hook (`0x5BA2CD0`). Name writes
-`m_PlayerNickName` at `0x68`; turning that toggle off still requires fresh game
-data to restore the old name. Level returns its native value when disabled.
-These options do not determine rank or cause a rank-only level hook.
+Name and level now use the room nameplate's native render path. Level temporarily
+projects the local room record's `exp_lvl` field. The native `SetName` wrapper
+receives a newly allocated managed string only for the local item. The UTF-8
+decoder handles ASCII, multibyte characters and surrogate pairs correctly.
+The room's original name bytes and level remain intact after rendering.
+The old global player-level getter hook and persistent nickname write are removed.
+Own leaderboard copies carry the shown `exp_level` and managed UTF-8 nickname.
+Disabling the controls repaints the native values on the next UI callback.
 
 CP keeps its existing formatted-text hooks at `0x5BA329C` and `0x5BA3824`.
 Clearing the CP field restores native formatting. Wallet amounts are unchanged.
@@ -313,7 +328,12 @@ Clearing the CP field restores native formatting. Wallet amounts are unchanged.
   category and identity guards, 64-bit score width, full protocol restoration,
   zero-ID context, stale responses, native source updates, account transitions,
   live own-row refresh, initial zero-ID rendering with the parent timer paused,
-  nested context restoration, and recursion prevention.
+  nested context restoration, and recursion prevention; ASCII/Unicode room
+  names, independent level/name controls and native restoration; managed list
+  insertion, player identities, full backing arrays and allocation fallback;
+  independent streak-only installation; native results streak
+  creation at zero real wins with shown count 1, existing-child reuse,
+  information/FX refreshes and unchanged native streak/bonus fields.
 - `tests/run-profile-visual-tests.sh`: existing input and configuration helpers.
 - `tests/run-currency-display-tests.sh`: existing CP formatting regression suite.
 - `tests/run-lite-ui-tests.sh`: existing menu layout and interaction suite.
@@ -337,7 +357,8 @@ For lobby and leaderboard acceptance, set MP points, return to its lobby and
 open the tier leaderboard. Check that the own summary badge/name/score agree
 with the displayed rank. Load adjacent entries around the edited score and
 check the calculated position and seasonal style in the bottom summary.
-Check ties, a missing page and the scrolling list's original order. With no
+Check the inserted row, ties, avatar identities, a missing page and restoration
+of the original scrolling order on disable. With no
 valid score bracket, the summary retains its original position and expiry.
 Repeat with BR, edit points while the views are open, and disable the override.
 Check server/friends tabs and an unrelated leaderboard category. Reopen a view

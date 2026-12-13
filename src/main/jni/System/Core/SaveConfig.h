@@ -55,6 +55,8 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Cross"] = Config.Aim.Cross;
     config["Aim"]["size"] = Config.Aim.Cross;
 
+    config["ProfileVisual"]["WinStreakEnabled"] = Config.ProfileVisual.winStreakEnabled;
+    config["ProfileVisual"]["WinStreakCount"] = profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount);
     config["ProfileVisual"]["BrRankEnabled"] = Config.ProfileVisual.brRankEnabled;
     config["ProfileVisual"]["BrRankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints);
     config["ProfileVisual"]["RankEnabled"] = Config.ProfileVisual.rankEnabled;
@@ -182,6 +184,10 @@ bool LoadConfiguration(const std::string& filename) {
 
         if (config.contains("ProfileVisual") && config["ProfileVisual"].is_object()) {
             const auto& visual = config["ProfileVisual"];
+            Config.ProfileVisual.winStreakEnabled = visual.value("WinStreakEnabled",false);
+            std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
+                std::max(1,profile_visual::ClampPoints(visual.value("WinStreakCount",1))));
+
             profile_visual::LoadRanks(Config.ProfileVisual, visual.value("RankEnabled",false),
                 visual.value("RankMode",0), visual.value("RankPoints",10000),
                 visual.contains("BrRankEnabled"), visual.value("BrRankEnabled",false),

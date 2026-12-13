@@ -23,6 +23,8 @@ void LoadConfig() {
         return;
     }
 
+    Config.ProfileVisual.winStreakEnabled=false;
+    std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
     bool splitRanks=false, mpEnabled=false, brEnabled=false;
     int overlayMode=0, mpPoints=10000, brPoints=10000;
     std::string line;
@@ -69,6 +71,10 @@ void LoadConfig() {
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
+        else if (key == "ProfileVisual.WinStreakEnabled") Config.ProfileVisual.winStreakEnabled=(valueStr=="1");
+        else if (key == "ProfileVisual.WinStreakCount")
+            std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
+                std::max(1,profile_visual::ParsePoints(valueStr.c_str())));
         else if (key == "ProfileVisual.RankEnabled") mpEnabled = (valueStr == "1");
         else if (key == "ProfileVisual.BrRankEnabled") {splitRanks=true; brEnabled=(valueStr=="1");}
         else if (key == "ProfileVisual.BrRankPoints") brPoints=profile_visual::ParsePoints(valueStr.c_str());
@@ -174,6 +180,8 @@ void SaveConfig() {
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";
+    file << "ProfileVisual.WinStreakEnabled " << Config.ProfileVisual.winStreakEnabled << "\n";
+    file << "ProfileVisual.WinStreakCount " << profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount) << "\n";
     file << "ProfileVisual.BrRankEnabled " << Config.ProfileVisual.brRankEnabled << "\n";
     file << "ProfileVisual.BrRankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints) << "\n";
     file << "ProfileVisual.RankEnabled " << Config.ProfileVisual.rankEnabled << "\n";

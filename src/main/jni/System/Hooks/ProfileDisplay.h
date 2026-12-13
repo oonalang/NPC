@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "ProfileStreak.h"
 
 namespace profile_display {
 using Address=std::uintptr_t;
@@ -9,5 +10,13 @@ void Publish(bool mp,int mpPoints,bool br,int brPoints,bool level,int value,bool
 Status State() noexcept;
 bool NeedsInstall() noexcept;
 const char* StatusText() noexcept;
-bool Install(Address base) noexcept;
+using StringAllocator = void*(*)(void*,int,const void*);
+using ByteEncoder = Address(*)(Address,const void*);
+bool Install(Address base,StringAllocator allocator=nullptr,ByteEncoder encoder=nullptr) noexcept;
+bool RoomRequested() noexcept;
+std::uint64_t RoomRevision() noexcept;
+int RoomLevel(int native) noexcept;
+Address RoomName(Address native);
+Address RoomNameBytes(Address native);
+inline void PublishWinStreak(bool enabled,int count) noexcept { profile_streak::Publish(enabled,count); }
 }

@@ -246,6 +246,8 @@ sColorsESPBOT sColorsESPBOT{0};
         bool rankEnabled = false; // MP (legacy config key)
         bool brRankEnabled = false;
         char brRankPoints[12] = "10000";
+        bool winStreakEnabled = false;
+        char winStreakCount[8] = "1";
         bool levelEnabled = false;
         int rankTier = 6;
         int rankMode = 0;

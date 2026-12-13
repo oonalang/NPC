@@ -56,6 +56,33 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         0x5F648B8: "9c 72 40 b9",
         0x5F64140: "99 c2 40 b9",
         0x5F64450: "9c 2a 40 b9",
+        # Native name allocator reads length from w1. Encoding.GetBytes keeps
+        # the string in x1 and encoding instance in x0.
+        0x51B8078: "e0 03 01 2a d1 85 89 17",
+        0x5292D10: "f4 03 01 aa f3 03 00 aa",
+        # The full nameplate FX helper preserves both timestamp arguments,
+        # then compares now < expiry in its non-hotfix path.
+        0xAA06B48: "fe 57 be a9 f4 4f 01 a9 f5 03 00 aa 80 09 82 52 f3 03 02 aa f4 03 01 aa",
+        0xAA06B94: "9f 02 13 eb f4 4f 41 a9 e0 27 9f 1a fe 57 c2 a8 c0 03 5f d6",
+        # A managed reference store passes the field address to the native
+        # GC write barrier. MemberwiseClone is called, never hooked.
+        0x5F65514: "80 02 00 f9 e0 03 14 aa 12 2b 52 97",
+        0x516BC24: "0e 46 8b 17",
+        # Native SZArray allocation takes the live array class in x0 and
+        # capacity in w1, calculates element bytes and stores length at +0x18.
+        0x5292DD4: "e0 03 17 aa e1 03 15 2a f0 1c 86 97",
+        0x341A1A8: "f4 03 01 2a f3 03 00 aa 9a f9 fd 97",
+        0x341A1C8: "e0 03 13 aa 94 56 fe 97 08 04 80 52 15 20 14 1b",
+        0x341A244: "d4 1a 00 b9",
+        # Results normally suppress a real streak below 2. SetData preserves
+        # count/mode/room/bonus registers and writes separate native fields.
+        0xB864828: "c8 7a 44 b9 1f 09 00 71 c3 17 00 54",
+        0xB5A5324: "f4 03 04 2a 60 00 a0 72 f6 03 03 2a f3 03 02 2a f7 03 01 2a",
+        0xB5A537C: "c8 02 00 12 b7 a2 00 b9 e0 03 15 aa a8 92 02 39 b4 4e 15 29",
+        # Icon text reads m_WinningCount +0xA0. The native BR path supplies
+        # module 6. SetEasyListData's body remains unreadable.
+        0xB5A54E8: "94 7e 40 f9 73 a2 40 b9",
+        0xB875E90: "a1 7a 44 b9 e0 03 14 aa c2 00 80 52",
         # Row parameter renderer reads the BR/MP expiry and compares it with
         # the native timestamp before selecting the seasonal icon variant.
         0xABB28D0: "9a 66 40 f9",
@@ -77,4 +104,5 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
     for address in [0xECE23D8, 0xEA26340]:
         read(address, 8)
 print("Verified MP/BR score and season registers, singleton MethodInfo argument, metadata references, reward display, lobby call and self-row anchors.")
+print("Verified managed-name ABI, nameplate FX eligibility, array allocation/reference barrier, native streak threshold, renderer count field and BR mode.")
 print("Phone rendering and runtime asset loading still require device verification.")

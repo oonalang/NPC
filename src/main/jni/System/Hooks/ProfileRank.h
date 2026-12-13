@@ -28,6 +28,12 @@ struct Functions {
     Getter lobbyArcadeEntrance = nullptr;
     Predicate arcadeIsMpRoom = nullptr;
     Predicate arcadeIsBrRoom = nullptr;
+    using Refresh = void(*)(Address, Method);
+    Refresh memberFx = nullptr;
+    Getter clone = nullptr;
+    Address (*newArray)(Address, int) = nullptr;
+    void (*writeBarrier)(Address) = nullptr;
+    void (*setListData)(Address, Address, int, bool, bool, Method) = nullptr;
 };
 
 void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept;

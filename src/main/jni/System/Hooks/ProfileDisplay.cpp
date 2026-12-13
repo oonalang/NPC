@@ -4,7 +4,6 @@
 #include "../../Trigger/NativeProfile.h"
 #include "../../Runtime/ManagedRead.h"
 #include "../../Lite/ProfileVisual.h"
-#include "../../IL2CppSDKGenerator/Dobby/dobby.h"
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -13,16 +12,10 @@
 namespace profile_display {
 namespace {
 using Method=const void*;
-using IntGetter=int(*)(Address,Method);
-using StringAllocator=void*(*)(void*,int,const void*);
 
-// Name/level support remains separate from the scoped native rank views.
-// Never patch the adjacent eight-byte nickname/rank getters and setters.
-constexpr Address rvaLevel=0x5BA2CD0;
+// Managed strings are allocated only from native UI callbacks.
 constexpr Address rvaStringAllocator=0x51B8078;
-constexpr std::size_t nickNameField=0x68;    // m_PlayerNickName
-
-constexpr std::uintptr_t entrypoints[]{rvaLevel,rvaStringAllocator};
+constexpr std::uintptr_t entrypoints[]{rvaStringAllocator,0x5143724,0x5292CFC};
 
 std::atomic<bool> levelWanted{false},nameWanted{false};
 std::atomic<int> level{350};
@@ -31,11 +24,11 @@ std::atomic<unsigned> nameHash{0};
 std::array<std::array<char,40>,2> nameSlots{};
 std::atomic<Status> status{Status::Waiting};
 std::atomic<Address> baseAddress{0};
-std::atomic<void*> builtName{nullptr};
-std::atomic<unsigned> builtNameHash{0};
+std::atomic<std::uint64_t> roomRevision{0};
+std::mutex nameMutex;
 
 StringAllocator allocateString=nullptr;
-IntGetter originalLevel=nullptr;
+ByteEncoder encodeBytes=nullptr;
 std::mutex installationMutex;
 
 void* AllocateUnits(const char16_t* units,int length) {
@@ -50,7 +43,11 @@ void* AllocateUnits(const char16_t* units,int length) {
 }
 
 void* BuildName() {
-    const auto slot=nameSlots[static_cast<std::size_t>(nameIndex.load(std::memory_order_acquire))];
+    std::array<char,40> slot;
+    {
+        std::lock_guard<std::mutex> lock(nameMutex);
+        slot=nameSlots[static_cast<std::size_t>(nameIndex.load(std::memory_order_acquire))];
+    }
     char text[40]{};
     std::memcpy(text,slot.data(),39);
     if(!text[0]) return nullptr;
@@ -59,9 +56,11 @@ void* BuildName() {
     const auto* bytes=reinterpret_cast<const unsigned char*>(text);
     std::size_t index=0;
     while(bytes[index] && count<76) {
-        const auto sequence=profile_visual::Utf8Sequence(bytes+index,sizeof(text)-index);
+        const auto sequence=bytes[index]<0x80 ? std::size_t{1} :
+            profile_visual::Utf8Sequence(bytes+index,sizeof(text)-index);
         if(!sequence) {++index;continue;}
-        unsigned code=sequence==2 ? (bytes[index]&0x1Fu) : sequence==3 ? (bytes[index]&0x0Fu) : (bytes[index]&0x07u);
+        unsigned code=sequence==1 ? bytes[index] : sequence==2 ? (bytes[index]&0x1Fu) :
+            sequence==3 ? (bytes[index]&0x0Fu) : (bytes[index]&0x07u);
         for(std::size_t part=1;part<sequence;++part) code=(code<<6)|(bytes[index+part]&0x3Fu);
         index+=sequence;
         if(code>=0x10000u) {
@@ -73,41 +72,30 @@ void* BuildName() {
     return AllocateUnits(units.data(),count);
 }
 
-// The instance is the game's own `this` pointer, alive for this call.
-void ApplyFields(Address instance) {
-    auto* fields=reinterpret_cast<unsigned char*>(instance);
-    if(nameWanted.load(std::memory_order_acquire)) {
-        const unsigned hash=nameHash.load(std::memory_order_relaxed);
-        if(hash!=builtNameHash.load(std::memory_order_relaxed)) {
-            void* built=BuildName();
-            if(built) {
-                builtName.store(built,std::memory_order_relaxed);
-                builtNameHash.store(hash,std::memory_order_relaxed);
-            }
-        }
-        void* shown=builtName.load(std::memory_order_relaxed);
-        if(shown) std::memcpy(fields+nickNameField,&shown,sizeof(shown));
-    }
+#ifdef __ANDROID__
+Address EncodeName(Address name,Method) {
+    const auto base=baseAddress.load(std::memory_order_acquire);
+    using GetEncoding=Address(*)(Address,Method);
+    using GetBytes=Address(*)(Address,Address,Method);
+    const auto encoding=reinterpret_cast<GetEncoding>(base+0x5143724)(0,nullptr);
+    return encoding?reinterpret_cast<GetBytes>(base+0x5292CFC)(encoding,name,nullptr):0;
 }
-
-int Level(Address instance,Method method) {
-    if(instance) ApplyFields(instance);
-    if(levelWanted.load(std::memory_order_acquire)) return level.load(std::memory_order_relaxed);
-    return originalLevel?originalLevel(instance,method):1;
-}
+#endif
 }
 
 void Publish(bool mp,int mpPoints,bool br,int brPoints,bool showLevel,int shownLevel,
              bool showName,const char* text) noexcept {
     profile_rank::Publish(mp,mpPoints,br,brPoints);
-    levelWanted.store(showLevel,std::memory_order_release);
+    const bool oldLevel=levelWanted.exchange(showLevel,std::memory_order_acq_rel);
     if(shownLevel<1) shownLevel=1;
     if(shownLevel>500) shownLevel=500;
-    level.store(shownLevel,std::memory_order_relaxed);
-    nameWanted.store(showName,std::memory_order_release);
+    const int oldValue=level.exchange(shownLevel,std::memory_order_acq_rel);
+    const bool oldName=nameWanted.exchange(showName,std::memory_order_acq_rel);
     unsigned hash=2166136261u;
     if(text) for(const char* ch=text;*ch;++ch) hash=(hash^static_cast<unsigned char>(*ch))*16777619u;
-    if(hash!=nameHash.load(std::memory_order_relaxed)) {
+    const bool changedName=hash!=nameHash.load(std::memory_order_relaxed);
+    if(changedName) {
+        std::lock_guard<std::mutex> lock(nameMutex);
         const int previous=nameIndex.load(std::memory_order_relaxed);
         char copied[40]{};
         profile_visual::CopyName(copied,std::string(text?text:""));
@@ -117,17 +105,46 @@ void Publish(bool mp,int mpPoints,bool br,int brPoints,bool showLevel,int shownL
         nameIndex.store(previous^1,std::memory_order_release);
         nameHash.store(hash,std::memory_order_relaxed);
     }
+    if(changedName || oldLevel!=showLevel || oldValue!=shownLevel || oldName!=showName)
+        roomRevision.fetch_add(1,std::memory_order_release);
+}
+
+bool RoomRequested() noexcept {
+    return levelWanted.load(std::memory_order_acquire) || nameWanted.load(std::memory_order_acquire);
+}
+std::uint64_t RoomRevision() noexcept {
+    return (roomRevision.load(std::memory_order_acquire)<<1) |
+        (license::Allows(license::Capability::Features)?1u:0u);
+}
+int RoomLevel(int native) noexcept {
+    return levelWanted.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
+        ? level.load(std::memory_order_acquire) : native;
+}
+Address RoomName(Address native) {
+    if(status.load(std::memory_order_acquire)!=Status::Ready ||
+        !nameWanted.load(std::memory_order_acquire) || !license::Allows(license::Capability::Features)) return native;
+    const auto name=reinterpret_cast<Address>(BuildName());
+    return name?name:native;
+}
+Address RoomNameBytes(Address native) {
+    const auto name=RoomName(0);
+    if(!name || !encodeBytes) return native;
+    const auto bytes=encodeBytes(name,nullptr);
+    return bytes?bytes:native;
 }
 
 Status State() noexcept {
-    if(profile_rank::Requested() && profile_rank::State()!=Status::Ready) return profile_rank::State();
-    if(levelWanted.load(std::memory_order_acquire) || nameWanted.load(std::memory_order_acquire))
-        return status.load(std::memory_order_acquire);
-    return profile_rank::State();
+    const auto rankState=profile_rank::State();
+    const bool room=RoomRequested();
+    if((profile_rank::Requested() || room) && rankState!=Status::Ready) return rankState;
+    const auto roomState=status.load(std::memory_order_acquire);
+    if(room && roomState!=Status::Ready) return roomState;
+    if(profile_streak::Requested()) return profile_streak::Ready()?Status::Ready:Status::Waiting;
+    return room?roomState:rankState;
 }
 
 bool NeedsInstall() noexcept {
-    return profile_rank::Requested() || levelWanted.load(std::memory_order_acquire) ||
+    return profile_streak::Requested() || profile_rank::Requested() || levelWanted.load(std::memory_order_acquire) ||
         nameWanted.load(std::memory_order_acquire);
 }
 
@@ -145,14 +162,15 @@ const char* StatusText() noexcept {
     }
 }
 
-bool Install(Address requested) noexcept {
+bool Install(Address requested,StringAllocator allocator,ByteEncoder encoder) noexcept {
     if(!requested || !NeedsInstall()) return false;
-    const bool rankReady=!profile_rank::Requested() || profile_rank::Install(requested);
+    const bool rankReady=(!profile_rank::Requested() && !RoomRequested()) || profile_rank::Install(requested);
+    const bool streakReady=!profile_streak::Requested() || profile_streak::Install(requested);
     if(!levelWanted.load(std::memory_order_acquire) && !nameWanted.load(std::memory_order_acquire))
-        return rankReady;
+        return rankReady && streakReady;
     std::lock_guard<std::mutex> lock(installationMutex);
     if(status.load(std::memory_order_acquire)==Status::Ready)
-        return rankReady && requested==baseAddress.load(std::memory_order_relaxed);
+        return rankReady && streakReady && requested==baseAddress.load(std::memory_order_relaxed);
     if(!requested || (baseAddress.load(std::memory_order_relaxed) &&
         baseAddress.load(std::memory_order_relaxed)!=requested)) return false;
     if(!baseAddress.load(std::memory_order_relaxed)) {
@@ -166,20 +184,19 @@ bool Install(Address requested) noexcept {
         baseAddress.store(requested,std::memory_order_relaxed);
     }
     if(!allocateString) {
+        if(allocator) allocateString=allocator;
 #ifdef __ANDROID__
-        allocateString=reinterpret_cast<StringAllocator>(requested+rvaStringAllocator);
-#else
-        allocateString=nullptr;
+        else allocateString=reinterpret_cast<StringAllocator>(requested+rvaStringAllocator);
 #endif
     }
-    if(!originalLevel) {
-        if(DobbyHook(reinterpret_cast<void*>(requested+rvaLevel),reinterpret_cast<void*>(&Level),
-            reinterpret_cast<void**>(&originalLevel))!=0 || !originalLevel) {
-            status.store(Status::HookFailed,std::memory_order_release);
-            return false;
-        }
+    if(!encodeBytes) {
+        if(encoder) encodeBytes=encoder;
+#ifdef __ANDROID__
+        else encodeBytes=EncodeName;
+#endif
     }
     status.store(Status::Ready,std::memory_order_release);
-    return rankReady;
+    roomRevision.fetch_add(1,std::memory_order_release);
+    return rankReady && streakReady;
 }
 }
