@@ -1,7 +1,11 @@
 # Profile display
 
-In **Skins > Category**, enable **Rank display**, choose Multiplayer or Battle
-Royale, and enter exact points (0–9,999,999). The Ranked screen uses native
+In **Skins > Category**, enable **MP rank**, **BR rank**, or both.
+Enter separate **MP points** and **BR points** (0–9,999,999 each).
+Older profiles keep their points in the previously selected mode.
+When both are enabled, **Overlay mode** selects which rank appears on the
+single manual lobby card and name badge. Both rank settings stay active.
+The Ranked screen uses native
 artwork. The native lobby refresh still left the card and badge unchanged on
 the test phone. **Lobby overlay** supplies an optional screen-space fallback
 with a simplified tier emblem, mode and points at the upper left and a matching

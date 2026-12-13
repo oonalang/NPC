@@ -97,9 +97,9 @@ int Level(Address instance,Method method) {
 }
 }
 
-void Publish(bool rank,int rankMode,int rankPoints,bool showLevel,int shownLevel,
+void Publish(bool mp,int mpPoints,bool br,int brPoints,bool showLevel,int shownLevel,
              bool showName,const char* text) noexcept {
-    profile_rank::Publish(rank,rankMode,rankPoints);
+    profile_rank::Publish(mp,mpPoints,br,brPoints);
     levelWanted.store(showLevel,std::memory_order_release);
     if(shownLevel<1) shownLevel=1;
     if(shownLevel>500) shownLevel=500;

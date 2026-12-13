@@ -37,6 +37,19 @@ inline int ParsePoints(const char* value) noexcept {
 inline void SetPoints(char (&buffer)[12], int value) noexcept {
     std::snprintf(buffer,sizeof(buffer),"%d",ClampPoints(value));
 }
+template<class Profile>
+inline void LoadRanks(Profile& p, bool enabled, int mode, int points,
+                      bool split, bool brEnabled, int brPoints) noexcept {
+    const bool legacyBr = !split && ClampMode(mode) == 1;
+    p.rankEnabled = enabled && !legacyBr;
+    p.brRankEnabled = legacyBr ? enabled : split && brEnabled;
+    SetPoints(p.rankPoints, legacyBr ? 10000 : points);
+    SetPoints(p.brRankPoints, legacyBr ? points : split ? brPoints : 10000);
+    p.rankMode = ClampMode(mode); // manual overlay selection only
+}
+inline int OverlayMode(bool mp, bool br, int selected) noexcept {
+    return mp && br ? ClampMode(selected) : br ? 1 : 0;
+}
 inline std::size_t Utf8Sequence(const unsigned char* text, std::size_t left) noexcept {
     if (!text || !left) return 0;
     const unsigned char lead = text[0];

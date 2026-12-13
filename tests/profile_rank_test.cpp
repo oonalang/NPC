@@ -154,7 +154,7 @@ void Observe(Address store, int mode, Method method) {
     lastMethod = method;
     if (publishDuringRender) {
         publishDuringRender = false;
-        profile_rank::Publish(true, 0, 24000);
+        profile_rank::Publish(true, 24000, false, 0);
     }
     if (concurrentServerUpdate) {
         Put(store, mode == 1 ? 0x18 : 0x38, Pair{21, 5400});
@@ -191,7 +191,7 @@ void Entrance(Address object, int type, Address callback, Method method) {
     Observe(mode == 1 ? At(br) : At(mp), mode, method);
     if (publishDuringEntrance) {
         publishDuringEntrance = false;
-        profile_rank::Publish(true, 0, 24000);
+        profile_rank::Publish(true, 24000, false, 0);
     }
     if (entranceInvokesPrivate) UiHook(mode == 1 ? lobbyBrRva : lobbyMpRva)(object, nullptr);
 }
@@ -200,7 +200,7 @@ void SelfRow(Address object, Address info, Address tab, Method method) {
     if (info) std::memcpy(displayedRow.data(), reinterpret_cast<void*>(info), displayedRow.size());
     if (publishDuringSelfRow) {
         publishDuringSelfRow = false;
-        profile_rank::Publish(true, 0, 24000);
+        profile_rank::Publish(true, 24000, false, 0);
     }
     if (selfRowReentersBadge) {
         selfRowReentersBadge = false;
@@ -291,7 +291,7 @@ void BestRewards(Address object, Method method) {
         visibleMilestones[i] = levels[i] <= rewardHistory.rank;
     if (publishDuringRewards) {
         publishDuringRewards = false;
-        profile_rank::Publish(true, 0, 24000);
+        profile_rank::Publish(true, 24000, false, 0);
     }
     if (rewardsReenterBadge) {
         rewardsReenterBadge = false;
@@ -371,7 +371,7 @@ void AssertNativeStores() {
     assert(Get<Pair>(At(local), 0x26C).score == 5087 && Get<Pair>(At(local), 0x27C).score == 2800);
 }
 void Publish(bool enabled, int mode, int score) {
-    profile_display::Publish(enabled, mode, score, false, 1, false, "");
+    profile_display::Publish(enabled && mode == 0, score, enabled && mode == 1, score, false, 1, false, "");
 }
 }
 
@@ -568,7 +568,7 @@ int main() {
     assert(std::strstr(profile_display::StatusText(), "Waiting"));
     munmap(protectedStore, size);
     ResetStores();
-    Publish(true, 99, -8);
+    Publish(true, 0, -8);
     UiHook(detailMpRva)(At(detail), nullptr);
     assert(rendered.score == 0);
     Publish(true, 0, 10000000);
@@ -1146,10 +1146,25 @@ int main() {
     std::puts("Rank self row: local UID only, exact ladder IDs, original position and unrelated bytes, scoped restoration, server updates, native pulse edits/disable/access loss, stale-response guards and configuration retry passed");
 
     Publish(false, 0, 0);
+    profile_rank::Publish(true, 10000, true, 23000);
+    UiHook(lobbyMpRva)(At(entrance), nullptr);
+    assert(rendered.score == 10000 && rendered.rank == 35);
+    Put(At(entrance), 0xB0, 2);
+    UiHook(lobbyBrRva)(At(entrance), nullptr);
+    assert(rendered.score == 23000 && rendered.rank == 78);
+    profile_rank::Publish(false, 10000, true, 23000);
+    UiHook(detailMpRva)(At(detail), nullptr);
+    assert(rendered.score == 5087);
+    Put(At(detail), 0x98, 2);
+    UiHook(detailBrRva)(At(detail), nullptr);
+    assert(rendered.score == 23000);
+    AssertNativeStores();
+    ResetStores();
+    Publish(false, 0, 0);
     std::thread publisher([] {
         for (int i = 0; i < 1000; ++i) {
-            profile_rank::Publish(true, 0, 11111);
-            profile_rank::Publish(true, 1, 22222);
+            profile_rank::Publish(true, 11111, false, 0);
+            profile_rank::Publish(false, 0, true, 22222);
         }
     });
     for (int i = 0; i < 1000; ++i) {

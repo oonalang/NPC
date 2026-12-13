@@ -558,7 +558,9 @@ inline void PreparePlacement(State& state,const View& view) {
 // Screen-space profile visuals. These controls never write game data.
 inline void DrawProfileHud(const State& state, ImVec2 size) {
     if (size.x <= size.y || size.y < 1.f) return;
-    const bool rank = state.lobbyOverlay && Config.ProfileVisual.rankEnabled;
+    const auto& profile = Config.ProfileVisual;
+    const bool rank = state.lobbyOverlay && (profile.rankEnabled || profile.brRankEnabled);
+    const int overlayMode = profile_visual::OverlayMode(profile.rankEnabled,profile.brRankEnabled,profile.rankMode);
     const int wins = state.winStreak ? profile_visual::ParsePoints(state.streakCount) : 0;
     if (!rank && !wins) return;
     auto* draw = ImGui::GetBackgroundDrawList();
@@ -572,7 +574,7 @@ inline void DrawProfileHud(const State& state, ImVec2 size) {
     };
     constexpr ImU32 dark=IM_COL32(20,21,26,255), light=IM_COL32(255,249,225,255);
     if (rank) {
-        const int points = profile_visual::ParsePoints(Config.ProfileVisual.rankPoints);
+        const int points = profile_visual::ParsePoints(overlayMode ? profile.brRankPoints : profile.rankPoints);
         constexpr int floors[]{0,1001,2001,3001,4501,6001,8001};
         constexpr ImU32 colors[]{0xff7ba8ca,0xffe7dfdd,0xffbad9ef,0xffeac568,0xffff8ec9,0xff5baffd,0xff5464fa};
         int tier = 0;
@@ -598,7 +600,7 @@ inline void DrawProfileHud(const State& state, ImVec2 size) {
         draw->AddLine(point(25,95),point(161,95),IM_COL32(72,72,72,255));
         emblem(point(93,135),35*scale);
         char score[24];
-        std::snprintf(score,sizeof(score),"%s   %d",profile_visual::ModeName(Config.ProfileVisual.rankMode),points);
+        std::snprintf(score,sizeof(score),"%s   %d",profile_visual::ModeName(overlayMode),points);
         label(score,93,183,14,light,132);
         const ImVec2 badge(size.x*state.badgeX*.01f,size.y*state.badgeY*.01f);
         emblem(badge,10*scale);
@@ -885,15 +887,20 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
-                        lite_widgets::Checkbox("Rank display",&Config.ProfileVisual.rankEnabled);
-                        if (Config.ProfileVisual.rankEnabled) {
-                            static const char* modes[]{"Multiplayer","Battle Royale"};
-                            Config.ProfileVisual.rankMode=profile_visual::ClampMode(Config.ProfileVisual.rankMode);
-                            Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
-                            Input("Exact rank points",Config.ProfileVisual.rankPoints,
-                                  sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        auto& profile = Config.ProfileVisual;
+                        lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
+                        if (profile.rankEnabled)
+                            Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
+                        if (profile.brRankEnabled)
+                            Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        if (profile.rankEnabled || profile.brRankEnabled) {
                             lite_widgets::Checkbox("Lobby overlay",&state.lobbyOverlay);
                             if (state.lobbyOverlay) {
+                                if (profile.rankEnabled && profile.brRankEnabled) {
+                                    static const char* modes[]{"Multiplayer","Battle Royale"};
+                                    Combo("Overlay mode",profile.rankMode,modes,2);
+                                }
                                 lite_widgets::SliderFloat("Badge X",&state.badgeX,1.f,99.f,"%.1f%%");
                                 lite_widgets::SliderFloat("Badge Y",&state.badgeY,2.f,98.f,"%.1f%%");
                             }

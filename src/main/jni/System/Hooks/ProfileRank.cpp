@@ -45,9 +45,9 @@ constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
     entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva};
 
-std::atomic<Request> requested{0};
-std::atomic<Request> applied{0};
-std::atomic<Request> unavailable{0};
+std::atomic<Request> requested[2]{};
+std::atomic<Request> applied[2]{};
+std::atomic<Request> unavailable[2]{};
 std::atomic<Status> status{Status::Waiting};
 std::atomic<bool> ready{false};
 std::mutex installationMutex;
@@ -66,10 +66,12 @@ SelfSetter originalSelfSetter = nullptr;
 Refresh originalSelfList = nullptr;
 std::array<bool, 18> installed{};
 
-Request EffectiveRequest() {
+Request EffectiveRequest(int mode) {
+    if (mode < 0 || mode > 1) return 0;
     return ready.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
-        ? requested.load(std::memory_order_acquire) : 0;
+        ? requested[mode].load(std::memory_order_acquire) : 0;
 }
+bool AnyEnabled() { return (EffectiveRequest(0) | EffectiveRequest(1)) & 1u; }
 int Points(Request key) { return static_cast<int>(static_cast<unsigned>(key) >> 2); }
 
 struct RankPair {
@@ -104,7 +106,7 @@ public:
 
     explicit Projection(int targetMode)
         : previous(current), mode(targetMode),
-          key(previous && previous->mode == targetMode ? previous->key : EffectiveRequest()),
+          key(previous && previous->mode == targetMode ? previous->key : EffectiveRequest(targetMode)),
           enabled((key & 1u) && static_cast<int>((key >> 1) & 1u) == targetMode) {
         if (previous && previous->mode == mode && previous->projected) {
             ladderStore = previous->ladderStore;
@@ -124,11 +126,11 @@ public:
         }
         current = previous;
         if (enabled && projected) {
-            applied.store(key, std::memory_order_release);
-            unavailable.store(0, std::memory_order_release);
+            applied[mode].store(key, std::memory_order_release);
+            unavailable[mode].store(0, std::memory_order_release);
         } else if (enabled) {
             auto previousApplied = key;
-            applied.compare_exchange_strong(previousApplied, 0, std::memory_order_release);
+            applied[mode].compare_exchange_strong(previousApplied, 0, std::memory_order_release);
         }
     }
     bool Save(Address object, std::size_t offset, const RankPair* replacement = nullptr) {
@@ -164,14 +166,14 @@ public:
             const unsigned season = seasonGetter(store, nullptr);
             if (!season || season > 0x7FFFFFFFu) {
                 resolving = false;
-                unavailable.store(key, std::memory_order_release);
+                unavailable[mode].store(key, std::memory_order_release);
                 return;
             }
             const Address config = lookup(0, Points(key), static_cast<int>(season), nullptr);
             resolving = false;
             int rank = 0;
             if (!managed_read::Read(config, mode == 1 ? 0x24 : 0x28, rank) || rank <= 0) {
-                unavailable.store(key, std::memory_order_release);
+                unavailable[mode].store(key, std::memory_order_release);
                 return;
             }
             // Do not cache failures (or reuse a result from another season).
@@ -413,7 +415,7 @@ void DetailInit(Address instance, int type, Method method) {
 }
 
 Request Desired(int mode) {
-    const auto key = EffectiveRequest();
+    const auto key = EffectiveRequest(mode);
     return (key & 1u) && static_cast<int>((key >> 1) & 1u) == mode ? key : 0;
 }
 
@@ -574,7 +576,7 @@ void ShowSelfList(Address controller, Method method) {
 }
 
 void RefreshSelf(Address detail) {
-    if (selfDepth || (!(EffectiveRequest() & 1u) && !selfStamp.view.key)) return;
+    if (selfDepth || (!AnyEnabled() && !selfStamp.view.key)) return;
     Address controller = 0, view = 0, model = 0, protocol = 0, info = 0;
     int protocolId = 0;
     if (!managed_read::Read(detail, 0x118, controller) ||
@@ -620,7 +622,7 @@ void DetailBr(Address instance, Method method) { Detail(instance, method, 1, ori
 // there, rather than touching managed objects from eglSwapBuffers/Publish.
 void RoomRefresh(Address instance, Method method) {
     if (originalRoomRefresh) originalRoomRefresh(instance, method);
-    if (!(EffectiveRequest() & 1u) && !lobbyStamp.key && !lobbyEffects.view.key) return;
+    if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key) return;
     Address view = 0, entrance = 0;
     int type = 0;
     if (!managed_read::Read(instance, 0x98, view) || !view || !functions.lobbyEntrance) return;
@@ -639,7 +641,7 @@ void RoomRefresh(Address instance, Method method) {
 void DetailTimer(Address instance, Method method) {
     if (originalDetailTimer) originalDetailTimer(instance, method);
     RefreshSelf(instance);
-    if (!(EffectiveRequest() & 1u) && !detailStamp.key && !detailEffects.view.key && !rewardStamp.key) return;
+    if (!AnyEnabled() && !detailStamp.key && !detailEffects.view.key && !rewardStamp.key) return;
     int type = 0;
     if (!managed_read::Read(instance, 0x98, type)) return;
     if (type != 1 && type != 2) {
@@ -689,19 +691,26 @@ Functions Resolve(Address base) {
 }
 }
 
-void Publish(bool enabled, int mode, int points) noexcept {
+static void PublishMode(bool enabled, int mode, int points) noexcept {
     const auto settings = (static_cast<unsigned>(profile_visual::ClampPoints(points)) << 2) |
         (static_cast<unsigned>(profile_visual::ClampMode(mode)) << 1) | (enabled ? 1u : 0u);
-    auto previous = requested.load(std::memory_order_relaxed);
+    auto previous = requested[mode].load(std::memory_order_relaxed);
     // The revision distinguishes off/on cycles and settings changed during a
     // native callback. A completed old refresh cannot acknowledge a new edit.
     while (static_cast<unsigned>(previous) != settings) {
         const Request next = ((previous >> 32) + 1) << 32 | settings;
-        if (requested.compare_exchange_weak(previous, next,
+        if (requested[mode].compare_exchange_weak(previous, next,
                 std::memory_order_release, std::memory_order_relaxed)) break;
     }
 }
-bool Requested() noexcept { return (requested.load(std::memory_order_acquire) & 1u) != 0; }
+void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept {
+    PublishMode(mp, 0, mpPoints);
+    PublishMode(br, 1, brPoints);
+}
+bool Requested() noexcept {
+    return (requested[0].load(std::memory_order_acquire) |
+            requested[1].load(std::memory_order_acquire)) & 1u;
+}
 Status State() noexcept { return status.load(std::memory_order_acquire); }
 const char* StatusText() noexcept {
     switch (State()) {
@@ -710,11 +719,14 @@ const char* StatusText() noexcept {
         case Status::Ready: {
             if (!Requested()) return "Native rank display.";
             if (!license::Allows(license::Capability::Features)) return "Rank display inactive.";
-            const auto key = requested.load(std::memory_order_acquire);
-            if (unavailable.load(std::memory_order_acquire) == key)
-                return "Waiting for current-season rank data.";
-            if (applied.load(std::memory_order_acquire) != key)
-                return "Waiting for the selected rank view to refresh.";
+            for (int mode = 0; mode < 2; ++mode) {
+                const auto key = requested[mode].load(std::memory_order_acquire);
+                if (!(key & 1u)) continue;
+                if (unavailable[mode].load(std::memory_order_acquire) == key)
+                    return "Waiting for current-season rank data.";
+                if (applied[mode].load(std::memory_order_acquire) != key)
+                    return "Waiting for the selected rank view to refresh.";
+            }
             return "Native rank display applied locally.";
         }
         default: return "Waiting for the game to load.";

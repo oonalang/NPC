@@ -26,7 +26,7 @@ struct Functions {
     IdGetter rankId = nullptr;
 };
 
-void Publish(bool enabled, int mode, int points) noexcept;
+void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept;
 bool Requested() noexcept;
 Status State() noexcept;
 const char* StatusText() noexcept;

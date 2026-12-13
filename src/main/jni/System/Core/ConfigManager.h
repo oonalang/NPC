@@ -23,6 +23,8 @@ void LoadConfig() {
         return;
     }
 
+    bool splitRanks=false, mpEnabled=false, brEnabled=false;
+    int overlayMode=0, mpPoints=10000, brPoints=10000;
     std::string line;
     TriggerDotStyle::Appearance loadedCrosshair{};
     bool hasCrosshair=false,hasCrosshairToggle=false,crosshairToggle=false;
@@ -67,14 +69,16 @@ void LoadConfig() {
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
-        else if (key == "ProfileVisual.RankEnabled") Config.ProfileVisual.rankEnabled = (valueStr == "1");
+        else if (key == "ProfileVisual.RankEnabled") mpEnabled = (valueStr == "1");
+        else if (key == "ProfileVisual.BrRankEnabled") {splitRanks=true; brEnabled=(valueStr=="1");}
+        else if (key == "ProfileVisual.BrRankPoints") brPoints=profile_visual::ParsePoints(valueStr.c_str());
         else if (key == "ProfileVisual.LevelEnabled") Config.ProfileVisual.levelEnabled = (valueStr == "1");
         else if (key == "ProfileVisual.RankTier") Config.ProfileVisual.rankTier = profile_visual::ClampTier(std::stoi(valueStr));
-        else if (key == "ProfileVisual.RankMode") Config.ProfileVisual.rankMode = profile_visual::ClampMode(std::stoi(valueStr));
+        else if (key == "ProfileVisual.RankMode") overlayMode = profile_visual::ClampMode(std::stoi(valueStr));
         else if (key == "ProfileVisual.Level") Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(std::stof(valueStr)));
         else if (key == "ProfileVisual.NameEnabled") Config.ProfileVisual.nameEnabled = (valueStr == "1");
         else if (key == "ProfileVisual.TopRankEnabled") Config.ProfileVisual.topRankEnabled = (valueStr == "1");
-        else if (key == "ProfileVisual.RankPoints") profile_visual::SetPoints(Config.ProfileVisual.rankPoints,profile_visual::ParsePoints(valueStr.c_str()));
+        else if (key == "ProfileVisual.RankPoints") mpPoints=profile_visual::ParsePoints(valueStr.c_str());
         else if (key == "ProfileVisual.DisplayNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.displayName);
         else if (key == "ExtraMenu.Kinetic") Config.ExtraMenu.Kinetic = (valueStr == "1");
         else if (key == "ExtraMenu.Recoil") Config.ExtraMenu.Recoil = (valueStr == "1");
@@ -126,6 +130,7 @@ void LoadConfig() {
         }
     }
     file.close();
+    profile_visual::LoadRanks(Config.ProfileVisual,mpEnabled,overlayMode,mpPoints,splitRanks,brEnabled,brPoints);
     if(hasCrosshair) TriggerDotStyle::appearance=loadedCrosshair;
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
     if(hasCrosshairToggle) {
@@ -169,6 +174,8 @@ void SaveConfig() {
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";
+    file << "ProfileVisual.BrRankEnabled " << Config.ProfileVisual.brRankEnabled << "\n";
+    file << "ProfileVisual.BrRankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints) << "\n";
     file << "ProfileVisual.RankEnabled " << Config.ProfileVisual.rankEnabled << "\n";
     file << "ProfileVisual.LevelEnabled " << Config.ProfileVisual.levelEnabled << "\n";
     file << "ProfileVisual.RankTier " << profile_visual::ClampTier(Config.ProfileVisual.rankTier) << "\n";
