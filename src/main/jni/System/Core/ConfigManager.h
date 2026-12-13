@@ -8,6 +8,7 @@
 #include "FileUtils.h"
 #include "Hacks/Hacks.h"
 #include "../../BlueprintTierFilter.h"
+#include "../../Lite/ProfileVisual.h"
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
