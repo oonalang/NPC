@@ -14,6 +14,7 @@
 #include "../Trigger/TriggerDotStyle.h"
 #include "../Trigger/TriggerOverlay.h"
 #include <cstdint>
+#include <cstdio>
 
 namespace lite_ui {
 
