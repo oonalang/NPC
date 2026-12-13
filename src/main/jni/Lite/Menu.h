@@ -21,28 +21,40 @@ namespace lite_ui {
 using lite_widgets::Fade;
 
 inline void DrawProfileVisualOverlay(ImDrawList* draw, const ImVec2 display, const sConfig::sProfileVisual& config) {
-    if (!draw || (!config.rankEnabled && !config.levelEnabled) || display.x < 180.f || display.y < 100.f) return;
-    const float width = ImMin(220.f, display.x * 0.4f);
-    const float rows = (config.rankEnabled ? 1.f : 0.f) + (config.levelEnabled ? 1.f : 0.f);
+    const bool showName = config.nameEnabled && config.displayName[0];
+    const bool showRank = config.rankEnabled;
+    const bool showLevel = config.levelEnabled;
+    if (!draw || (!showName && !showRank && !showLevel) || display.x < 180.f || display.y < 100.f) return;
+    const float width = ImMin(275.f,display.x * 0.46f);
+    const float rows = (showName ? 1.f : 0.f) + (showRank ? 2.f : 0.f) + (showLevel ? 1.f : 0.f);
     const float height = 14.f + rows * 24.f;
-    const ImVec2 top(display.x - width - 16.f, 16.f);
-    draw->AddRectFilled(top, {top.x + width, top.y + height}, IM_COL32(16, 18, 26, 215), 8.f);
-    draw->AddRectFilled({top.x + 10.f,top.y + 9.f}, {top.x + 13.f,top.y + height - 9.f}, IM_COL32(176, 125, 242, 245), 1.5f);
+    const ImVec2 top(display.x - width - 16.f,16.f);
+    draw->AddRectFilled(top,{top.x + width,top.y + height},IM_COL32(16,18,26,215),8.f);
+    draw->AddRectFilled({top.x + 10.f,top.y + 9.f},{top.x + 13.f,top.y + height - 9.f},
+                        IM_COL32(176,125,242,245),1.5f);
+    draw->PushClipRect({top.x + 20.f,top.y + 5.f},{top.x + width - 8.f,top.y + height - 5.f},true);
     float y = top.y + 8.f;
-    if (config.rankEnabled) {
-        char text[72];
-        std::snprintf(text, sizeof(text), "%s RANK  %s", profile_visual::ModeName(config.rankMode),
-                      profile_visual::TierName(config.rankTier));
-        draw->AddText({top.x + 22.f,y}, IM_COL32(240, 235, 255, 255), text);
+    if (showName) {
+        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),config.displayName);
         y += 24.f;
     }
-    if (config.levelEnabled) {
-        char text[36];
-        std::snprintf(text, sizeof(text), "LEVEL  %d", profile_visual::ClampLevel(config.level));
-        draw->AddText({top.x + 22.f,y}, IM_COL32(240, 235, 255, 255), text);
+    if (showRank) {
+        char text[90];
+        std::snprintf(text,sizeof(text),"%s RANK  %s%s",profile_visual::ModeName(config.rankMode),
+                      profile_visual::TierName(config.rankTier),config.topRankEnabled ? "  #1" : "");
+        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),text);
+        y += 24.f;
+        std::snprintf(text,sizeof(text),"RANK POINTS  %d",profile_visual::ParsePoints(config.rankPoints));
+        draw->AddText({top.x + 22.f,y},IM_COL32(218,197,250,255),text);
+        y += 24.f;
     }
+    if (showLevel) {
+        char text[36];
+        std::snprintf(text,sizeof(text),"LEVEL  %d",profile_visual::ClampLevel(config.level));
+        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),text);
+    }
+    draw->PopClipRect();
 }
-
 
 enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
 struct State {
@@ -838,7 +850,10 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     else if (state.section == 2) Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);
                     });
-                    else Panel("profile visual", "Profile display", fit(360), [&] {
+                    else Panel("profile visual", "Profile display", fit(540), [&] {
+                        lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
+                        if (Config.ProfileVisual.nameEnabled)
+                            Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
                         lite_widgets::Checkbox("Rank display",&Config.ProfileVisual.rankEnabled);
                         if (Config.ProfileVisual.rankEnabled) {
                             static const char* tiers[]{"Rookie","Veteran","Elite","Pro","Master","Grandmaster","Legendary"};
@@ -847,13 +862,16 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Config.ProfileVisual.rankMode=profile_visual::ClampMode(Config.ProfileVisual.rankMode);
                             Combo("Rank tier",Config.ProfileVisual.rankTier,tiers,7);
                             Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
+                            Input("Exact rank points",Config.ProfileVisual.rankPoints,
+                                  sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                            lite_widgets::Checkbox("Show #1 placement",&Config.ProfileVisual.topRankEnabled);
                         }
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)
                             lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
                         Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
-                        if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled)
-                            ImGui::TextDisabled("Visual overlay only. Account data is unchanged.");
+                        if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled || Config.ProfileVisual.nameEnabled)
+                            ImGui::TextDisabled("Local overlay only. Does not change account or leaderboard data.");
                     });
                     break;
                 case Tab::Settings:

@@ -1,19 +1,27 @@
-# Profile display (visual only)
+# Profile display (client-side visual only)
 
-Two independent local overlay options are in Skins > PROFILE:
-rank display (Rookie through Legendary, with MP/BR label) and level display (1-500).
-The overlay uses Dear ImGui's foreground drawing list. It requires an authorized
-features session and is visible only in the local renderer; it does not change
-CODM's profile pages, multiplayer rank assets, XP, account data, game runtime
-structures, matchmaking, or any network/server payload.
+Under **Skins > PROFILE** in the ULTIMA menu, set independent display options:
 
-Preferences persist through both the existing INI and JSON configuration paths.
-No new IL2CPP hooks, RVAs, memory writes, or threads are introduced.
+- **Display name**: custom name text, up to 39 UTF-8 bytes; no network/player-name write.
+- **Rank display**: Rookie through Legendary, plus MP or BR designation.
+- **Exact rank points**: numeric entry, 0-9,999,999, independent of rank tier.
+- **Show #1 placement**: optional "#1" label, not tied to actual leaderboard placement.
+- **Level display**: 1-500.
 
-The 1.6.59 dump includes multiple similarly named level and rank fields and
-separate UILabel-based lobby components. A visual overlay was chosen to avoid
-changing gameplay or networked state and to avoid introducing another potential
-native-hook crash after the reported blueprint/knife transition issue.
+This feature draws a floating overlay using Dear ImGui's foreground draw list.
+It does **not** alter actual CODM profile names, rank points, server-side placement,
+matchmaking, level/XP, or the native game's ranking and leaderboard widgets.
+Rank thresholds vary by season/mode, so changing the number does not
+automatically determine the chosen rank tier.
 
-Validation: tests/run-profile-visual-tests.sh tests selection labels and range
-normalization. A physical-device render check remains necessary.
+Local JSON and INI configurations persist all values. INI stores display names
+as hexadecimal UTF-8 bytes because the existing reader splits lines by their
+last space; this safely preserves multi-word names without changing the parser.
+Old configurations continue using the existing defaults when keys are absent.
+
+No new IL2CPP hooks, game-memory writes, RVAs, thread creation, or changes to
+existing hook logic were introduced. Range parsing, name encoding/decoding, and
+rank/level selection are covered by tests/profile_visual_test.cpp.
+
+Run `tests/run-profile-visual-tests.sh` for the host-side regression test.
+An Android build and on-device visual inspection are still required.

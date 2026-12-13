@@ -13,4 +13,24 @@ int main() {
     assert(std::strcmp(TierName(6),"Legendary")==0);
     assert(std::strcmp(TierName(-1),"Rookie")==0);
     assert(std::strcmp(ModeName(0),"MP")==0 && std::strcmp(ModeName(1),"BR")==0);
+    assert(ClampPoints(-1)==0 && ClampPoints(10000000)==MaxPoints);
+    assert(ParsePoints(nullptr)==0 && ParsePoints("")==0);
+    assert(ParsePoints("0")==0 && ParsePoints("123456")==123456);
+    assert(ParsePoints("9999999")==MaxPoints && ParsePoints("999999999")==MaxPoints);
+    assert(ParsePoints("12a")==0 && ParsePoints("-1")==0);
+    char points[12]{};
+    SetPoints(points,10000000);
+    assert(std::strcmp(points,"9999999")==0);
+    char name[40]{};
+    CopyName(name,"TOP 1 PLAYER");
+    assert(std::strcmp(name,"TOP 1 PLAYER")==0);
+    const auto encoded=EncodeName(name);
+    char restored[40]{};
+    assert(DecodeName(encoded,restored));
+    assert(std::strcmp(restored,name)==0);
+    assert(DecodeName("-",restored) && restored[0]==0);
+    assert(!DecodeName("AZ",restored));
+    assert(!DecodeName("ABC",restored));
+    CopyName(name,std::string(200,'x'));
+    assert(std::strlen(name)==39);
 }

@@ -59,6 +59,10 @@ bool SaveConfiguration(const std::string& filename) {
     config["ProfileVisual"]["RankTier"] = profile_visual::ClampTier(Config.ProfileVisual.rankTier);
     config["ProfileVisual"]["RankMode"] = profile_visual::ClampMode(Config.ProfileVisual.rankMode);
     config["ProfileVisual"]["Level"] = profile_visual::ClampLevel(Config.ProfileVisual.level);
+    config["ProfileVisual"]["NameEnabled"] = Config.ProfileVisual.nameEnabled;
+    config["ProfileVisual"]["TopRankEnabled"] = Config.ProfileVisual.topRankEnabled;
+    config["ProfileVisual"]["RankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.rankPoints);
+    config["ProfileVisual"]["DisplayName"] = std::string(Config.ProfileVisual.displayName);
 
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
@@ -180,6 +184,10 @@ bool LoadConfiguration(const std::string& filename) {
             Config.ProfileVisual.rankTier = profile_visual::ClampTier(visual.value("RankTier",6));
             Config.ProfileVisual.rankMode = profile_visual::ClampMode(visual.value("RankMode",0));
             Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(visual.value("Level",350.f)));
+            Config.ProfileVisual.nameEnabled = visual.value("NameEnabled",false);
+            Config.ProfileVisual.topRankEnabled = visual.value("TopRankEnabled",false);
+            profile_visual::SetPoints(Config.ProfileVisual.rankPoints,visual.value("RankPoints",10000));
+            profile_visual::CopyName(Config.ProfileVisual.displayName,visual.value("DisplayName",std::string{"PLAYER"}));
         }
 
         if (config.contains("ExtraMenu")) {
