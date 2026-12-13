@@ -284,11 +284,12 @@ void ValidateMenuEffects() {
     const auto hidden = DrawHash();
     state.winStreak = true;
     Frame();
-    const auto twelve = DrawHash();
-    assert(twelve != hidden);
-    std::strcpy(state.streakCount, "47");
+    assert(std::strcmp(state.streakCount,"1")==0);
+    const auto oneWin = DrawHash();
+    assert(oneWin != hidden);
+    std::strcpy(state.streakCount, "15");
     Frame();
-    assert(DrawHash() != twelve);
+    assert(DrawHash() != oneWin);
     state.winStreak = false;
     Frame();
     assert(DrawHash() == hidden);

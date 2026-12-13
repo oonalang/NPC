@@ -29,7 +29,7 @@ struct State {
     bool minimized = false, music = false, hideRecord = false, handcam = false;
     bool menuEffects = false;
     bool lobbyOverlay = false, winStreak = false;
-    char streakCount[8] = "12";
+    char streakCount[8] = "1";
     float badgeX = 45.8f, badgeY = 72.9f;
     float zoom = 1.f;
     float resizeZoom = 1.f;
@@ -604,11 +604,17 @@ inline void DrawProfileHud(const State& state, ImVec2 size) {
         emblem(badge,10*scale);
     }
     if (wins) {
+        // Anchor to the bottom-right action bar in the 1280 x 576 reference.
+        const float x = size.x / scale - 375.f;
+        const ImVec2 lo = point(x-34,496), hi = point(x+34,555);
+        constexpr ImU32 gold = IM_COL32(255,224,87,255);
+        draw->AddRectFilled(lo,hi,IM_COL32(21,18,10,249));
+        draw->AddRect(lo,hi,gold,0.f,0,ImMax(1.f,scale));
+        draw->AddRect(lo+point(3,3),hi-point(3,3),IM_COL32(199,160,54,155));
         char text[16];
-        std::snprintf(text,sizeof(text),"%d WS",wins);
-        draw->AddRectFilled(point(22,205),point(113,230),dark,3*scale);
-        draw->AddRectFilled(point(22,205),point(25,230),IM_COL32(255,189,67,255));
-        label(text,69,217.5f,15,IM_COL32(255,215,126,255),80);
+        std::snprintf(text,sizeof(text),"%d",wins);
+        label(text,x,516,27,gold,58);
+        label("Win Streak",x,540,13,gold,56);
     }
 }
 

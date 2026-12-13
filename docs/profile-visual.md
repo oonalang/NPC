@@ -9,8 +9,8 @@ emblem beside the name. It estimates broad tiers using fixed score thresholds.
 **Badge X** and **Badge Y** adjust the small emblem in screen percentages.
 The default positions use a 1280 × 576 landscape lobby as reference.
 
-**Win streak** independently displays a static WS counter beneath the card.
-Enter 1 to 9,999,999 wins. The initial count is 12. Empty or zero hides it.
+**Win streak** independently displays a gold-bordered counter beside Play Again in the reference layout.
+Enter 1 to 9,999,999 wins. The initial count is 1. Empty or zero hides it.
 Neither overlay depends on match results. Both overlays remain visible when
 the menu is minimized and across landscape screens until switched off.
 Turn them off when leaving the lobby. These overlay controls reset on restart.
