@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check rank lookup ABI, singleton references and reward display in the ELF."""
+"""Check rank lookup ABI, singleton references and native rank displays in the ELF."""
 import argparse
 import mmap
 import struct
@@ -32,17 +32,29 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         0x814A018: "18 2b 40 b9 00 03 00 b4 1f 03 14 6b 62 03 40 f9 e1 c7 9f 1a 33 0d 66 95",
         0xA2FC2C4: "18 27 40 b9 00 03 00 b4 1f 03 14 6b 62 03 40 f9 e1 c7 9f 1a 88 44 df 94",
         0x62F42D4: "e0 03 13 aa e1 03 14 aa e2 03 15 2a 23 00 80 52 e4 03 1f aa 27 6a 58 95",
+        # MP lobby creation passes native entrance, type and callback.
+        0x5FA1FDC: "60 72 41 f9 e0 03 00 b4 e1 03 1f aa ca 70 21 94",
+        0x5FA203C: "e0 03 14 aa e2 03 16 aa 21 00 80 52 f4 4f 42 a9 e3 03 1f aa f6 57 41 a9 fe 07 43 f8 36 f8 4a 14",
+        # Native model tab getter keeps type in w1 and tab in w2.
+        0xABA93D8: "f3 03 02 2a f5 03 01 2a",
+        0xABA93E4: "f4 03 00 aa",
+        # Own-row source chain: protocol/view, then my_rank_info.
+        0xABD90C0: "75 52 40 f9 74 4a 40 f9",
+        0xABD90D0: "b5 16 40 f9",
+        # Own-row setter preserves info and tab in x1/x2, renders isMyRank=true.
+        0xB8E36D8: "f3 03 02 aa f4 03 01 aa",
+        0xB8E37F4: "e0 03 15 aa e1 03 14 aa e3 03 13 aa 22 00 80 52",
         # Singleton uses x1 as MethodInfo.
         0xD616718: "f3 03 01 aa",
     }
     for address, hex_bytes in checks.items():
         expected = bytes.fromhex(hex_bytes)
         if read(address, len(expected)) != expected:
-            raise ValueError(f"Rank ABI or singleton reference differs at {address:#x}")
+            raise ValueError(f"Rank display instruction differs at {address:#x}")
     # ADRP page targets plus scaled LDR offsets used by LiveManager.
     assert (0x62EC000 + 144662528 + 984) == 0xECE23D8
     assert (0x62EC000 + 141795328 + 832) == 0xEA26340
     for address in [0xECE23D8, 0xEA26340]:
         read(address, 8)
-print("Verified MP/BR score and season registers, singleton MethodInfo argument, metadata references, and reward display anchors.")
+print("Verified MP/BR score and season registers, singleton MethodInfo argument, metadata references, reward display, lobby call and self-row anchors.")
 print("Phone rendering and runtime asset loading still require device verification.")

@@ -15,6 +15,8 @@ using Refresh = void(*)(Address, Method);
 using IconSetter = void(*)(Address, Address, Method);
 using InitializeView = void(*)(Address, int, Method);
 using Getter = Functions::Getter;
+using EntranceSetter = void(*)(Address, int, Address, Method);
+using SelfSetter = void(*)(Address, Address, Address, Method);
 using Request = std::uint64_t;
 
 // Dump 1.6.59. These are UI refresh methods and long datastore accessors;
@@ -34,10 +36,13 @@ constexpr Address detailMpIconRva = 0x63029BC;
 constexpr Address detailBrIconRva = 0x63048A8;
 constexpr Address detailInitRva = 0x62F9344;
 constexpr Address detailRewardsRva = 0x62F36C0;
+constexpr Address entranceSetterRva = 0x7260130;
+constexpr Address selfSetterRva = 0xB8E36C8;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
-    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva};
+    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
+    entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810};
 
 std::atomic<Request> requested{0};
 std::atomic<Request> applied{0};
@@ -55,7 +60,9 @@ Refresh originalLobbyFx = nullptr, originalDetailFx = nullptr;
 IconSetter originalDetailMpIcon = nullptr, originalDetailBrIcon = nullptr;
 InitializeView originalDetailInit = nullptr;
 Refresh originalDetailRewards = nullptr;
-std::array<bool, 15> installed{};
+EntranceSetter originalEntranceSetter = nullptr;
+SelfSetter originalSelfSetter = nullptr;
+std::array<bool, 17> installed{};
 
 Request EffectiveRequest() {
     return ready.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
@@ -195,6 +202,7 @@ public:
             native.score > Points(key) ? native.score : Points(key)};
         return Save(ladderStore, offset, &shown);
     }
+    int Rank() const { return projected ? resolvedRank : 0; }
     Address Config() const { return projected ? configuration : 0; }
     void Reapply() {
         for (std::size_t i = 0; i < count; ++i)
@@ -259,7 +267,7 @@ struct EffectStamp {
     }
 };
 thread_local EffectStamp lobbyEffects, detailEffects;
-thread_local unsigned lobbyEffectDepth = 0, detailEffectDepth = 0, rewardDepth = 0;
+thread_local unsigned lobbyEffectDepth = 0, detailEffectDepth = 0, rewardDepth = 0, selfDepth = 0;
 
 struct EffectCall {
     unsigned& depth;
@@ -421,6 +429,160 @@ void Lobby(Address instance, Method method, int mode, Refresh original) {
 void LobbyMp(Address instance, Method method) { Lobby(instance, method, 0, originalLobbyMp); }
 void LobbyBr(Address instance, Method method) { Lobby(instance, method, 1, originalLobbyBr); }
 
+void SetEntrance(Address instance, int type, Address callback, Method method) {
+    if (type != 1 && type != 2) {
+        if (originalEntranceSetter) originalEntranceSetter(instance, type, callback, method);
+        return;
+    }
+    // This outer setup can use cached stores or managed delegates without
+    // entering the two private statistic methods.
+    Projection projection(type - 1);
+    PrepareLobby(projection);
+    if (originalEntranceSetter) originalEntranceSetter(instance, type, callback, method);
+    int actualType = 0;
+    if (managed_read::Read(instance, 0xB0, actualType) && actualType == type)
+        RefreshEffects(instance, projection, originalLobbyFx, lobbyEffects, lobbyEffectDepth);
+    if (!projection.enabled || projection.projected)
+        lobbyStamp = {instance, projection.enabled ? projection.key : 0, type - 1};
+    else lobbyStamp = {};
+}
+
+int RankMode(int rankId) {
+    switch (rankId) {
+        case 2: case 10002: case 20002: return 0;
+        case 1: case 10001: case 20001: return 1;
+        default: return -1;
+    }
+}
+
+template<class T> class ScopedField {
+    Address address = 0;
+    T native{}, shown{};
+public:
+    bool Set(Address object, std::size_t offset, T value) {
+        if (!managed_read::Read(object, offset, native)) return false;
+        shown = value;
+        if (!managed_read::Copy(reinterpret_cast<Address>(&shown),
+                reinterpret_cast<void*>(object + offset), sizeof(shown))) return false;
+        address = object + offset;
+        return true;
+    }
+    void Restore() {
+        T value{};
+        if (address && managed_read::Read(address, 0, value) && value == shown)
+            managed_read::Copy(reinterpret_cast<Address>(&native),
+                reinterpret_cast<void*>(address), sizeof(native));
+        address = 0;
+    }
+    ~ScopedField() { Restore(); }
+};
+
+struct SelfSource {
+    int rankId = 0, mode = -1;
+    std::uint32_t level = 0;
+    std::uint64_t score = 0, player = 0;
+};
+bool ReadSelfSource(Address info, SelfSource& source, int contextId = 0) {
+    if (!managed_read::Read(info, 0x24, source.rankId) ||
+        !managed_read::Read(info, 0xA8, source.player) ||
+        !managed_read::Read(info, 0xC0, source.score)) return false;
+    source.mode = RankMode(source.rankId ? source.rankId : contextId);
+    return source.mode < 0 || managed_read::Read(info,
+        source.mode == 1 ? 0x58 : 0x5C, source.level);
+}
+struct SelfStamp {
+    Stamp view;
+    Address info = 0, tab = 0;
+    SelfSource source;
+    bool Dirty(Address instance, Address record, Address config, Request key, const SelfSource& next) const {
+        return view.Dirty(instance, next.mode, key) || info != record || tab != config ||
+            source.rankId != next.rankId || source.level != next.level ||
+            source.score != next.score || source.player != next.player;
+    }
+};
+thread_local SelfStamp selfStamp;
+
+struct SelfContext;
+thread_local const SelfContext* selfContext = nullptr;
+struct SelfContext {
+    Address instance, info;
+    int rankId;
+    const SelfContext* previous;
+    SelfContext(Address view, Address record, int selected)
+        : instance(view), info(record), rankId(selected), previous(selfContext) { selfContext = this; }
+    ~SelfContext() { selfContext = previous; }
+};
+
+
+bool IsLocalPlayer(std::uint64_t player) {
+    const Address manager = functions.manager ? functions.manager(0, nullptr) : 0;
+    const Address local = manager && originalLocalStore ? originalLocalStore(manager, nullptr) : 0;
+    std::uint64_t localId = 0;
+    return player && managed_read::Read(local, 0x78, localId) && player == localId;
+}
+
+void SetSelf(Address instance, Address info, Address tab, Method method) {
+    EffectCall call(selfDepth);
+    const int contextId = selfContext && selfContext->instance == instance && selfContext->info == info
+        ? selfContext->rankId : 0;
+    SelfSource source;
+    if (!ReadSelfSource(info, source, contextId)) {
+        if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
+        selfStamp = {};
+        return;
+    }
+    if (source.mode >= 0 && tab && functions.rankId &&
+        functions.rankId(0, nullptr) == (source.rankId ? source.rankId : contextId) && IsLocalPlayer(source.player)) {
+        Projection projection(source.mode);
+        PrepareLobby(projection);
+        if (projection.enabled && projection.projected) {
+            ScopedField<std::uint32_t> level;
+            ScopedField<std::uint64_t> score;
+            const bool changed = level.Set(info, source.mode == 1 ? 0x58 : 0x5C,
+                static_cast<std::uint32_t>(projection.Rank())) &&
+                score.Set(info, 0xC0, static_cast<std::uint64_t>(Points(projection.key)));
+            if (changed) {
+                if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
+                selfStamp = {{instance, projection.key, source.mode}, info, tab, source};
+                return;
+            }
+            // A failed second write must not render a mixed native/preview pair.
+            level.Restore();
+            score.Restore();
+        }
+    }
+    if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
+    selfStamp = {{instance, 0, source.mode}, info, tab, source};
+}
+
+void RefreshSelf(Address detail) {
+    if (selfDepth || (!(EffectiveRequest() & 1u) && !selfStamp.view.key)) return;
+    Address controller = 0, view = 0, model = 0, protocol = 0, info = 0;
+    int protocolId = 0;
+    if (!managed_read::Read(detail, 0x118, controller) ||
+        !managed_read::Read(controller, 0x90, view) ||
+        !managed_read::Read(controller, 0x98, model) ||
+        !managed_read::Read(controller, 0xA0, protocol) ||
+        !managed_read::Read(protocol, 0x18, protocolId) ||
+        !functions.rankId || functions.rankId(0, nullptr) != protocolId ||
+        !managed_read::Read(protocol, 0x28, info)) return;
+    SelfSource source;
+    if (!ReadSelfSource(info, source, protocolId) || (source.rankId && source.rankId != protocolId)) return;
+    const Address manager = functions.rankManager ? functions.rankManager(0, nullptr) : 0;
+    int mode = 0, tabIndex = 0;
+    if (!managed_read::Read(manager, 0x38, mode) ||
+        !managed_read::Read(manager, 0x34, tabIndex) || !functions.rankTab) return;
+    const Address tab = functions.rankTab(model, mode, tabIndex, nullptr);
+    if (!view || !tab) return;
+    const Request desired = IsLocalPlayer(source.player) ? Desired(source.mode) : 0;
+    if (selfStamp.Dirty(view, info, tab, desired, source)) {
+        // Some server records omit their redundant rank_id. Only this live,
+        // selected protocol/view relationship can supply the missing context.
+        SelfContext context(view, info, protocolId);
+        SetSelf(view, info, tab, nullptr);
+    }
+}
+
 void Detail(Address instance, Method method, int mode, Refresh original) {
     Projection projection(mode);
     PrepareDetail(projection, instance);
@@ -443,9 +605,9 @@ void RoomRefresh(Address instance, Method method) {
     if (!(EffectiveRequest() & 1u) && !lobbyStamp.key && !lobbyEffects.view.key) return;
     Address view = 0, entrance = 0;
     int type = 0;
-    if (!managed_read::Read(instance, 0x98, view) ||
-        !managed_read::Read(view, 0x2E8, entrance) ||
-        !managed_read::Read(entrance, 0xB0, type) || (type != 1 && type != 2)) return;
+    if (!managed_read::Read(instance, 0x98, view) || !view || !functions.lobbyEntrance) return;
+    entrance = functions.lobbyEntrance(view, nullptr);
+    if (!managed_read::Read(entrance, 0xB0, type) || (type != 1 && type != 2)) return;
     // GameUI.Room.ELadderType: ESpvp=1, EBr=2, EDMZ=3.
     const int mode = type - 1;
     const auto desired = Desired(mode);
@@ -458,6 +620,7 @@ void RoomRefresh(Address instance, Method method) {
 }
 void DetailTimer(Address instance, Method method) {
     if (originalDetailTimer) originalDetailTimer(instance, method);
+    RefreshSelf(instance);
     if (!(EffectiveRequest() & 1u) && !detailStamp.key && !detailEffects.view.key && !rewardStamp.key) return;
     int type = 0;
     if (!managed_read::Read(instance, 0x98, type)) return;
@@ -500,7 +663,11 @@ Functions Resolve(Address base) {
         reinterpret_cast<Functions::Season>(base + 0x7CB4E78),
         reinterpret_cast<Functions::Season>(base + 0x97DF3EC),
         reinterpret_cast<Functions::Lookup>(base + 0x8149224),
-        reinterpret_cast<Functions::Lookup>(base + 0xA2FB474), LiveManager};
+        reinterpret_cast<Functions::Lookup>(base + 0xA2FB474), LiveManager,
+        reinterpret_cast<Getter>(base + 0x67FE310),
+        reinterpret_cast<Getter>(base + 0xAB8C560),
+        reinterpret_cast<Functions::TabGetter>(base + 0xABA93B8),
+        reinterpret_cast<Functions::IdGetter>(base + 0xB8E7810)};
 }
 }
 
@@ -550,7 +717,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         }
         functions = bindings ? *bindings : Resolve(base);
         if (!functions.detailMpStore || !functions.detailBrStore || !functions.mpSeason ||
-            !functions.brSeason || !functions.mpLookup || !functions.brLookup || !functions.manager) return false;
+            !functions.brSeason || !functions.mpLookup || !functions.brLookup || !functions.manager ||
+            !functions.lobbyEntrance || !functions.rankManager || !functions.rankTab || !functions.rankId) return false;
         verifiedBase = base;
     }
     struct Hook { Address rva; void* replacement; void** original; };
@@ -569,7 +737,9 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {detailMpIconRva, reinterpret_cast<void*>(&DetailMpIcon), reinterpret_cast<void**>(&originalDetailMpIcon)},
         {detailBrIconRva, reinterpret_cast<void*>(&DetailBrIcon), reinterpret_cast<void**>(&originalDetailBrIcon)},
         {detailInitRva, reinterpret_cast<void*>(&DetailInit), reinterpret_cast<void**>(&originalDetailInit)},
-        {detailRewardsRva, reinterpret_cast<void*>(&DetailRewards), reinterpret_cast<void**>(&originalDetailRewards)}
+        {detailRewardsRva, reinterpret_cast<void*>(&DetailRewards), reinterpret_cast<void**>(&originalDetailRewards)},
+        {entranceSetterRva, reinterpret_cast<void*>(&SetEntrance), reinterpret_cast<void**>(&originalEntranceSetter)},
+        {selfSetterRva, reinterpret_cast<void*>(&SetSelf), reinterpret_cast<void**>(&originalSelfSetter)}
     };
     bool complete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {

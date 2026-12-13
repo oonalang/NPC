@@ -92,12 +92,18 @@ provided for this fix. SHA-256:
 | `RankDetailWindowControllerNew.SetBrRankIcon` | `0x63048A8` |
 | `RankDetailWindowControllerNew.InitView` | `0x62F9344` |
 | `RankDetailWindowControllerNew.SetBestRewards` | `0x62F36C0` |
+| `RoomLadderEntrance.SetLadderEntrance` | `0x7260130` |
+| `RankRoomRankListDetailView.SetMyRankInfo` | `0xB8E36C8` |
 
 | Called method | RVA |
 | --- | --- |
 | Ranked controller `get_SpvpLadderDS` / `get_BrLadderDS` | `0x62EC7D4` / `0x62EC85C` |
 | MP / BR `get_SeasonNo` | `0x7CB4E78` / `0x97DF3EC` |
 | MP / BR `GetLadderRankInfoByLadderScore` | `0x8149224` / `0xA2FB474` |
+| Room view `GetLadderEntrance` | `0x67FE310` |
+| `RankManager.get_Instance` | `0xAB8C560` |
+| `RankModel.GetTabCsv` | `0xABA93B8` |
+| `RankUtil.GetCurRankId` | `0xB8E7810` |
 
 | Rank/score fields | Offsets |
 | --- | --- |
@@ -147,10 +153,9 @@ visual mismatch is resolved.
 ## Reward milestone strip
 
 The next phone test confirmed the Ranked badge, name and gold glow. It also
-showed that the reward strip still reflected Master II. The lobby card and
-leaderboard self row also remained at the native Master II / 5,087. This
-revision addresses the reward strip. Those other display paths still need
-device investigation.
+showed that the reward strip still reflected Master II. The reward wrapper
+addresses that separate history data. Later lobby and own-row coverage is
+described below. Each new display path still requires phone verification.
 
 The native `SetBestRewards` method builds a separate
 `List<RankRewardProgressData>`. Both MP and BR
@@ -179,6 +184,52 @@ The strip is tested separately from FX. The child view's progress and item
 rendering methods are unreadable in the supplied file, so phone verification
 is still required for slider placement and checkmark rendering.
 
+## Lobby card and own leaderboard row
+
+The lobby now also wraps `RoomLadderEntrance.SetLadderEntrance`, preparing the
+selected mode before the original receives its type, callback and metadata.
+Verified MP and BR callers obtain the entrance using
+`RoomBaseView.GetLadderEntrance`, then call this outer setter with type 1 or 2.
+This covers cached reads and managed delegate paths that may bypass the private
+rank-statistic hooks. The existing room refresh now uses that native accessor
+instead of reading the cached entrance field directly.
+
+The leaderboard's own summary uses
+`RankRoomRankListDetailView.SetMyRankInfo`. It reads a `RankPlayerInfo`
+protocol record separately from the ladder stores. The wrapper supplies the
+selected ladder level and `uint64 rank_value` only while the original own-row
+renderer runs, then restores the record. It preserves player identity, actual
+leaderboard position, rank percentage and every unrelated field. Generic list
+row renderers are unchanged.
+
+Exact rank IDs select the supported tier categories.
+
+| Mode | Rank IDs |
+| --- | --- |
+| MP | 2, 10002, 20002 |
+| BR | 1, 10001, 20001 |
+
+Other categories, including DMZ, retain their native rendering. Projection
+also requires the row's player ID to match the live local profile and the
+category to match `GetCurRankId`. A zero record rank ID can use the selected
+protocol's category only inside a scoped call with the matching own view and
+record. The record's rank ID itself stays unchanged.
+
+The existing Ranked timer obtains its live child leaderboard controller,
+model, protocol and view. It reproduces the native own-row input lookup and
+repaints only when the request, native record, identity or tab changes.
+Disabling the option, losing access or changing account identity restores the
+native row on that callback. All object references come from live managed
+owners during the callback. Stamps retain addresses for comparison only.
+A nested callback cannot trigger an automatic recursive own-row repaint.
+
+The binary checks verify the lobby call arguments and the native own-row
+source/forwarding chain. The lobby setter and several artwork helpers are
+unreadable in the downloaded file. Lobby repaint frequency, coverage of
+managed hotfix paths, badge artwork and row FX need phone verification.
+If an underlying timer is paused while a pane is open, reopening that pane
+allows its normal native setup call to consume the current request.
+
 ## Name, level and CP
 
 Name (39 printable UTF-8 bytes) and level (1–500) keep the existing separate
@@ -202,7 +253,11 @@ Clearing the CP field restores native formatting. Wallet amounts are unchanged.
   mid-render edits, and no timer-driven entrance replay; reward milestone
   history, full field restoration, history updates during rendering, native
   seasonal-best retention, active-season selection, edit/disable/access-loss
-  refresh, season transitions, and prevention of duplicate list rebuilds.
+  refresh, season transitions, and prevention of duplicate list rebuilds;
+  outer lobby setup, callback forwarding, native entrance access, exact own-row
+  category and identity guards, 64-bit score width, full protocol restoration,
+  zero-ID context, stale responses, native source updates, account transitions,
+  live own-row refresh and recursion prevention.
 - `tests/run-profile-visual-tests.sh`: existing input and configuration helpers.
 - `tests/run-currency-display-tests.sh`: existing CP formatting regression suite.
 - `tests/run-lite-ui-tests.sh`: existing menu layout and interaction suite.
@@ -220,3 +275,12 @@ the native milestones/checkmarks and slider match the shown seasonal progress.
 Repeat with BR and after editing points while the view is open. Disable the
 option and confirm that native milestone progress returns. Open a previous
 season and DMZ, and confirm that no preview history is applied there.
+
+
+For lobby and leaderboard acceptance, set MP points, return to its lobby and
+open the tier leaderboard. Check that the own summary badge/name/score agree
+with the displayed rank while actual position and other players stay native.
+Repeat with BR, edit points while the views are open, and disable the override.
+Check server/friends tabs and an unrelated leaderboard category. Reopen a view
+if its underlying timer is paused. Confirm that the original own summary and
+lobby values return after disabling.

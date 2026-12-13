@@ -9,6 +9,8 @@ using Method = const void*;
 struct Functions {
     using Getter = Address(*)(Address, Method);
     using Season = unsigned(*)(Address, Method);
+    using TabGetter = Address(*)(Address, int, int, Method);
+    using IdGetter = int(*)(Address, Method);
     // This build retains the unused first argument on static IL2CPP calls.
     using Lookup = Address(*)(Address, int, int, Method);
     Getter detailMpStore = nullptr;
@@ -18,6 +20,10 @@ struct Functions {
     Lookup mpLookup = nullptr;
     Lookup brLookup = nullptr;
     Getter manager = nullptr;
+    Getter lobbyEntrance = nullptr;
+    Getter rankManager = nullptr;
+    TabGetter rankTab = nullptr;
+    IdGetter rankId = nullptr;
 };
 
 void Publish(bool enabled, int mode, int points) noexcept;

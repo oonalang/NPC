@@ -16,6 +16,8 @@ using Refresh = void(*)(Address, Method);
 using Getter = profile_rank::Functions::Getter;
 using IconSetter = void(*)(Address, Address, Method);
 using InitializeView = void(*)(Address, int, Method);
+using SetEntrance = void(*)(Address, int, Address, Method);
+using SetSelfRow = void(*)(Address, Address, Address, Method);
 constexpr Address base = 0x100000;
 constexpr Address localRva = 0x6F94FF4, mpRva = 0x6F99990, brRva = 0x6F96A7C;
 constexpr Address lobbyMpRva = 0x72601DC, lobbyBrRva = 0x7260B0C;
@@ -23,6 +25,7 @@ constexpr Address detailMpRva = 0x62FCAD8, detailBrRva = 0x62FE4A4;
 constexpr Address roomRva = 0x67E60C4, timerRva = 0x62EE6D4;
 constexpr Address lobbyFxRva = 0x72614B8, detailFxRva = 0x6303330;
 constexpr Address rewardRva = 0x62F36C0;
+constexpr Address entranceRva = 0x7260130, selfRowRva = 0xB8E36C8;
 constexpr Address detailMpIconRva = 0x63029BC, detailBrIconRva = 0x63048A8, detailInitRva = 0x62F9344;
 
 namespace {
@@ -36,6 +39,14 @@ bool nativeFxInvokesBadge = false;
 bool nativeUiInvokesRewards = false, nativeInitInvokesRewards = false;
 bool publishDuringRewards = false, rewardsReenterBadge = false;
 bool historyServerUpdate = false;
+bool publishDuringEntrance = false, entranceInvokesPrivate = false;
+bool publishDuringSelfRow = false, selfRowServerUpdate = false, selfRowReentersBadge = false;
+bool selfRowReentersTimer = false;
+int selectedRankId = 2, entranceCalls = 0, selfRowCalls = 0;
+int lastEntranceType = 0, lastRankTabType = -1, lastRankTab = -1;
+Address lastEntranceCallback = 0, lastRowView = 0, lastRowInfo = 0, lastRowTab = 0;
+Address selectedTabInfo = 0;
+Method lastEntranceMethod = nullptr, lastRowMethod = nullptr;
 int hookCalls = 0, lookupCalls = 0, lobbyCalls = 0, detailCalls = 0, pulses = 0;
 int lobbyFxCalls = 0, detailFxCalls = 0, iconCalls = 0, initCalls = 0;
 int rewardCalls = 0, rewardMode = 0;
@@ -55,6 +66,11 @@ std::array<unsigned char, 0x300> view{};
 std::array<unsigned char, 0xE8> entrance{};
 std::array<unsigned char, 0x80> mpConfig{}, brConfig{}, staleConfig{};
 std::array<unsigned char, 32> nativeAssets{};
+std::array<unsigned char, 0xA8> rankChild{};
+std::array<unsigned char, 0x1C0> rankView{};
+std::array<unsigned char, 0x60> rankModel{}, rankManager{}, rankTab{}, alternateTab{};
+std::array<unsigned char, 0x40> rankProtocol{};
+std::array<unsigned char, 0xD0> selfInfo{}, alternateInfo{}, displayedRow{};
 struct Pair { int rank, score; } rendered{}, renderedLocal{};
 Pair fxRank{}, entranceRank{}, rewardCurrent{}, rewardHistory{};
 std::array<bool, 4> visibleMilestones{};
@@ -115,6 +131,19 @@ Address Lookup(int score, int season, Method method, bool isBr) {
 Address MpLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, false); }
 Address BrLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, true); }
 Address LiveManager(Address unused, Method method) { assert(!unused && !method); return At(manager); }
+Address LobbyEntrance(Address object, Method method) {
+    assert(!method); return Get<Address>(object, 0x2E8);
+}
+Address RankManager(Address unused, Method method) {
+    assert(!unused && !method); return At(rankManager);
+}
+Address RankTab(Address object, int type, int tab, Method method) {
+    assert(object == At(rankModel) && !method);
+    lastRankTabType = type; lastRankTab = tab;
+    return selectedTabInfo ? selectedTabInfo : At(rankTab);
+}
+int RankId(Address unused, Method method) { assert(!unused && !method); return selectedRankId; }
+
 
 void Observe(Address store, int mode, Method method) {
     rendered = Get<Pair>(store, mode == 1 ? 0x18 : 0x38);
@@ -147,6 +176,41 @@ void LobbyBr(Address object, Method method) {
     if (!lobbyUsesCachedStores) assert(StoreHook(localRva)(At(manager), nullptr) == At(local));
     Observe(store, 1, method);
     if (nativeUiInvokesFx) UiHook(lobbyFxRva)(object, nullptr);
+}
+void Entrance(Address object, int type, Address callback, Method method) {
+    assert(object == At(entrance));
+    ++entranceCalls; lastEntranceType = type;
+    lastEntranceCallback = callback; lastEntranceMethod = method;
+    Put(object, 0xB0, type);
+    if (type != 1 && type != 2) return;
+    const int mode = type - 1;
+    // This reproduces cached/inlined native reads before private refresh calls.
+    Observe(mode == 1 ? At(br) : At(mp), mode, method);
+    if (publishDuringEntrance) {
+        publishDuringEntrance = false;
+        profile_rank::Publish(true, 0, 24000);
+    }
+    if (entranceInvokesPrivate) UiHook(mode == 1 ? lobbyBrRva : lobbyMpRva)(object, nullptr);
+}
+void SelfRow(Address object, Address info, Address tab, Method method) {
+    ++selfRowCalls; lastRowView = object; lastRowInfo = info; lastRowTab = tab; lastRowMethod = method;
+    if (info) std::memcpy(displayedRow.data(), reinterpret_cast<void*>(info), displayedRow.size());
+    if (publishDuringSelfRow) {
+        publishDuringSelfRow = false;
+        profile_rank::Publish(true, 0, 24000);
+    }
+    if (selfRowReentersBadge) {
+        selfRowReentersBadge = false;
+        UiHook(detailMpRva)(At(detail), nullptr);
+    }
+    if (selfRowReentersTimer) {
+        selfRowReentersTimer = false;
+        UiHook(timerRva)(At(detail), nullptr);
+    }
+    if (selfRowServerUpdate && info) {
+        Put(info, 0x5C, 21u);
+        Put(info, 0xC0, std::uint64_t{5400});
+    }
 }
 void DetailMp(Address object, Method method) {
     ++detailCalls; Observe(Get<Address>(object, 0x128), 0, method);
@@ -227,6 +291,29 @@ void Pulse(Address object, Method method) {
     ++pulses; lastMethod = method;
 }
 
+void ConnectSelfRow() {
+    rankChild.fill(0); rankView.fill(0); rankModel.fill(0); rankManager.fill(0);
+    rankTab.fill(0x31); alternateTab.fill(0x32); rankProtocol.fill(0);
+    selfInfo.fill(0x56); alternateInfo.fill(0x57); displayedRow.fill(0);
+    Put(At(detail), 0x118, At(rankChild));
+    Put(At(rankChild), 0x90, At(rankView));
+    Put(At(rankChild), 0x98, At(rankModel));
+    Put(At(rankChild), 0xA0, At(rankProtocol));
+    Put(At(rankProtocol), 0x18, 2);
+    Put(At(rankProtocol), 0x28, At(selfInfo));
+    Put(At(rankManager), 0x34, 1);
+    Put(At(rankManager), 0x38, 0);
+    selectedRankId = 2;
+    selectedTabInfo = 0;
+    Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
+    Put(At(selfInfo), 0x24, 2);
+    Put(At(selfInfo), 0x58, 10u);
+    Put(At(selfInfo), 0x5C, 20u);
+    Put(At(selfInfo), 0x68, 0xFFFFFFFFu);
+    Put(At(selfInfo), 0xA8, std::uint64_t{0x123456789ABC});
+    Put(At(selfInfo), 0xC0, std::uint64_t{5087});
+    alternateInfo = selfInfo;
+}
 void ResetStores() {
     manager.fill(0); local.fill(0); mp.fill(0); br.fill(0);
     detail.fill(0); room.fill(0); view.fill(0); entrance.fill(0);
@@ -265,7 +352,7 @@ void Publish(bool enabled, int mode, int score) {
 
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
-    assert(address == base && count == 23 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
+    assert(address == base && count == 29 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
         rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva);
     failure = unsupported ? "Unsupported game library build ID" : verified ? nullptr : "Waiting for game library";
@@ -291,6 +378,8 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
         case detailBrIconRva: *original = reinterpret_cast<void*>(DetailIcon); break;
         case detailInitRva: *original = reinterpret_cast<void*>(DetailInit); break;
         case rewardRva: *original = reinterpret_cast<void*>(BestRewards); break;
+        case entranceRva: *original = reinterpret_cast<void*>(Entrance); break;
+        case selfRowRva: *original = reinterpret_cast<void*>(SelfRow); break;
         default: assert(false && "Do not patch the tiny getters or the level getter for rank-only display");
     }
     if (rva == detailBrRva && failHook) return -1;
@@ -300,7 +389,7 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
 
 int main() {
     using profile_display::Status;
-    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager};
+    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager, LobbyEntrance, RankManager, RankTab, RankId};
     ResetStores();
     assert(!profile_rank::Install(base, &functions) && hookCalls == 0);
     Publish(true, 0, 10000);
@@ -309,13 +398,13 @@ int main() {
     unsupported = true;
     assert(!profile_rank::Install(base, &functions) && profile_display::State() == Status::Unsupported);
     unsupported = false; verified = true;
-    assert(!profile_rank::Install(base, &functions) && hookCalls == 15 && profile_display::State() == Status::HookFailed);
-    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 15);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 17 && profile_display::State() == Status::HookFailed);
+    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 17);
     failHook = false;
-    assert(profile_rank::Install(base, &functions) && hookCalls == 16);
-    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 16);
-    assert(!profile_display::Install(base + 4096) && hookCalls == 16);
-    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 15);
+    assert(profile_rank::Install(base, &functions) && hookCalls == 18);
+    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 18);
+    assert(!profile_display::Install(base + 4096) && hookCalls == 18);
+    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 17);
 
     const Method metadata = &functions;
     const auto nativeLocal = local;
@@ -715,6 +804,281 @@ int main() {
     AssertNativeStores();
     assert(mp == rewardNativeMp && br == rewardNativeBr && local == rewardNativeLocal);
     std::puts("Rank rewards: current-season native milestones, scoped history, higher historical progress, MP/BR and historical isolation, live refresh, disable, access loss, lookup retry, nested publication and duplicate rebuild prevention passed");
+
+    // SetLadderEntrance is the public lobby path. Its native body may read
+    // cached fields before it calls either private rank refresh method.
+    ResetStores();
+    const auto setEntrance = reinterpret_cast<SetEntrance>(hooks.at(entranceRva));
+    const Address entranceCallback = At(nativeAssets);
+    const auto outerLobbyMp = mp, outerLobbyBr = br;
+    const auto outerLobbyLocal = local;
+    Publish(true, 0, 10000);
+    setEntrance(At(entrance), 1, entranceCallback, metadata);
+    assert(rendered.rank == 35 && rendered.score == 10000 && renderedLocal.score == 10000);
+    assert(lastEntranceType == 1 && lastEntranceCallback == entranceCallback && lastEntranceMethod == metadata);
+    assert(mp == outerLobbyMp && br == outerLobbyBr && local == outerLobbyLocal);
+    entranceInvokesPrivate = true;
+    publishDuringEntrance = true;
+    setEntrance(At(entrance), 1, entranceCallback, metadata);
+    assert(rendered.score == 10000 && renderedLocal.score == 10000);
+    entranceInvokesPrivate = false;
+    setEntrance(At(entrance), 1, entranceCallback, metadata);
+    assert(rendered.score == 24000);
+    setEntrance(At(entrance), 2, entranceCallback, metadata);
+    assert(rendered.rank == 10 && rendered.score == 2800);
+    Publish(true, 1, 23000);
+    setEntrance(At(entrance), 2, entranceCallback, metadata);
+    assert(rendered.rank == 78 && rendered.score == 23000 && renderedLocal.score == 23000);
+    const auto beforeEntranceDmz = lookupCalls;
+    setEntrance(At(entrance), 3, entranceCallback, metadata);
+    assert(lastEntranceType == 3 && lookupCalls == beforeEntranceDmz);
+    Publish(false, 1, 23000);
+    setEntrance(At(entrance), 2, entranceCallback, metadata);
+    assert(rendered.rank == 10 && rendered.score == 2800);
+    AssertNativeStores();
+    assert(entranceCalls > 0);
+    std::puts("Rank lobby: public entrance cached reads, callback and metadata forwarding, nested publication, MP/BR and DMZ isolation, disabled restoration passed");
+
+    // Only the local player's bottom leaderboard summary is projected. Every
+    // unrelated record byte, player ID and leaderboard position remains native.
+    ResetStores();
+    ConnectSelfRow();
+    const auto setSelf = reinterpret_cast<SetSelfRow>(hooks.at(selfRowRva));
+    const auto originalSelfInfo = selfInfo;
+    Publish(true, 0, 10000);
+    auto expectedRow = originalSelfInfo;
+    Put(At(expectedRow), 0x5C, 35u);
+    Put(At(expectedRow), 0xC0, std::uint64_t{10000});
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == expectedRow && selfInfo == originalSelfInfo);
+    assert(lastRowView == At(rankView) && lastRowInfo == At(selfInfo) && lastRowTab == At(rankTab) && lastRowMethod == metadata);
+    AssertNativeStores();
+
+    for (int id : {2, 10002, 20002}) {
+        selectedRankId = id;
+        Put(At(selfInfo), 0x24, id);
+        setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+        assert(Get<unsigned>(At(displayedRow), 0x5C) == 35 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10000);
+        assert(Get<int>(At(selfInfo), 0x24) == id && Get<unsigned>(At(selfInfo), 0x5C) == 20);
+    }
+    Publish(true, 1, 23000);
+    for (int id : {1, 10001, 20001}) {
+        selectedRankId = id;
+        Put(At(selfInfo), 0x24, id);
+        setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+        assert(Get<unsigned>(At(displayedRow), 0x58) == 78 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 23000);
+        assert(Get<unsigned>(At(selfInfo), 0x58) == 10 && Get<std::uint64_t>(At(selfInfo), 0xC0) == 5087);
+    }
+    for (int id : {0, 3, 10003, 20003, 30001, 30002, -1}) {
+        selectedRankId = id;
+        Put(At(selfInfo), 0x24, id);
+        const auto unrelatedRow = selfInfo;
+        setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+        assert(displayedRow == unrelatedRow && selfInfo == unrelatedRow);
+    }
+    selfInfo = originalSelfInfo;
+    selectedRankId = 2;
+    Publish(true, 1, 23000);
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == originalSelfInfo); // MP row while BR override is selected.
+    Publish(true, 0, 10000);
+    Put(At(selfInfo), 0xA8, std::uint64_t{0x987654321});
+    const auto otherPlayer = selfInfo;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == otherPlayer && selfInfo == otherPlayer);
+    selfInfo = originalSelfInfo;
+    Put(At(local), 0x78, std::uint64_t{0});
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == originalSelfInfo);
+    Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
+    const auto rowsBeforeNull = selfRowCalls;
+    setSelf(At(rankView), 0, At(rankTab), metadata);
+    assert(selfRowCalls == rowsBeforeNull + 1 && lastRowInfo == 0);
+    configReady = false;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == originalSelfInfo);
+    configReady = true;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == expectedRow && selfInfo == originalSelfInfo);
+
+    // Read-only protocol storage cannot produce a partially modified row.
+    void* readonlyInfo = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    assert(readonlyInfo != MAP_FAILED);
+    std::memcpy(readonlyInfo, selfInfo.data(), selfInfo.size());
+    assert(mprotect(readonlyInfo, size, PROT_READ) == 0);
+    setSelf(At(rankView), reinterpret_cast<Address>(readonlyInfo), At(rankTab), metadata);
+    assert(displayedRow == originalSelfInfo);
+    munmap(readonlyInfo, size);
+
+    selfRowServerUpdate = true;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == expectedRow);
+    assert(Get<unsigned>(At(selfInfo), 0x5C) == 21 && Get<std::uint64_t>(At(selfInfo), 0xC0) == 5400);
+    selfRowServerUpdate = false;
+    selfInfo = originalSelfInfo;
+    Publish(true, 0, 10004);
+    publishDuringSelfRow = true;
+    selfRowReentersBadge = true;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 10004 && rendered.score == 10004);
+    assert(selfInfo == originalSelfInfo);
+    Publish(true, 0, 10003);
+    selfRowReentersTimer = true;
+    const auto beforeSelfReentry = selfRowCalls;
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(selfRowCalls == beforeSelfReentry + 1 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10003);
+    assert(selfInfo == originalSelfInfo);
+
+    // The parent Ranked timer resolves the live selected self row each time.
+    // A stable view stays idle. Edits, source changes and access loss repaint.
+    ResetStores();
+    ConnectSelfRow();
+    Publish(true, 0, 10005);
+    const auto beforeSelfTimer = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 1 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10005);
+    assert(lastRankTabType == 0 && lastRankTab == 1);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 1);
+    Publish(true, 0, 10006);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 2 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10006);
+    Put(At(selfInfo), 0x5C, 22u);
+    Put(At(selfInfo), 0xC0, std::uint64_t{5401});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 3 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10006);
+    assert(Get<unsigned>(At(selfInfo), 0x5C) == 22 && Get<std::uint64_t>(At(selfInfo), 0xC0) == 5401);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 3);
+    license_test::allowed = false;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 4 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 5401);
+    license_test::allowed = true;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 5 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10006);
+    Publish(false, 0, 10006);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 6 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 5401);
+    Publish(true, 0, 10006);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 7);
+    Publish(false, 0, 10006);
+    Publish(true, 0, 10006);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTimer + 8);
+
+    // Protocol responses for an old selected tab must never repaint as the
+    // active tab. The response and row IDs must both match the current ID.
+    selectedRankId = 1;
+    const auto beforeStaleSelf = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeStaleSelf);
+    selectedRankId = 2;
+    Put(At(selfInfo), 0x24, 1);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeStaleSelf);
+    Put(At(selfInfo), 0x24, 2);
+    Put(At(rankProtocol), 0x28, At(alternateInfo));
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeStaleSelf + 1 && lastRowInfo == At(alternateInfo));
+    assert(alternateInfo == originalSelfInfo);
+
+    // A delayed configuration result is retried on a later native pulse.
+    Publish(true, 0, 10007);
+    configReady = false;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 5087);
+    configReady = true;
+    const auto beforeSelfRetry = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfRetry + 1 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10007);
+    // Tab config and local identity changes must invalidate a prior preview.
+    selectedTabInfo = At(alternateTab);
+    const auto beforeSelfTabChange = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTabChange + 1 && lastRowTab == At(alternateTab));
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSelfTabChange + 1);
+    Put(At(alternateInfo), 0xA8, std::uint64_t{0x777777});
+    const auto beforeSourceUidChange = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSourceUidChange + 1 && displayedRow == alternateInfo);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeSourceUidChange + 1);
+    Put(At(alternateInfo), 0xA8, std::uint64_t{0x123456789ABC});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 10007);
+    Put(At(local), 0x78, std::uint64_t{0x888888});
+    const auto beforeLocalUidChange = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeLocalUidChange + 1 && displayedRow == alternateInfo);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeLocalUidChange + 1);
+    Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 10007);
+    // Some server responses omit the row rank_id while retaining the exact
+    // selected ID in the owning protocol. Only that live timer context may
+    // infer a mode. A standalone callback with an omitted ID stays native.
+    ResetStores();
+    ConnectSelfRow();
+    Put(At(selfInfo), 0x24, 0);
+    const auto zeroIdNativeRow = selfInfo;
+    Publish(true, 0, 10008);
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == zeroIdNativeRow && selfInfo == zeroIdNativeRow);
+    const auto beforeZeroIdTimer = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    auto zeroIdExpectedRow = zeroIdNativeRow;
+    Put(At(zeroIdExpectedRow), 0x5C, 35u);
+    Put(At(zeroIdExpectedRow), 0xC0, std::uint64_t{10008});
+    assert(selfRowCalls == beforeZeroIdTimer + 1 && displayedRow == zeroIdExpectedRow);
+    assert(selfInfo == zeroIdNativeRow && Get<int>(At(displayedRow), 0x24) == 0);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdTimer + 1);
+    Publish(false, 0, 10008);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdTimer + 2 && displayedRow == zeroIdNativeRow);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdTimer + 2);
+    Publish(true, 1, 23000);
+    selectedRankId = 1;
+    Put(At(rankProtocol), 0x18, 1);
+    UiHook(timerRva)(At(detail), metadata);
+    zeroIdExpectedRow = zeroIdNativeRow;
+    Put(At(zeroIdExpectedRow), 0x58, 78u);
+    Put(At(zeroIdExpectedRow), 0xC0, std::uint64_t{23000});
+    assert(displayedRow == zeroIdExpectedRow && selfInfo == zeroIdNativeRow);
+    const auto beforeZeroIdStaleSelection = selfRowCalls;
+    selectedRankId = 2;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdStaleSelection);
+    selectedRankId = 1;
+    Put(At(selfInfo), 0x24, 2);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdStaleSelection);
+    Put(At(selfInfo), 0x24, 0);
+    Put(At(selfInfo), 0xA8, std::uint64_t{0x777777});
+    const auto zeroIdOtherPlayer = selfInfo;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(displayedRow == zeroIdOtherPlayer && selfInfo == zeroIdOtherPlayer);
+    const auto beforeZeroIdIdle = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdIdle);
+    Put(At(selfInfo), 0xA8, std::uint64_t{0x123456789ABC});
+    UiHook(timerRva)(At(detail), metadata);
+    assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 23000);
+    selectedRankId = 3;
+    Put(At(rankProtocol), 0x18, 3);
+    const auto beforeZeroIdUnknown = selfRowCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdUnknown + 1 && displayedRow == zeroIdNativeRow);
+    assert(selfInfo == zeroIdNativeRow);
+    UiHook(timerRva)(At(detail), metadata);
+    assert(selfRowCalls == beforeZeroIdUnknown + 1);
+    AssertNativeStores();
+    ResetStores();
+    std::puts("Rank self row: local UID only, exact ladder IDs, original position and unrelated bytes, scoped restoration, server updates, native pulse edits/disable/access loss, stale-response guards and configuration retry passed");
 
     Publish(false, 0, 0);
     std::thread publisher([] {
