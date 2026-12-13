@@ -1,0 +1,16 @@
+#include "../src/main/jni/Lite/ProfileVisual.h"
+#include <cassert>
+#include <cstring>
+#include <limits>
+int main() {
+    using namespace profile_visual;
+    assert(ClampTier(-9)==0 && ClampTier(6)==6 && ClampTier(50)==6);
+    assert(ClampMode(-1)==0 && ClampMode(1)==1 && ClampMode(8)==0);
+    assert(ClampLevel(-2.f)==1 && ClampLevel(0.f)==1);
+    assert(ClampLevel(350.4f)==350 && ClampLevel(350.5f)==351);
+    assert(ClampLevel(1000.f)==500);
+    assert(ClampLevel(std::numeric_limits<float>::quiet_NaN())==1);
+    assert(std::strcmp(TierName(6),"Legendary")==0);
+    assert(std::strcmp(TierName(-1),"Rookie")==0);
+    assert(std::strcmp(ModeName(0),"MP")==0 && std::strcmp(ModeName(1),"BR")==0);
+}

@@ -242,6 +242,15 @@ sColorsESPBOT sColorsESPBOT{0};
     };
     sExtraMenu ExtraMenu{0};
 
+    struct sProfileVisual {
+        bool rankEnabled = false;
+        bool levelEnabled = false;
+        int rankTier = 6;
+        int rankMode = 0;
+        float level = 350.f;
+    };
+    sProfileVisual ProfileVisual{};
+
 	struct sColorsESP {
 	
         float *Vehicle;

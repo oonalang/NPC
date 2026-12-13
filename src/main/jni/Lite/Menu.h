@@ -7,6 +7,7 @@
 #include "StartupView.h"
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
+#include "ProfileVisual.h"
 #include "../System/Hooks/FrameRate.h"
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
@@ -17,6 +18,30 @@
 namespace lite_ui {
 
 using lite_widgets::Fade;
+
+inline void DrawProfileVisualOverlay(ImDrawList* draw, const ImVec2 display, const sConfig::sProfileVisual& config) {
+    if (!draw || (!config.rankEnabled && !config.levelEnabled) || display.x < 180.f || display.y < 100.f) return;
+    const float width = ImMin(220.f, display.x * 0.4f);
+    const float rows = (config.rankEnabled ? 1.f : 0.f) + (config.levelEnabled ? 1.f : 0.f);
+    const float height = 14.f + rows * 24.f;
+    const ImVec2 top(display.x - width - 16.f, 16.f);
+    draw->AddRectFilled(top, {top.x + width, top.y + height}, IM_COL32(16, 18, 26, 215), 8.f);
+    draw->AddRectFilled({top.x + 10.f,top.y + 9.f}, {top.x + 13.f,top.y + height - 9.f}, IM_COL32(176, 125, 242, 245), 1.5f);
+    float y = top.y + 8.f;
+    if (config.rankEnabled) {
+        char text[72];
+        std::snprintf(text, sizeof(text), "%s RANK  %s", profile_visual::ModeName(config.rankMode),
+                      profile_visual::TierName(config.rankTier));
+        draw->AddText({top.x + 22.f,y}, IM_COL32(240, 235, 255, 255), text);
+        y += 24.f;
+    }
+    if (config.levelEnabled) {
+        char text[36];
+        std::snprintf(text, sizeof(text), "LEVEL  %d", profile_visual::ClampLevel(config.level));
+        draw->AddText({top.x + 22.f,y}, IM_COL32(240, 235, 255, 255), text);
+    }
+}
+
 
 enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
 struct State {
@@ -85,7 +110,7 @@ inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
 inline const char* const sectionsMemory[]{"Movement","Tuning","Weapon","World"};
-inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN"};
+inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN","PROFILE"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
@@ -94,7 +119,7 @@ inline const char* const* Sections(Tab tab,int& count) {
         case Tab::Aim: count=2; return sectionsAim;
         case Tab::Trigger: count=2; return sectionsTrigger;
         case Tab::Memory: count=4; return sectionsMemory;
-        case Tab::Skins: count=3; return sectionsSkins;
+        case Tab::Skins: count=4; return sectionsSkins;
         default: count=3; return sectionsSettings;
     }
 }
@@ -809,8 +834,25 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
                         Combo("Skin category",state.skinCategory,categories,7);
                     });
-                    else Panel("skin library", "Skin library", cardHeight, [&] {
+                    else if (state.section == 2) Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);
+                    });
+                    else Panel("profile visual", "Profile display", fit(360), [&] {
+                        lite_widgets::Checkbox("Rank display",&Config.ProfileVisual.rankEnabled);
+                        if (Config.ProfileVisual.rankEnabled) {
+                            static const char* tiers[]{"Rookie","Veteran","Elite","Pro","Master","Grandmaster","Legendary"};
+                            static const char* modes[]{"Multiplayer","Battle Royale"};
+                            Config.ProfileVisual.rankTier=profile_visual::ClampTier(Config.ProfileVisual.rankTier);
+                            Config.ProfileVisual.rankMode=profile_visual::ClampMode(Config.ProfileVisual.rankMode);
+                            Combo("Rank tier",Config.ProfileVisual.rankTier,tiers,7);
+                            Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
+                        }
+                        lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
+                        if (Config.ProfileVisual.levelEnabled)
+                            lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
+                        Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
+                        if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled)
+                            ImGui::TextDisabled("Visual overlay only. Account data is unchanged.");
                     });
                     break;
                 case Tab::Settings:

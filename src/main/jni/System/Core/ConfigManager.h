@@ -66,6 +66,11 @@ void LoadConfig() {
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
+        else if (key == "ProfileVisual.RankEnabled") Config.ProfileVisual.rankEnabled = (valueStr == "1");
+        else if (key == "ProfileVisual.LevelEnabled") Config.ProfileVisual.levelEnabled = (valueStr == "1");
+        else if (key == "ProfileVisual.RankTier") Config.ProfileVisual.rankTier = profile_visual::ClampTier(std::stoi(valueStr));
+        else if (key == "ProfileVisual.RankMode") Config.ProfileVisual.rankMode = profile_visual::ClampMode(std::stoi(valueStr));
+        else if (key == "ProfileVisual.Level") Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(std::stof(valueStr)));
         else if (key == "ExtraMenu.Kinetic") Config.ExtraMenu.Kinetic = (valueStr == "1");
         else if (key == "ExtraMenu.Recoil") Config.ExtraMenu.Recoil = (valueStr == "1");
         else if (key == "ExtraMenu.Spread") Config.ExtraMenu.Spread = (valueStr == "1");
@@ -159,6 +164,11 @@ void SaveConfig() {
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";
+    file << "ProfileVisual.RankEnabled " << Config.ProfileVisual.rankEnabled << "\n";
+    file << "ProfileVisual.LevelEnabled " << Config.ProfileVisual.levelEnabled << "\n";
+    file << "ProfileVisual.RankTier " << profile_visual::ClampTier(Config.ProfileVisual.rankTier) << "\n";
+    file << "ProfileVisual.RankMode " << profile_visual::ClampMode(Config.ProfileVisual.rankMode) << "\n";
+    file << "ProfileVisual.Level " << profile_visual::ClampLevel(Config.ProfileVisual.level) << "\n";
     file << "ExtraMenu.Kinetic " << Config.ExtraMenu.Kinetic << "\n";
     file << "ExtraMenu.Recoil " << Config.ExtraMenu.Recoil << "\n";
     file << "ExtraMenu.Spread " << Config.ExtraMenu.Spread << "\n";

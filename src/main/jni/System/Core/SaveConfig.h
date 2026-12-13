@@ -54,6 +54,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Cross"] = Config.Aim.Cross;
     config["Aim"]["size"] = Config.Aim.Cross;
 
+    config["ProfileVisual"]["RankEnabled"] = Config.ProfileVisual.rankEnabled;
+    config["ProfileVisual"]["LevelEnabled"] = Config.ProfileVisual.levelEnabled;
+    config["ProfileVisual"]["RankTier"] = profile_visual::ClampTier(Config.ProfileVisual.rankTier);
+    config["ProfileVisual"]["RankMode"] = profile_visual::ClampMode(Config.ProfileVisual.rankMode);
+    config["ProfileVisual"]["Level"] = profile_visual::ClampLevel(Config.ProfileVisual.level);
+
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
     config["ExtraMenu"]["Fire"] = Config.ExtraMenu.Fire;
@@ -165,6 +171,15 @@ bool LoadConfiguration(const std::string& filename) {
                 Config.Aim.Cross = Config.Aim.Cross < 0.0f ? 0.0f : kMaxAimFovSize;
             }
             Config.Aim.size = Config.Aim.Cross;
+        }
+
+        if (config.contains("ProfileVisual") && config["ProfileVisual"].is_object()) {
+            const auto& visual = config["ProfileVisual"];
+            Config.ProfileVisual.rankEnabled = visual.value("RankEnabled",false);
+            Config.ProfileVisual.levelEnabled = visual.value("LevelEnabled",false);
+            Config.ProfileVisual.rankTier = profile_visual::ClampTier(visual.value("RankTier",6));
+            Config.ProfileVisual.rankMode = profile_visual::ClampMode(visual.value("RankMode",0));
+            Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(visual.value("Level",350.f)));
         }
 
         if (config.contains("ExtraMenu")) {
