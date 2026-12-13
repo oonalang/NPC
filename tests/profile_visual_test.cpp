@@ -1,7 +1,20 @@
 #include "../src/main/jni/Lite/ProfileVisual.h"
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <limits>
+static bool ValidUtf8(const char* text) {
+    const auto* bytes=reinterpret_cast<const unsigned char*>(text);
+    const std::size_t size=std::strlen(text);
+    std::size_t index=0;
+    while (index<size) {
+        if (bytes[index]<0x80) { ++index; continue; }
+        const auto sequence=profile_visual::Utf8Sequence(bytes+index,size-index);
+        if (!sequence) return false;
+        index+=sequence;
+    }
+    return true;
+}
 int main() {
     using namespace profile_visual;
     assert(ClampTier(-9)==0 && ClampTier(6)==6 && ClampTier(50)==6);
@@ -17,6 +30,7 @@ int main() {
     assert(EmblemFor(6,9999)==LegendaryEmblem::Standard);
     assert(EmblemFor(6,10000)==LegendaryEmblem::TenThousand);
     assert(EmblemFor(6,10001)==LegendaryEmblem::TenThousand);
+    assert(EmblemFor(6,23000)==LegendaryEmblem::TenThousand);
     assert(EmblemFor(6,MaxPoints)==LegendaryEmblem::TenThousand);
     assert(EmblemFor(5,10000)==LegendaryEmblem::None);
     assert(EmblemFor(0,MaxPoints)==LegendaryEmblem::None);
@@ -28,9 +42,21 @@ int main() {
     char points[12]{};
     SetPoints(points,10000000);
     assert(std::strcmp(points,"9999999")==0);
+    char grouped[24]{};
+    FormatPoints(grouped,0);
+    assert(std::strcmp(grouped,"0")==0);
+    FormatPoints(grouped,5087);
+    assert(std::strcmp(grouped,"5,087")==0);
+    FormatPoints(grouped,10000);
+    assert(std::strcmp(grouped,"10,000")==0);
+    FormatPoints(grouped,9999999);
+    assert(std::strcmp(grouped,"9,999,999")==0);
     char name[40]{};
     CopyName(name,"TOP 1 PLAYER");
     assert(std::strcmp(name,"TOP 1 PLAYER")==0);
+    CopyName(name,"\xE7\x8E\xA9\xE5\xAE\xB6 \xC3\xA9");
+    assert(std::strcmp(name,"\xE7\x8E\xA9\xE5\xAE\xB6 \xC3\xA9")==0);
+    assert(ValidUtf8(name));
     const auto encoded=EncodeName(name);
     char restored[40]{};
     assert(DecodeName(encoded,restored));
@@ -38,6 +64,23 @@ int main() {
     assert(DecodeName("-",restored) && restored[0]==0);
     assert(!DecodeName("AZ",restored));
     assert(!DecodeName("ABC",restored));
+    assert(!DecodeName("4100",restored));
     CopyName(name,std::string(200,'x'));
     assert(std::strlen(name)==39);
+    CopyName(name,std::string(38,'a')+"\xC3\xA9");
+    assert(std::strlen(name)==38);
+    assert(ValidUtf8(name));
+    CopyName(name,"a\xC3z");
+    assert(std::strcmp(name,"az")==0 && ValidUtf8(name));
+    CopyName(name,"line\nbreak");
+    assert(std::strcmp(name,"linebreak")==0);
+    for (float width : {240.f,280.f,320.f,360.f,420.f,560.f,720.f,1080.f}) {
+        const auto metrics=PreviewFor(width);
+        assert(metrics.width>=180.f && metrics.width>=width);
+        assert(metrics.scale>=.85f && metrics.scale<=1.15f);
+        assert(std::fabs(metrics.height-236.f*metrics.scale)<.01f);
+        assert(metrics.height>=200.f);
+    }
+    const auto narrow=PreviewFor(120.f);
+    assert(narrow.width==180.f);
 }

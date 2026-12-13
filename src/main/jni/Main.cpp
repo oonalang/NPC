@@ -346,8 +346,6 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
     currency_display::Publish(cpRequested,cpValue);
     if(cpRequested && !currency_display::available.load(std::memory_order_acquire)) Init_Thread2();
-    if (ready && features)
-        lite_ui::DrawProfileVisualOverlay(ImGui::GetForegroundDrawList(),io.DisplaySize,Config.ProfileVisual);
     lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {

@@ -22,93 +22,160 @@ namespace lite_ui {
 using lite_widgets::Fade;
 
 
-inline void DrawLegendaryEmblem(ImDrawList* draw, ImVec2 center, profile_visual::LegendaryEmblem emblem) {
-    if (!draw || emblem == profile_visual::LegendaryEmblem::None) return;
-    const bool upgraded = emblem == profile_visual::LegendaryEmblem::TenThousand;
-    const ImU32 rim = upgraded ? IM_COL32(250,201,110,255) : IM_COL32(191,178,165,255);
-    draw->AddCircleFilled(center, 17.f, IM_COL32(35,29,37,255), 24);
-    draw->AddCircle(center,17.f,rim,24,2.f);
+inline const ImU32 kRankRim[] = {
+    IM_COL32(178,124,88,255),IM_COL32(178,183,192,255),IM_COL32(118,196,134,255),
+    IM_COL32(98,158,230,255),IM_COL32(174,122,236,255),IM_COL32(232,96,92,255),
+    IM_COL32(250,201,110,255)};
+
+inline void DrawRankEmblem(ImDrawList* draw, ImVec2 center, float radius, int tier,
+                           profile_visual::LegendaryEmblem emblem) {
+    if (!draw || radius < 4.f) return;
+    const int value = profile_visual::ClampTier(tier);
+    const bool legendary = value == 6;
+    const bool upgraded = legendary && emblem == profile_visual::LegendaryEmblem::TenThousand;
+    const ImU32 rim = kRankRim[value];
+    draw->AddCircleFilled(center,radius*1.06f,IM_COL32(19,23,29,170),28);
     if (upgraded) {
-        const ImVec2 left1[]{ {center.x-9,center.y-7},{center.x-29,center.y-21},
-                              {center.x-24,center.y-3},{center.x-14,center.y+5} };
-        const ImVec2 right1[]{ {center.x+9,center.y-7},{center.x+29,center.y-21},
-                               {center.x+24,center.y-3},{center.x+14,center.y+5} };
-        const ImVec2 left2[]{ {center.x-12,center.y},{center.x-24,center.y-10},
-                              {center.x-19,center.y+10},{center.x-10,center.y+7} };
-        const ImVec2 right2[]{ {center.x+12,center.y},{center.x+24,center.y-10},
-                               {center.x+19,center.y+10},{center.x+10,center.y+7} };
+        const float k=radius/17.f;
+        const ImVec2 left1[]{ {center.x-9*k,center.y-7*k},{center.x-29*k,center.y-21*k},
+                              {center.x-24*k,center.y-3*k},{center.x-14*k,center.y+5*k} };
+        const ImVec2 right1[]{ {center.x+9*k,center.y-7*k},{center.x+29*k,center.y-21*k},
+                               {center.x+24*k,center.y-3*k},{center.x+14*k,center.y+5*k} };
+        const ImVec2 left2[]{ {center.x-12*k,center.y},{center.x-24*k,center.y-10*k},
+                              {center.x-19*k,center.y+10*k},{center.x-10*k,center.y+7*k} };
+        const ImVec2 right2[]{ {center.x+12*k,center.y},{center.x+24*k,center.y-10*k},
+                               {center.x+19*k,center.y+10*k},{center.x+10*k,center.y+7*k} };
         draw->AddConvexPolyFilled(left1,4,IM_COL32(250,194,88,255));
         draw->AddConvexPolyFilled(right1,4,IM_COL32(250,194,88,255));
         draw->AddConvexPolyFilled(left2,4,IM_COL32(191,109,53,255));
         draw->AddConvexPolyFilled(right2,4,IM_COL32(191,109,53,255));
     }
-    const ImVec2 shield[]{ {center.x,center.y-14},{center.x+11,center.y-6},
-                            {center.x+10,center.y+8},{center.x,center.y+16},
-                            {center.x-10,center.y+8},{center.x-11,center.y-6} };
-    draw->AddConvexPolyFilled(shield,6,IM_COL32(58,39,47,255));
-    draw->AddPolyline(shield,6,rim,ImDrawFlags_Closed,2.f);
-    const ImVec2 gem[]{ {center.x,center.y-11},{center.x+7,center.y-1},
-                          {center.x,center.y+10},{center.x-7,center.y-1} };
-    draw->AddConvexPolyFilled(gem,4,upgraded ? IM_COL32(238,50,58,255) : IM_COL32(167,39,59,255));
-    draw->AddPolyline(gem,4,IM_COL32(255,174,136,255),ImDrawFlags_Closed,1.f);
-    if (upgraded) {
-        draw->AddLine({center.x,center.y-10},{center.x,center.y+7},IM_COL32(255,223,168,255),1.5f);
-        draw->AddCircleFilled({center.x,center.y-16},2.2f,IM_COL32(255,218,126,255),8);
+    const ImVec2 shield[]{ {center.x,center.y-radius*.88f},{center.x+radius*.66f,center.y-radius*.38f},
+                           {center.x+radius*.60f,center.y+radius*.46f},{center.x,center.y+radius*.94f},
+                           {center.x-radius*.60f,center.y+radius*.46f},{center.x-radius*.66f,center.y-radius*.38f} };
+    draw->AddConvexPolyFilled(shield,6,IM_COL32(38,31,34,255));
+    draw->AddPolyline(shield,6,rim,ImDrawFlags_Closed,ImMax(1.f,radius*.12f));
+    if (!legendary) {
+        for (int bar = 0; bar <= value; ++bar) {
+            const float y=center.y+radius*(.02f+.19f*static_cast<float>(bar));
+            if (y>center.y+radius*.58f) break;
+            const float width=ImMax(1.f,radius*.09f);
+            draw->AddLine({center.x-radius*.24f,y},{center.x,y+radius*.13f},rim,width);
+            draw->AddLine({center.x,y+radius*.13f},{center.x+radius*.24f,y},rim,width);
+        }
+    } else {
+        const ImVec2 gem[]{ {center.x,center.y-radius*.60f},{center.x+radius*.42f,center.y-radius*.06f},
+                            {center.x,center.y+radius*.56f},{center.x-radius*.42f,center.y-radius*.06f} };
+        draw->AddConvexPolyFilled(gem,4,upgraded ? IM_COL32(238,50,58,255) : IM_COL32(167,39,59,255));
+        draw->AddPolyline(gem,4,IM_COL32(255,174,136,255),ImDrawFlags_Closed,ImMax(1.f,radius*.07f));
+        if (upgraded) {
+            draw->AddLine({center.x,center.y-radius*.52f},{center.x,center.y+radius*.36f},
+                          IM_COL32(255,223,168,255),ImMax(1.f,radius*.09f));
+            draw->AddCircleFilled({center.x,center.y-radius*.80f},radius*.13f,IM_COL32(255,218,126,255),8);
+        }
     }
 }
 
-inline void DrawProfileVisualOverlay(ImDrawList* draw,const ImVec2 display,
-                                    const sConfig::sProfileVisual& config) {
-    const bool name=config.nameEnabled && config.displayName[0];
-    const bool rank=config.rankEnabled,level=config.levelEnabled;
-    if(!draw || (!name && !rank && !level) || display.x<280.f || display.y<170.f) return;
-    const float scale=ImClamp(ImMin(display.x/1280.f,display.y/720.f),.66f,1.15f);
-    const float width=320.f*scale;
-    const float height=(54.f+(name?32.f:0.f)+(rank?70.f:0.f)+(level?30.f:0.f))*scale;
-    const ImVec2 a(display.x-width-20.f*scale,68.f*scale),b(a.x+width,a.y+height);
-    draw->AddRectFilled(a,b,IM_COL32(15,20,25,238));
-    draw->AddRect(a,b,IM_COL32(125,135,140,185));
-    draw->AddRectFilled(a,ImVec2(b.x,a.y+4.f*scale),IM_COL32(239,195,53,255));
-    const ImVec2 cut[]{a,{a.x+169.f*scale,a.y},{a.x+153.f*scale,a.y+27.f*scale},{a.x,a.y+27.f*scale}};
-    draw->AddConvexPolyFilled(cut,4,IM_COL32(241,193,48,255));
-    draw->AddText(nullptr,15.f*scale,{a.x+13.f*scale,a.y+7.f*scale},
-                  IM_COL32(26,28,30,255),"RANK DATA");
-    float y=a.y+39.f*scale;
-    const float left=a.x+14.f*scale;
-    if(name) {
-        draw->AddText(nullptr,17.f*scale,{left,y},IM_COL32(246,245,237,255),config.displayName);
-        y+=32.f*scale;
+inline void DrawProfilePreview(ImDrawList* draw, ImVec2 origin, float width,
+                               const sConfig::sProfileVisual& config) {
+    if (!draw) return;
+    const auto metrics=profile_visual::PreviewFor(width);
+    const float s=metrics.scale;
+    if (metrics.width<180.f || metrics.height<120.f) return;
+    const ImVec2 a=origin,b=origin+ImVec2(metrics.width,metrics.height);
+    const ImU32 gold=IM_COL32(240,196,74,255);
+    const ImU32 dim=IM_COL32(150,156,162,255);
+    ImFont* font=ImGui::GetFont();
+    draw->AddRectFilled(a,b,IM_COL32(13,17,22,255),8.f*s);
+    draw->AddRect(a,b,IM_COL32(64,71,79,255),8.f*s,0,ImMax(1.f,s));
+    const float headerY=a.y+32.f*s;
+    draw->AddRectFilled(a,ImVec2(b.x,headerY),IM_COL32(20,25,31,255),8.f*s,ImDrawFlags_RoundCornersTop);
+    draw->AddLine({a.x,headerY},{b.x,headerY},IM_COL32(52,58,65,255),ImMax(1.f,s));
+    draw->AddText(nullptr,10.f*s,{a.x+14.f*s,a.y+11.f*s},dim,"PROFILE");
+    const char* tag="PREVIEW";
+    const ImVec2 tagSize=font ? font->CalcTextSizeA(9.f*s,FLT_MAX,0.f,tag) : ImVec2(0,0);
+    const ImVec2 tagMin(b.x-14.f*s-tagSize.x-16.f*s,a.y+8.f*s);
+    draw->AddRectFilled(tagMin,{b.x-14.f*s,a.y+24.f*s},gold,3.f*s);
+    draw->AddText(nullptr,9.f*s,{tagMin.x+8.f*s,a.y+11.f*s},IM_COL32(22,24,26,255),tag);
+
+    const ImVec2 avatar(a.x+14.f*s,a.y+46.f*s);
+    const float avatarSize=76.f*s;
+    draw->AddRectFilled(avatar,avatar+ImVec2(avatarSize,avatarSize),IM_COL32(30,37,45,255),6.f*s);
+    draw->AddRect(avatar,avatar+ImVec2(avatarSize,avatarSize),IM_COL32(58,66,75,255),6.f*s);
+    draw->PushClipRect(avatar,avatar+ImVec2(avatarSize,avatarSize),true);
+    draw->AddCircleFilled({avatar.x+avatarSize*.5f,avatar.y+avatarSize*.38f},
+                          avatarSize*.17f,IM_COL32(88,98,110,255),20);
+    draw->AddCircleFilled({avatar.x+avatarSize*.5f,avatar.y+avatarSize*.88f},
+                          avatarSize*.30f,IM_COL32(88,98,110,255),20);
+    draw->PopClipRect();
+    char levelText[24];
+    if (config.levelEnabled)
+        std::snprintf(levelText,sizeof(levelText),"LV %d",profile_visual::ClampLevel(config.level));
+    else
+        std::snprintf(levelText,sizeof(levelText),"LV -");
+    const ImVec2 levelSize=font ? font->CalcTextSizeA(10.f*s,FLT_MAX,0.f,levelText) : ImVec2(0,0);
+    const ImVec2 levelMin(avatar.x+(avatarSize-levelSize.x)*.5f-6.f*s,avatar.y+avatarSize-15.f*s);
+    draw->AddRectFilled(levelMin,{levelMin.x+levelSize.x+12.f*s,levelMin.y+18.f*s},gold,3.f*s);
+    draw->AddText(nullptr,10.f*s,{levelMin.x+6.f*s,levelMin.y+4.f*s},IM_COL32(20,22,24,255),levelText);
+
+    const float textX=avatar.x+avatarSize+14.f*s;
+    const float textRight=b.x-14.f*s;
+    const char* name=(config.nameEnabled && config.displayName[0]) ? config.displayName : "PLAYER";
+    float nameSize=20.f*s;
+    if (font && textRight>textX) {
+        const float measured=font->CalcTextSizeA(nameSize,FLT_MAX,0.f,name).x;
+        if (measured>0.f && measured>textRight-textX)
+            nameSize=ImMax(10.f*s,nameSize*(textRight-textX)/measured);
     }
-    if(rank) {
-        char txt[96];
+    draw->PushClipRect(ImVec2(textX,a.y+40.f*s),ImVec2(textRight,a.y+62.f*s),true);
+    draw->AddText(font,nameSize,{textX,a.y+42.f*s},IM_COL32(244,243,239,255),name);
+    draw->PopClipRect();
+    draw->AddText(nullptr,9.f*s,{textX,a.y+66.f*s},IM_COL32(196,160,84,255),"SIMULATED PROFILE");
+
+    const float rankTop=a.y+96.f*s;
+    if (config.rankEnabled) {
         const int points=profile_visual::ParsePoints(config.rankPoints);
         const auto emblem=profile_visual::EmblemFor(config.rankTier,points);
-        std::snprintf(txt,sizeof(txt),"%s  /  %s",profile_visual::ModeName(config.rankMode),
-                      profile_visual::TierName(config.rankTier));
-        draw->AddText(nullptr,14.f*scale,{left,y},IM_COL32(250,204,71,255),txt);
-        if(emblem!=profile_visual::LegendaryEmblem::None && scale>=.85f)
-            DrawLegendaryEmblem(draw,{b.x-35.f*scale,y+19.f*scale},emblem);
-        y+=27.f*scale;
-        std::snprintf(txt,sizeof(txt),"%d RANK XP%s",points,
-                      emblem==profile_visual::LegendaryEmblem::TenThousand?"  /  10K+":"");
-        draw->AddText(nullptr,14.f*scale,{left,y},IM_COL32(240,241,237,255),txt);
-        if(config.topRankEnabled) {
-            const ImVec2 tag(b.x-62.f*scale,y-2.f*scale);
-            draw->AddRectFilled(tag,{tag.x+48.f*scale,tag.y+22.f*scale},IM_COL32(245,201,67,255));
-            draw->AddText(nullptr,13.f*scale,{tag.x+10.f*scale,tag.y+3.f*scale},IM_COL32(24,26,27,255),"#1");
+        const ImVec2 emblemCenter(a.x+14.f*s+30.f*s,rankTop+26.f*s);
+        DrawRankEmblem(draw,emblemCenter,24.f*s,config.rankTier,emblem);
+        if (config.topRankEnabled) {
+            const ImVec2 badge(emblemCenter.x-26.f*s,emblemCenter.y-26.f*s);
+            draw->AddRectFilled(badge,{badge.x+26.f*s,badge.y+16.f*s},IM_COL32(245,201,67,255),3.f*s);
+            draw->AddText(nullptr,9.f*s,{badge.x+7.f*s,badge.y+3.f*s},IM_COL32(22,24,26,255),"#1");
         }
-        y+=43.f*scale;
+        const float rankX=a.x+14.f*s+68.f*s;
+        const char* tierName=profile_visual::TierName(config.rankTier);
+        draw->AddText(nullptr,15.f*s,{rankX,rankTop},gold,tierName);
+        const ImVec2 tierSize=font ? font->CalcTextSizeA(15.f*s,FLT_MAX,0.f,tierName) : ImVec2(0,0);
+        const char* mode=profile_visual::ModeName(config.rankMode);
+        const ImVec2 modeSize=font ? font->CalcTextSizeA(9.f*s,FLT_MAX,0.f,mode) : ImVec2(0,0);
+        const ImVec2 modeMin(rankX+tierSize.x+8.f*s,rankTop+4.f*s);
+        if (modeMin.x+modeSize.x+12.f*s<textRight) {
+            draw->AddRectFilled(modeMin,{modeMin.x+modeSize.x+12.f*s,modeMin.y+15.f*s},
+                                IM_COL32(52,60,70,255),3.f*s);
+            draw->AddText(nullptr,9.f*s,{modeMin.x+6.f*s,modeMin.y+3.f*s},dim,mode);
+        }
+        char pointsText[24],pointsLine[40];
+        profile_visual::FormatPoints(pointsText,points);
+        std::snprintf(pointsLine,sizeof(pointsLine),"%s RP",pointsText);
+        draw->AddText(nullptr,12.f*s,{rankX,rankTop+21.f*s},IM_COL32(236,237,233,255),pointsLine);
+        const float barTop=rankTop+41.f*s;
+        draw->AddRectFilled({rankX,barTop},{textRight,barTop+7.f*s},IM_COL32(38,44,51,255),3.5f*s);
+        float fraction=points/10000.f;
+        if (fraction>1.f) fraction=1.f;
+        if (fraction>0.f && textRight>rankX)
+            draw->AddRectFilled({rankX,barTop},{rankX+(textRight-rankX)*fraction,barTop+7.f*s},
+                                gold,3.5f*s);
+        if (emblem==profile_visual::LegendaryEmblem::TenThousand)
+            draw->AddText(nullptr,9.f*s,{rankX,barTop+12.f*s},IM_COL32(250,201,110,255),"10K+ EMBLEM");
+    } else {
+        draw->AddText(nullptr,11.f*s,{textX,rankTop+12.f*s},dim,"Rank display off");
     }
-    if(level) {
-        char txt[48];
-        std::snprintf(txt,sizeof(txt),"PLAYER LEVEL    %d",profile_visual::ClampLevel(config.level));
-        draw->AddLine({left,y-4.f*scale},{b.x-12.f*scale,y-4.f*scale},
-                      IM_COL32(126,137,141,140),scale);
-        draw->AddText(nullptr,13.f*scale,{left,y},IM_COL32(238,239,235,255),txt);
-    }
-    draw->AddRectFilled({a.x,b.y-4.f*scale},{a.x+44.f*scale,b.y},IM_COL32(239,195,53,255));
-}
 
+    const float footerY=b.y-30.f*s;
+    draw->AddLine({a.x+14.f*s,footerY},{b.x-14.f*s,footerY},IM_COL32(46,52,59,255),ImMax(1.f,s));
+    draw->AddText(nullptr,9.f*s,{a.x+14.f*s,footerY+8.f*s},dim,"PREVIEW VALUES - LOCAL ONLY");
+}
 
 enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
 struct State {
@@ -915,13 +982,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
                             Input("Exact rank points",Config.ProfileVisual.rankPoints,
                                   sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
-                            lite_widgets::Checkbox("Show #1 placement",&Config.ProfileVisual.topRankEnabled);
+                            lite_widgets::Checkbox("Simulate #1 placement",&Config.ProfileVisual.topRankEnabled);
                             if (Config.ProfileVisual.rankTier == 6) {
                                 const bool tenK=profile_visual::EmblemFor(6,
                                     profile_visual::ParsePoints(Config.ProfileVisual.rankPoints)) ==
                                     profile_visual::LegendaryEmblem::TenThousand;
                                 ImGui::TextDisabled("%s",tenK ?
-                                    "10K+ Legendary emblem active" : "Standard Legendary emblem (upgrade at 10,000)");
+                                    "10K+ Legendary emblem selected" : "Standard Legendary emblem (upgrade at 10,000)");
                             }
                         }
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
@@ -940,8 +1007,15 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                                 ImGui::TextDisabled("CP display active. Clear field to restore.");
                             else ImGui::TextDisabled("CP text hook pending.");
                         } else ImGui::TextDisabled("Empty = native CP display.");
-                        if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled || Config.ProfileVisual.nameEnabled)
-                            ImGui::TextDisabled("Local overlay only. Does not change account or leaderboard data.");
+                        ImGui::Separator();
+                        ImGui::TextUnformatted("Profile preview");
+                        const ImVec2 previewOrigin=ImGui::GetCursorScreenPos();
+                        const auto previewMetrics=profile_visual::PreviewFor(ImGui::GetContentRegionAvail().x);
+                        ImGui::Dummy({previewMetrics.width,previewMetrics.height});
+                        if (ImGui::IsItemVisible())
+                            DrawProfilePreview(ImGui::GetWindowDrawList(),previewOrigin,
+                                               previewMetrics.width,Config.ProfileVisual);
+                        ImGui::TextDisabled("Preview only. Account, leaderboard and server data do not change.");
                     });
                     else Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);

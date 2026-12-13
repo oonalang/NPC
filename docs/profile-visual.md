@@ -5,13 +5,18 @@ Under **Skins > Category**, below the existing Skin category selector, set indep
 - **Display name**: custom name text, up to 39 UTF-8 bytes; no network/player-name write.
 - **Rank display**: Rookie through Legendary, plus MP or BR designation.
 - **Exact rank points**: numeric entry, 0-9,999,999, independent of rank tier.
-- **Show #1 placement**: optional "#1" label, not tied to actual leaderboard placement.
+- **Simulate #1 placement**: optional "#1" label, not tied to actual leaderboard placement.
 - **Level display**: 1-500.
 
-This feature draws a floating overlay using Dear ImGui's foreground draw list.
-It does **not** alter actual CODM profile names, rank points, server-side placement,
-matchmaking, level/XP, or the native game's ranking and leaderboard widgets.
-Rank thresholds vary by season/mode, so changing the number does not
+The same panel draws a **profile preview** card that mirrors a player-profile
+layout: avatar with a level chip, display name, rank emblem, rank name, mode,
+ranked points, a points bar and a `PREVIEW` tag. It stays inside the menu panel
+and never covers the game view. There is no floating screen overlay; the old
+`RANK DATA` corner panel was removed.
+
+The preview does **not** alter actual CODM profile names, rank points, server-side
+placement, matchmaking, level/XP, or the native game's ranking and leaderboard
+widgets. Rank thresholds vary by season/mode, so changing the number does not
 automatically determine the chosen rank tier.
 
 Local JSON and INI configurations persist all values. INI stores display names
@@ -28,9 +33,12 @@ An Android build and on-device visual inspection are still required.
 
 The local Legendary emblem preview automatically upgrades at **10,000 displayed
 rank points** (inclusive) when Legendary is selected. At 9,999 or fewer, it
-shows a standard shield; at 10,000 or more, the overlay shows a stylized
-gold-winged/red emblem and a 10K+ indicator. This vector approximation is not
+shows a standard shield; at 10,000 or more, the preview shows a stylized
+gold-winged/red emblem and a 10K+ marker. This vector approximation is not
 the official game badge texture. It has no effect on CODM's built-in rank sprites.
+Lower tiers use their own rim color with a chevron count that rises with the tier.
+The emblem choice follows the points field on every frame, so 9,999, 10,000,
+10,001 and 23,000 points all resolve without extra input.
 
 The separate Top 5,000 status in CODM depends on actual leaderboard placement,
 not a fixed point threshold. The manually controlled #1 text is independent
@@ -38,11 +46,11 @@ and does not change the emblem automatically.
 
 ## CODM-inspired display and CP text override
 
-The ranked preview now uses an angular, gold-on-slate rank-data presentation
-rather than the earlier purple floating badge. It keeps custom name, MP/BR,
-rank tier, exact rank XP, manually chosen #1 label, level and the 10,000-point
-Legendary emblem threshold. The icon is still a simplified vector badge, not
-the game's original sprite or an exact 1:1 reconstruction of all profile screens.
+The ranked preview uses a dark slate card with gold accents inside the
+`Skins > Category` panel. It keeps custom name, MP/BR, rank tier, exact rank
+XP, manually chosen #1 label, level and the 10,000-point Legendary emblem
+threshold. The icon is still a simplified vector badge, not the game's original
+sprite or an exact 1:1 reconstruction of all profile screens.
 
 The same `Skins > Category` panel also provides a Cod Points number field
 ported from `SHAIII/OPTIMIZED`'s client-only CP display implementation.
@@ -62,6 +70,12 @@ fingerprint checks come from the `SHAIII/OPTIMIZED` implementation,
 which uses the same recorded 1.6.59 library build ID as this repository.
 The profile features do not alter wallet amounts, purchases, matchmaking
 or server data.
+
+Preview names are filtered to printable UTF-8 and truncated on a character
+boundary, so the buffer is always terminated and malformed text is dropped.
+The preview draws in the menu draw list, so it costs one card per frame and
+makes no heap allocations. Its scale follows the panel width (0.85x to 1.15x),
+so it fits narrow and wide menu sizes.
 
 Risk assessment: local rank ImDrawList art **LOW**; CP formatter **MEDIUM**
 because hook installation and managed string allocation depend on native ABI,

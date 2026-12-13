@@ -646,6 +646,43 @@ void ValidateGL() {
 }
 #endif
 }
+void ValidateProfilePreview() {
+    ImGui::NewFrame();
+    lite_ui::Theme();
+    lite_widgets::scale = 1.f;
+    sConfig::sProfileVisual config{};
+    config.nameEnabled = config.rankEnabled = config.levelEnabled = config.topRankEnabled = true;
+    profile_visual::CopyName(config.displayName,"PREVIEW PLAYER â");
+    ImGui::SetNextWindowSize({760,520});
+    ImGui::Begin("profile-preview-test",nullptr,ImGuiWindowFlags_NoSavedSettings);
+    for (int points : {0,9999,10000,10001,23000}) {
+        profile_visual::SetPoints(config.rankPoints,points);
+        config.rankTier = 6;
+        assert(profile_visual::EmblemFor(config.rankTier,points) ==
+            (points >= 10000 ? profile_visual::LegendaryEmblem::TenThousand
+                             : profile_visual::LegendaryEmblem::Standard));
+        for (float width : {180.f,280.f,320.f,420.f,560.f,720.f}) {
+            const auto metrics=profile_visual::PreviewFor(width);
+            const ImVec2 origin=ImGui::GetCursorScreenPos();
+            auto* draw=ImGui::GetWindowDrawList();
+            const int begin=draw->VtxBuffer.Size;
+            lite_ui::DrawProfilePreview(draw,origin,metrics.width,config);
+            assert(draw->VtxBuffer.Size>begin);
+            for (int index=begin;index<draw->VtxBuffer.Size;++index) {
+                const ImVec2& position=draw->VtxBuffer[index].pos;
+                assert(position.x>=origin.x-2.f && position.x<=origin.x+metrics.width+2.f);
+                assert(position.y>=origin.y-2.f && position.y<=origin.y+metrics.height+2.f);
+            }
+            ImGui::Dummy({metrics.width,metrics.height});
+        }
+    }
+    config.rankEnabled=false;
+    lite_ui::DrawProfilePreview(ImGui::GetWindowDrawList(),ImGui::GetCursorScreenPos(),360.f,config);
+    ImGui::End();
+    ImGui::Render();
+    CheckFrame();
+    std::puts("Profile preview renders within its card at all tested widths and points");
+}
 int main(int argc, char** argv) {
     assert(argc >= 2);
     ImGui::SetAllocatorFunctions(Allocate,Free);
@@ -687,7 +724,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMenuEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMenuEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateProfilePreview(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();
