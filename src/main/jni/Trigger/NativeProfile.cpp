@@ -121,6 +121,65 @@ int Validate(dl_phdr_info* info, std::size_t, void* argument) noexcept {
 #endif
 }
 
+namespace {
+struct ModuleIdentity {
+    std::uintptr_t base = 0;
+    bool found = false, identity = false;
+    const ElfW(Phdr)* segments = nullptr;
+    std::size_t count = 0;
+};
+
+int IdentifyModule(dl_phdr_info* info, std::size_t, void* data) noexcept {
+    auto& query = *static_cast<ModuleIdentity*>(data);
+    if (!info || info->dlpi_addr != query.base) return 0;
+    query.found = true;
+    query.segments = info->dlpi_phdr;
+    query.count = info->dlpi_phnum;
+    for (std::size_t i = 0; i < info->dlpi_phnum; ++i) {
+        const auto& note = info->dlpi_phdr[i];
+        if (note.p_type != PT_NOTE || note.p_filesz < 12 || note.p_filesz > 4096 ||
+            note.p_vaddr > std::numeric_limits<std::uintptr_t>::max() - query.base ||
+            note.p_filesz > std::numeric_limits<std::uintptr_t>::max() - query.base - note.p_vaddr)
+            continue;
+        const auto* bytes = reinterpret_cast<const unsigned char*>(query.base + note.p_vaddr);
+        if (NativeProfileDetail::MatchesBuildIdNote(bytes, note.p_filesz)) query.identity = true;
+    }
+    return 1;
+}
+}
+
+bool NativeProfileDetail::ValidateGameModule(std::uintptr_t base, const std::uintptr_t* rvas,
+                                             std::size_t count, const char*& failure) noexcept {
+    failure = "Invalid native profile inputs";
+    if (!base || !rvas || count == 0) return false;
+#if defined(__ANDROID__) && defined(__aarch64__) && !defined(STUDIO_STANDALONE_PREVIEW)
+    ModuleIdentity query{};
+    query.base = base;
+    dl_iterate_phdr(IdentifyModule, &query);
+    if (!query.found) {
+        failure = "Game library is not loaded";
+        return false;
+    }
+    if (!query.identity) {
+        failure = "Unsupported game library build ID";
+        return false;
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto rva = rvas[i];
+        if (!rva || (rva & 3u) != 0 || rva > std::numeric_limits<std::uintptr_t>::max() - base ||
+            !Range(query.segments, query.count, rva, 4, PF_R | PF_X)) {
+            failure = "Game method is outside readable executable segments";
+            return false;
+        }
+    }
+    return true;
+#else
+    (void)count;
+    (void)failure;
+    return true;
+#endif
+}
+
 bool IsVerifiedExecutableAddress(std::uintptr_t address) noexcept {
     if (!address || (address & 3u) != 0) return false;
     const auto count = verifiedRangeCount.load(std::memory_order_acquire);

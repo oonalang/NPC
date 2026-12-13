@@ -37,25 +37,6 @@ inline int ParsePoints(const char* value) noexcept {
 inline void SetPoints(char (&buffer)[12], int value) noexcept {
     std::snprintf(buffer,sizeof(buffer),"%d",ClampPoints(value));
 }
-inline void FormatPoints(char (&buffer)[24], int value) noexcept {
-    char digits[12]{};
-    int count = 0;
-    int number = ClampPoints(value);
-    do {
-        digits[count++] = static_cast<char>('0' + number % 10);
-        number /= 10;
-    } while (number);
-    int out = 0;
-    int emitted = 0;
-    const int first = count % 3 ? count % 3 : 3;
-    for (int index = count - 1; index >= 0 && out < 22; --index) {
-        if (emitted == first || (emitted > first && (emitted - first) % 3 == 0))
-            buffer[out++] = ',';
-        buffer[out++] = digits[index];
-        ++emitted;
-    }
-    buffer[out] = 0;
-}
 inline std::size_t Utf8Sequence(const unsigned char* text, std::size_t left) noexcept {
     if (!text || !left) return 0;
     const unsigned char lead = text[0];
@@ -144,19 +125,5 @@ inline const char* TierName(int tier) noexcept {
 }
 inline const char* ModeName(int mode) noexcept {
     return ClampMode(mode) == 1 ? "BR" : "MP";
-}
-struct PreviewMetrics {
-    float width = 0.f;
-    float height = 0.f;
-    float scale = 1.f;
-};
-inline PreviewMetrics PreviewFor(float width) noexcept {
-    PreviewMetrics metrics{};
-    metrics.width = width < 180.f ? 180.f : width;
-    metrics.scale = metrics.width / 420.f;
-    if (metrics.scale < .85f) metrics.scale = .85f;
-    if (metrics.scale > 1.15f) metrics.scale = 1.15f;
-    metrics.height = 236.f * metrics.scale;
-    return metrics;
 }
 }

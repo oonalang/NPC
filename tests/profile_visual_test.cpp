@@ -42,15 +42,6 @@ int main() {
     char points[12]{};
     SetPoints(points,10000000);
     assert(std::strcmp(points,"9999999")==0);
-    char grouped[24]{};
-    FormatPoints(grouped,0);
-    assert(std::strcmp(grouped,"0")==0);
-    FormatPoints(grouped,5087);
-    assert(std::strcmp(grouped,"5,087")==0);
-    FormatPoints(grouped,10000);
-    assert(std::strcmp(grouped,"10,000")==0);
-    FormatPoints(grouped,9999999);
-    assert(std::strcmp(grouped,"9,999,999")==0);
     char name[40]{};
     CopyName(name,"TOP 1 PLAYER");
     assert(std::strcmp(name,"TOP 1 PLAYER")==0);
@@ -74,13 +65,4 @@ int main() {
     assert(std::strcmp(name,"az")==0 && ValidUtf8(name));
     CopyName(name,"line\nbreak");
     assert(std::strcmp(name,"linebreak")==0);
-    for (float width : {240.f,280.f,320.f,360.f,420.f,560.f,720.f,1080.f}) {
-        const auto metrics=PreviewFor(width);
-        assert(metrics.width>=180.f && metrics.width>=width);
-        assert(metrics.scale>=.85f && metrics.scale<=1.15f);
-        assert(std::fabs(metrics.height-236.f*metrics.scale)<.01f);
-        assert(metrics.height>=200.f);
-    }
-    const auto narrow=PreviewFor(120.f);
-    assert(narrow.width==180.f);
 }

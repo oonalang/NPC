@@ -29,5 +29,8 @@ ValidationResult ValidateModule(std::uintptr_t base, const ElfW(Phdr)* segments,
 
 bool ValidateEntrypoints(std::uintptr_t base, const CodeCheck* checks,
                          std::size_t count, const char*& failure) noexcept;
+
+bool ValidateGameModule(std::uintptr_t base, const std::uintptr_t* rvas,
+                        std::size_t count, const char*& failure) noexcept;
 }
 }

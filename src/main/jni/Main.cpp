@@ -40,6 +40,8 @@
 #include "Lite/Fonts.h"
 #include "Lite/Menu.h"
 #include "System/Hooks/CurrencyDisplay.h"
+#include "System/Hooks/ProfileDisplay.h"
+#include "Lite/ProfileVisual.h"
 #include "Lite/NativeBackend.h"
 #include "Lite/FrostedSidebar.h"
 #include "Lite/TouchInput.h"
@@ -337,6 +339,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.preparation=stage/3.f;view.fps=fps;
     view.uptime=static_cast<std::uint64_t>(std::chrono::duration<double>(now-appStartTime).count());
     view.error=err.c_str();view.expiry=expiry;
+    view.profileStatus=profile_display::StatusText();
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
@@ -345,7 +348,12 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
     currency_display::Publish(cpRequested,cpValue);
-    if(cpRequested && !currency_display::available.load(std::memory_order_acquire)) Init_Thread2();
+    profile_display::Publish(Config.ProfileVisual.rankEnabled,Config.ProfileVisual.rankMode,
+        profile_visual::ParsePoints(Config.ProfileVisual.rankPoints),Config.ProfileVisual.levelEnabled,
+        profile_visual::ClampLevel(Config.ProfileVisual.level),Config.ProfileVisual.nameEnabled,
+        Config.ProfileVisual.displayName);
+    if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
+        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting)) Init_Thread2();
     lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
@@ -414,9 +422,10 @@ void Init_Thread2()
             if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
             const bool cpReady=!currency_display::requested.load(std::memory_order_acquire) ||
                 currency_display::Install(base);
+            const bool profileReady=!profile_display::NeedsInstall() || profile_display::Install(base);
             if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
                 (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
-                !red_wallhack::NeedsProbe() && cpReady) break;
+                !red_wallhack::NeedsProbe() && cpReady && profileReady) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;
