@@ -1,19 +1,25 @@
 # Profile display
 
 In **Skins > Category**, enable **Rank display**, choose Multiplayer or Battle
-Royale, and enter exact points (0–9,999,999). The selected mode's lobby rank
-card and Ranked screen use their own native badge, tier name, points,
-progress controls, reward milestone strip and rank effects. There is no drawn replacement badge or
-profile preview.
-Changes repaint on the native lobby/Ranked refresh callback. If that screen is
-closed or its timer is paused, reopen it. The other mode and DMZ stay native.
+Royale, and enter exact points (0–9,999,999). The Ranked screen uses native
+artwork. The native lobby refresh still left the card and badge unchanged on
+the test phone. **Lobby overlay** supplies an optional screen-space fallback
+with a simplified tier emblem, mode and points at the upper left and a matching
+emblem beside the name. It estimates broad tiers using fixed score thresholds.
+**Badge X** and **Badge Y** adjust the small emblem in screen percentages.
+The default positions use a 1280 × 576 landscape lobby as reference.
+
+**Win streak** independently displays a static WS counter beneath the card.
+Enter 1 to 9,999,999 wins. The initial count is 12. Empty or zero hides it.
+Neither overlay depends on match results. Both overlays remain visible when
+the menu is minimized and across landscape screens until switched off.
+Turn them off when leaving the lobby. These overlay controls reset on restart.
+Menu effects default to off and can be enabled from Settings.
+The profile page omits diagnostic text and the session panel.
 
 This is local appearance only. Account rank, rewards, matchmaking and leaderboard
 placement are unchanged. A points total does not grant Top 5,000 or #1 placement.
 The game's current-season artwork decides the ordinary/10,000-point badge.
-The `applied` status confirms that a native rank refresh consumed the request;
-it does not claim server acceptance or verify the pixels on a device.
-
 ## Why the old display stayed at Master II / 5,087
 
 The previous implementation wrote only `LocalPlayerDataStore` while the game

@@ -58,6 +58,7 @@ void ValidateKeyboard() {
     assert(!lite_keyboard::Append(nullptr,0,'x') && !lite_keyboard::Backspace(nullptr,0));
     io.DisplaySize = {320, 568};
     keyboardOpen = keyboardDigitsOnly = true;
+    lite_keyboard::effectsEnabled = true;
     keyboardText[0] = 0;
     lite_keyboard::state = {};
     KeyboardFrame();

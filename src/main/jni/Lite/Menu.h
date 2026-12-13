@@ -27,7 +27,10 @@ struct State {
     Tab tab = Tab::Home;
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
-    bool menuEffects = true;
+    bool menuEffects = false;
+    bool lobbyOverlay = false, winStreak = false;
+    char streakCount[8] = "12";
+    float badgeX = 45.8f, badgeY = 72.9f;
     float zoom = 1.f;
     float resizeZoom = 1.f;
     ImVec2 resizeDisplay{};
@@ -552,8 +555,66 @@ inline void PreparePlacement(State& state,const View& view) {
     if(state.placement.Tracking()) custom::CancelTouchScroll();
 }
 
+// Screen-space profile visuals. These controls never write game data.
+inline void DrawProfileHud(const State& state, ImVec2 size) {
+    if (size.x <= size.y || size.y < 1.f) return;
+    const bool rank = state.lobbyOverlay && Config.ProfileVisual.rankEnabled;
+    const int wins = state.winStreak ? profile_visual::ParsePoints(state.streakCount) : 0;
+    if (!rank && !wins) return;
+    auto* draw = ImGui::GetBackgroundDrawList();
+    const float scale = size.y / 576.f;
+    const auto point = [scale](float x, float y) { return ImVec2(x*scale,y*scale); };
+    const auto label = [&](const char* text, float x, float y, float height, ImU32 color, float width) {
+        auto* font = ImGui::GetFont();
+        const float w = font->CalcTextSizeA(height*scale,FLT_MAX,0,text).x;
+        const float k = w > 0 ? ImMin(1.f,width*scale/w) : 1.f;
+        draw->AddText(font,height*scale*k,point(x,y)-ImVec2(w*k,height*scale*k)*.5f,color,text);
+    };
+    constexpr ImU32 dark=IM_COL32(20,21,26,255), light=IM_COL32(255,249,225,255);
+    if (rank) {
+        const int points = profile_visual::ParsePoints(Config.ProfileVisual.rankPoints);
+        constexpr int floors[]{0,1001,2001,3001,4501,6001,8001};
+        constexpr ImU32 colors[]{0xff7ba8ca,0xffe7dfdd,0xffbad9ef,0xffeac568,0xffff8ec9,0xff5baffd,0xff5464fa};
+        int tier = 0;
+        while (tier < 6 && points >= floors[tier+1]) ++tier;
+        const ImU32 accent=colors[tier];
+        const ImU32 trim=tier>=5 ? IM_COL32(255,217,117,255) : light;
+        const auto emblem=[&](ImVec2 c,float r) {
+            draw->AddCircleFilled(c,r,dark,24);
+            draw->AddCircle(c,r*.94f,trim,24,ImMax(1.f,r*.065f));
+            for (int side : {-1,1}) {
+                const float d=side*r;
+                draw->AddTriangleFilled(c+ImVec2(0,r*.75f),c+ImVec2(d*.84f,-r*.55f),
+                                        c+ImVec2(0,-r*.24f),accent);
+                draw->AddTriangleFilled(c+ImVec2(d*.15f,r*.13f),c+ImVec2(d*.98f,-r*.7f),
+                                        c+ImVec2(d*.7f,0),trim);
+            }
+            draw->AddQuadFilled(c-ImVec2(0,r*.73f),c+ImVec2(r*.36f,-r*.22f),
+                                c+ImVec2(0,r*.24f),c-ImVec2(r*.36f,r*.22f),trim);
+        };
+        draw->AddRectFilled(point(21,69),point(165,200),dark,3*scale);
+        draw->AddRect(point(21,69),point(165,200),IM_COL32(112,111,105,255),3*scale);
+        label(profile_visual::TierName(tier),93,83,15,light,134);
+        draw->AddLine(point(25,95),point(161,95),IM_COL32(72,72,72,255));
+        emblem(point(93,135),35*scale);
+        char score[24];
+        std::snprintf(score,sizeof(score),"%s   %d",profile_visual::ModeName(Config.ProfileVisual.rankMode),points);
+        label(score,93,183,14,light,132);
+        const ImVec2 badge(size.x*state.badgeX*.01f,size.y*state.badgeY*.01f);
+        emblem(badge,10*scale);
+    }
+    if (wins) {
+        char text[16];
+        std::snprintf(text,sizeof(text),"%d WS",wins);
+        draw->AddRectFilled(point(22,205),point(113,230),dark,3*scale);
+        draw->AddRectFilled(point(22,205),point(25,230),IM_COL32(255,189,67,255));
+        label(text,69,217.5f,15,IM_COL32(255,215,126,255),80);
+    }
+}
+
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    if (view.ready && view.authorized) DrawProfileHud(state,ImGui::GetIO().DisplaySize);
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
     lite_widgets::scale = layout.scale;
@@ -685,12 +746,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const bool playVideo = view.interactive && !state.minimized && !view.startup.reducedMotion;
         const float cardHeight = ImMax(home ? 216.f * scale : 1.f, ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
-        const bool skinLibrary=skins && state.section==2;
+        const bool fullWidth=skins && (state.section==1 || state.section==2);
         const float topHeight=cardHeight;
         const auto fit=[&](float){return topHeight;};
         const float sideHeight=layout.narrow?(home ? 286.f : 326.f)*scale:topHeight;
         const float cardGap=12.f*scale;
-        const int columns=layout.narrow || skinLibrary?1:2;
+        const int columns=layout.narrow || fullWidth?1:2;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Controls", ImGuiTableColumnFlags_WidthStretch, 1.20f);
@@ -814,7 +875,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
                         Combo("Skin category",state.skinCategory,categories,7);
                         ImGui::Separator();
-                        ImGui::TextUnformatted("Profile display");
+                        ImGui::TextWrapped("This is client sided / pure visuals only.");
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
@@ -825,28 +886,23 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
                             Input("Exact rank points",Config.ProfileVisual.rankPoints,
                                   sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
-                            ImGui::TextWrapped("Uses the game's rank badge and progress. Refreshes with the lobby or Ranked screen.");
+                            lite_widgets::Checkbox("Lobby overlay",&state.lobbyOverlay);
+                            if (state.lobbyOverlay) {
+                                lite_widgets::SliderFloat("Badge X",&state.badgeX,1.f,99.f,"%.1f%%");
+                                lite_widgets::SliderFloat("Badge Y",&state.badgeY,2.f,98.f,"%.1f%%");
+                            }
                         }
+                        lite_widgets::Checkbox("Win streak",&state.winStreak);
+                        if (state.winStreak)
+                            Input("Wins",state.streakCount,sizeof(state.streakCount),
+                                  ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)
                             lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
                         Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
                         ImGui::Separator();
-                        ImGui::TextUnformatted("Cod Points (client-side)");
                         Input("CP value",Config.ProfileVisual.cpAmount,sizeof(Config.ProfileVisual.cpAmount),
                               ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
-                        if(Config.ProfileVisual.cpAmount[0]) {
-                            std::uint64_t parsed=0;
-                            if(!currency_display::Parse(Config.ProfileVisual.cpAmount,parsed))
-                                ImGui::TextDisabled("Invalid CP value. Use digits only.");
-                            else if(currency_display::available.load(std::memory_order_acquire))
-                                ImGui::TextDisabled("CP display active. Clear field to restore.");
-                            else ImGui::TextDisabled("CP text hook pending.");
-                        } else ImGui::TextDisabled("Empty = native CP display.");
-                        ImGui::Separator();
-                        ImGui::TextUnformatted("In-game profile display");
-                        ImGui::TextWrapped("%s",view.profileStatus ? view.profileStatus : "");
-                        ImGui::TextWrapped("Local appearance only. Account rank stays the same.");
                     });
                     else Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);
@@ -895,12 +951,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (!skinLibrary && columns > 1) {
+            if (!fullWidth && columns > 1) {
                 ImGui::TableNextColumn();
                 ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
                 if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow, playVideo);
                 lite_widgets::EndPanel();
-            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, playVideo); });
+            } else if(!fullWidth) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, playVideo); });
             ImGui::EndTable();
         }
         lite_widgets::switchMotion = previousMotion;
