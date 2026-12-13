@@ -13,25 +13,32 @@ namespace profile_display {
 namespace {
 using Method=const void*;
 using IntGetter=int(*)(Address,Method);
-using StringGetter=void*(*)(Address,Method);
 using StringAllocator=void*(*)(void*,int,const void*);
 using ConfigLookup=void*(*)(int,int);
 
+// RVAs from Dump 1.6.59 (libunity.so). Only get_PlayerCurrentLevel is hooked:
+// the other getters are 8 bytes long (load field; return), so a 16-byte hook
+// patch would overwrite the setter that follows each of them. The level
+// getter is ~392 bytes, which is safe to patch. It also receives the
+// LocalPlayerDataStore instance, so rank points, rank level and name are
+// applied by writing the backing fields the 8-byte getters read.
 constexpr Address rvaLevel=0x5BA2CD0;
-constexpr Address rvaNickName=0x5BA40A8;
-constexpr Address rvaLadderScore=0x5BA5FFC;
-constexpr Address rvaBrLadderScore=0x5BA603C;
-constexpr Address rvaLadderRank=0x5BA5FEC;
-constexpr Address rvaBrLadderRank=0x5BA602C;
+// LadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score, seasonNo=0)
 constexpr Address rvaMpConfigLookup=0x8149224;
-constexpr Address rvaBrConfigLookup=0xA2FB584;
+// BRLadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score, seasonNo)
+constexpr Address rvaBrConfigLookup=0xA2FB474;
 constexpr Address rvaStringAllocator=0x51B8078;
-constexpr int mpLevelOffset=0x28;
-constexpr int brLevelOffset=0x24;
+// LocalPlayerDataStore backing fields (Dump 1.6.59)
+constexpr std::size_t nickNameField=0x68;    // m_PlayerNickName
+constexpr std::size_t mpRankField=0x26C;     // m_LadderRank
+constexpr std::size_t mpScoreField=0x270;    // m_LadderScore
+constexpr std::size_t brRankField=0x27C;     // m_BRLadderRank
+constexpr std::size_t brScoreField=0x280;    // m_BrLadderScore
+constexpr int mpLevelOffset=0x28;            // LadderScoreAwardConfig.Level
+constexpr int brLevelOffset=0x24;            // BRLadderScoreAwardConfig.Level
 
 constexpr std::uintptr_t entrypoints[]{
-    rvaLevel,rvaNickName,rvaLadderScore,rvaBrLadderScore,rvaLadderRank,rvaBrLadderRank,
-    rvaMpConfigLookup,rvaBrConfigLookup,rvaStringAllocator};
+    rvaLevel,rvaMpConfigLookup,rvaBrConfigLookup,rvaStringAllocator};
 
 std::atomic<bool> rankWanted{false},levelWanted{false},nameWanted{false};
 std::atomic<int> mode{0},points{0},level{350};
@@ -42,12 +49,12 @@ std::atomic<Status> status{Status::Waiting};
 std::atomic<Address> baseAddress{0};
 std::atomic<int> rankCacheScore{-1},rankCacheLevel{-1};
 std::atomic<int> brRankCacheScore{-1},brRankCacheLevel{-1};
+std::atomic<void*> builtName{nullptr};
+std::atomic<unsigned> builtNameHash{0};
 
 Address base=0;
 StringAllocator allocateString=nullptr;
-IntGetter originalLevel=nullptr,originalLadderScore=nullptr,originalBrLadderScore=nullptr,
-    originalLadderRank=nullptr,originalBrLadderRank=nullptr;
-StringGetter originalNickName=nullptr;
+IntGetter originalLevel=nullptr;
 std::mutex installationMutex;
 
 void* AllocateUnits(const char16_t* units,int length) {
@@ -103,44 +110,39 @@ int ResolveRankLevel(int rankMode,int score) {
     return found>0?found:-1;
 }
 
+// The instance is the game's own `this` pointer, alive for this call.
+void ApplyFields(Address instance) {
+    auto* fields=reinterpret_cast<unsigned char*>(instance);
+    if(rankWanted.load(std::memory_order_acquire)) {
+        const int shown=points.load(std::memory_order_relaxed);
+        if(mode.load(std::memory_order_relaxed)==1) {
+            std::memcpy(fields+brScoreField,&shown,sizeof(shown));
+            const int found=ResolveRankLevel(1,shown);
+            if(found>0) std::memcpy(fields+brRankField,&found,sizeof(found));
+        } else {
+            std::memcpy(fields+mpScoreField,&shown,sizeof(shown));
+            const int found=ResolveRankLevel(0,shown);
+            if(found>0) std::memcpy(fields+mpRankField,&found,sizeof(found));
+        }
+    }
+    if(nameWanted.load(std::memory_order_acquire)) {
+        const unsigned hash=nameHash.load(std::memory_order_relaxed);
+        if(hash!=builtNameHash.load(std::memory_order_relaxed)) {
+            void* built=BuildName();
+            if(built) {
+                builtName.store(built,std::memory_order_relaxed);
+                builtNameHash.store(hash,std::memory_order_relaxed);
+            }
+        }
+        void* shown=builtName.load(std::memory_order_relaxed);
+        if(shown) std::memcpy(fields+nickNameField,&shown,sizeof(shown));
+    }
+}
+
 int Level(Address instance,Method method) {
+    if(instance) ApplyFields(instance);
     if(levelWanted.load(std::memory_order_acquire)) return level.load(std::memory_order_relaxed);
     return originalLevel?originalLevel(instance,method):1;
-}
-
-void* NickName(Address instance,Method method) {
-    void* native=originalNickName?originalNickName(instance,method):nullptr;
-    if(!nameWanted.load(std::memory_order_acquire)) return native;
-    void* replacement=BuildName();
-    return replacement?replacement:native;
-}
-
-int LadderScore(Address instance,Method method) {
-    if(rankWanted.load(std::memory_order_acquire)&&mode.load(std::memory_order_relaxed)==0)
-        return points.load(std::memory_order_relaxed);
-    return originalLadderScore?originalLadderScore(instance,method):0;
-}
-
-int BrLadderScore(Address instance,Method method) {
-    if(rankWanted.load(std::memory_order_acquire)&&mode.load(std::memory_order_relaxed)==1)
-        return points.load(std::memory_order_relaxed);
-    return originalBrLadderScore?originalBrLadderScore(instance,method):0;
-}
-
-int LadderRank(Address instance,Method method) {
-    if(rankWanted.load(std::memory_order_acquire)&&mode.load(std::memory_order_relaxed)==0) {
-        const int found=ResolveRankLevel(0,points.load(std::memory_order_relaxed));
-        if(found>0) return found;
-    }
-    return originalLadderRank?originalLadderRank(instance,method):0;
-}
-
-int BrLadderRank(Address instance,Method method) {
-    if(rankWanted.load(std::memory_order_acquire)&&mode.load(std::memory_order_relaxed)==1) {
-        const int found=ResolveRankLevel(1,points.load(std::memory_order_relaxed));
-        if(found>0) return found;
-    }
-    return originalBrLadderRank?originalBrLadderRank(instance,method):0;
 }
 }
 
@@ -209,22 +211,14 @@ bool Install(Address requested) noexcept {
         allocateString=nullptr;
 #endif
     }
-    struct Hook { Address rva; void* replacement; void** original; };
-    const Hook hooks[]{
-        {rvaLevel,reinterpret_cast<void*>(&Level),reinterpret_cast<void**>(&originalLevel)},
-        {rvaNickName,reinterpret_cast<void*>(&NickName),reinterpret_cast<void**>(&originalNickName)},
-        {rvaLadderScore,reinterpret_cast<void*>(&LadderScore),reinterpret_cast<void**>(&originalLadderScore)},
-        {rvaBrLadderScore,reinterpret_cast<void*>(&BrLadderScore),reinterpret_cast<void**>(&originalBrLadderScore)},
-        {rvaLadderRank,reinterpret_cast<void*>(&LadderRank),reinterpret_cast<void**>(&originalLadderRank)},
-        {rvaBrLadderRank,reinterpret_cast<void*>(&BrLadderRank),reinterpret_cast<void**>(&originalBrLadderRank)},
-    };
-    bool ready=true;
-    for(const auto& hook: hooks) {
-        if(*hook.original) continue;
-        if(DobbyHook(reinterpret_cast<void*>(base+hook.rva),hook.replacement,hook.original)!=0 || !*hook.original)
-            ready=false;
+    if(!originalLevel) {
+        if(DobbyHook(reinterpret_cast<void*>(base+rvaLevel),reinterpret_cast<void*>(&Level),
+            reinterpret_cast<void**>(&originalLevel))!=0 || !originalLevel) {
+            status.store(Status::HookFailed,std::memory_order_release);
+            return false;
+        }
     }
-    status.store(ready?Status::Ready:Status::HookFailed,std::memory_order_release);
-    return ready;
+    status.store(Status::Ready,std::memory_order_release);
+    return true;
 }
 }
