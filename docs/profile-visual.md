@@ -16,15 +16,15 @@ The default positions use a 1280 × 576 landscape lobby as reference.
 Drag the keyboard or number pad by its header. The position is bounded by
 the screen and resets when a new input session begins.
 
-**Win streak** independently displays a gold-bordered counter beside Play Again in the reference layout.
-Enter 1 to 9,999,999 wins. The initial count is 1. Empty or zero hides it.
+**Win streak preview** displays the count inside the Category panel.
+Enter 1 to 9,999,999 wins. The initial count is 1. Empty or zero hides the preview.
 The 1.6.59 dump lists a native WinningStreakCountView with LabelWinningCount
 and a BaseSettlementWindowController.CreateWinStreakChildCtr method.
 The declarations alone do not establish whether a zero-win result creates
-that view. The manual counter is independent of the native widget.
-Neither overlay depends on match results. Both overlays remain visible when
-the menu is minimized and across landscape screens until switched off.
-Turn them off when leaving the lobby. These overlay controls reset on restart.
+that view. The preview is independent of the native widget.
+
+The manual lobby overlay stays visible across landscape screens until switched
+off. The preview and overlay settings reset on restart.
 Menu effects default to off and can be enabled from Settings.
 The profile page omits diagnostic text and the session panel.
 

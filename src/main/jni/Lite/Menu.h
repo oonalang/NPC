@@ -28,7 +28,7 @@ struct State {
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
     bool menuEffects = false;
-    bool lobbyOverlay = false, winStreak = false;
+    bool lobbyOverlay = false, winStreakPreview = false;
     char streakCount[8] = "1";
     float badgeX = 45.8f, badgeY = 72.9f;
     float zoom = 1.f;
@@ -561,8 +561,7 @@ inline void DrawProfileHud(const State& state, ImVec2 size) {
     const auto& profile = Config.ProfileVisual;
     const bool rank = state.lobbyOverlay && (profile.rankEnabled || profile.brRankEnabled);
     const int overlayMode = profile_visual::OverlayMode(profile.rankEnabled,profile.brRankEnabled,profile.rankMode);
-    const int wins = state.winStreak ? profile_visual::ParsePoints(state.streakCount) : 0;
-    if (!rank && !wins) return;
+    if (!rank) return;
     auto* draw = ImGui::GetBackgroundDrawList();
     const float scale = size.y / 576.f;
     const auto point = [scale](float x, float y) { return ImVec2(x*scale,y*scale); };
@@ -573,51 +572,36 @@ inline void DrawProfileHud(const State& state, ImVec2 size) {
         draw->AddText(font,height*scale*k,point(x,y)-ImVec2(w*k,height*scale*k)*.5f,color,text);
     };
     constexpr ImU32 dark=IM_COL32(20,21,26,255), light=IM_COL32(255,249,225,255);
-    if (rank) {
-        const int points = profile_visual::ParsePoints(overlayMode ? profile.brRankPoints : profile.rankPoints);
-        constexpr int floors[]{0,1001,2001,3001,4501,6001,8001};
-        constexpr ImU32 colors[]{0xff7ba8ca,0xffe7dfdd,0xffbad9ef,0xffeac568,0xffff8ec9,0xff5baffd,0xff5464fa};
-        int tier = 0;
-        while (tier < 6 && points >= floors[tier+1]) ++tier;
-        const ImU32 accent=colors[tier];
-        const ImU32 trim=tier>=5 ? IM_COL32(255,217,117,255) : light;
-        const auto emblem=[&](ImVec2 c,float r) {
-            draw->AddCircleFilled(c,r,dark,24);
-            draw->AddCircle(c,r*.94f,trim,24,ImMax(1.f,r*.065f));
-            for (int side : {-1,1}) {
-                const float d=side*r;
-                draw->AddTriangleFilled(c+ImVec2(0,r*.75f),c+ImVec2(d*.84f,-r*.55f),
-                                        c+ImVec2(0,-r*.24f),accent);
-                draw->AddTriangleFilled(c+ImVec2(d*.15f,r*.13f),c+ImVec2(d*.98f,-r*.7f),
-                                        c+ImVec2(d*.7f,0),trim);
-            }
-            draw->AddQuadFilled(c-ImVec2(0,r*.73f),c+ImVec2(r*.36f,-r*.22f),
-                                c+ImVec2(0,r*.24f),c-ImVec2(r*.36f,r*.22f),trim);
-        };
-        draw->AddRectFilled(point(21,69),point(165,200),dark,3*scale);
-        draw->AddRect(point(21,69),point(165,200),IM_COL32(112,111,105,255),3*scale);
-        label(profile_visual::TierName(tier),93,83,15,light,134);
-        draw->AddLine(point(25,95),point(161,95),IM_COL32(72,72,72,255));
-        emblem(point(93,135),35*scale);
-        char score[24];
-        std::snprintf(score,sizeof(score),"%s   %d",profile_visual::ModeName(overlayMode),points);
-        label(score,93,183,14,light,132);
-        const ImVec2 badge(size.x*state.badgeX*.01f,size.y*state.badgeY*.01f);
-        emblem(badge,10*scale);
-    }
-    if (wins) {
-        // Anchor to the bottom-right action bar in the 1280 x 576 reference.
-        const float x = size.x / scale - 375.f;
-        const ImVec2 lo = point(x-34,496), hi = point(x+34,555);
-        constexpr ImU32 gold = IM_COL32(255,224,87,255);
-        draw->AddRectFilled(lo,hi,IM_COL32(21,18,10,249));
-        draw->AddRect(lo,hi,gold,0.f,0,ImMax(1.f,scale));
-        draw->AddRect(lo+point(3,3),hi-point(3,3),IM_COL32(199,160,54,155));
-        char text[16];
-        std::snprintf(text,sizeof(text),"%d",wins);
-        label(text,x,516,27,gold,58);
-        label("Win Streak",x,540,13,gold,56);
-    }
+    const int points = profile_visual::ParsePoints(overlayMode ? profile.brRankPoints : profile.rankPoints);
+    constexpr int floors[]{0,1001,2001,3001,4501,6001,8001};
+    constexpr ImU32 colors[]{0xff7ba8ca,0xffe7dfdd,0xffbad9ef,0xffeac568,0xffff8ec9,0xff5baffd,0xff5464fa};
+    int tier = 0;
+    while (tier < 6 && points >= floors[tier+1]) ++tier;
+    const ImU32 accent=colors[tier];
+    const ImU32 trim=tier>=5 ? IM_COL32(255,217,117,255) : light;
+    const auto emblem=[&](ImVec2 c,float r) {
+        draw->AddCircleFilled(c,r,dark,24);
+        draw->AddCircle(c,r*.94f,trim,24,ImMax(1.f,r*.065f));
+        for (int side : {-1,1}) {
+            const float d=side*r;
+            draw->AddTriangleFilled(c+ImVec2(0,r*.75f),c+ImVec2(d*.84f,-r*.55f),
+                                    c+ImVec2(0,-r*.24f),accent);
+            draw->AddTriangleFilled(c+ImVec2(d*.15f,r*.13f),c+ImVec2(d*.98f,-r*.7f),
+                                    c+ImVec2(d*.7f,0),trim);
+        }
+        draw->AddQuadFilled(c-ImVec2(0,r*.73f),c+ImVec2(r*.36f,-r*.22f),
+                            c+ImVec2(0,r*.24f),c-ImVec2(r*.36f,r*.22f),trim);
+    };
+    draw->AddRectFilled(point(21,69),point(165,200),dark,3*scale);
+    draw->AddRect(point(21,69),point(165,200),IM_COL32(112,111,105,255),3*scale);
+    label(profile_visual::TierName(tier),93,83,15,light,134);
+    draw->AddLine(point(25,95),point(161,95),IM_COL32(72,72,72,255));
+    emblem(point(93,135),35*scale);
+    char score[24];
+    std::snprintf(score,sizeof(score),"%s   %d",profile_visual::ModeName(overlayMode),points);
+    label(score,93,183,14,light,132);
+    const ImVec2 badge(size.x*state.badgeX*.01f,size.y*state.badgeY*.01f);
+    emblem(badge,10*scale);
 }
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
@@ -905,10 +889,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                                 lite_widgets::SliderFloat("Badge Y",&state.badgeY,2.f,98.f,"%.1f%%");
                             }
                         }
-                        lite_widgets::Checkbox("Win streak",&state.winStreak);
-                        if (state.winStreak)
+                        lite_widgets::Checkbox("Win streak preview",&state.winStreakPreview);
+                        if (state.winStreakPreview) {
                             Input("Wins",state.streakCount,sizeof(state.streakCount),
                                   ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
+                            const int wins = profile_visual::ParsePoints(state.streakCount);
+                            if (wins > 0) ImGui::Text("%d %s in a row",wins,wins == 1 ? "win" : "wins");
+                        }
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)
                             lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
