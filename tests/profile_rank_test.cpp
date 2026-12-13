@@ -42,7 +42,7 @@ bool publishDuringRewards = false, rewardsReenterBadge = false;
 bool historyServerUpdate = false;
 bool publishDuringEntrance = false, entranceInvokesPrivate = false;
 bool publishDuringSelfRow = false, selfRowServerUpdate = false, selfRowReentersBadge = false;
-bool selfRowReentersTimer = false;
+bool selfRowReentersTimer = false, nestedInvalidShow = false;
 int selectedRankId = 2, entranceCalls = 0, selfRowCalls = 0, showRankCalls = 0;
 Method lastShowRankMethod = nullptr;
 int lastEntranceType = 0, lastRankTabType = -1, lastRankTab = -1;
@@ -221,6 +221,16 @@ void ShowRank(Address object, Method method) {
     const auto protocol = Get<Address>(object, 0xA0);
     const auto info = Get<Address>(protocol, 0x28);
     const auto ownView = Get<Address>(object, 0x90);
+    if (nestedInvalidShow) {
+        nestedInvalidShow = false;
+        const int previousProtocolId = Get<int>(protocol, 0x18);
+        const auto nativeRecord = selfInfo;
+        Put(protocol, 0x18, 3);
+        UiHook(showRankRva)(object, nullptr);
+        assert(displayedRow == nativeRecord);
+        Put(protocol, 0x18, previousProtocolId);
+        lastShowRankMethod = method;
+    }
     std::memcpy(showBeforeRow.data(), reinterpret_cast<void*>(info), showBeforeRow.size());
     // The native list paints ordinary rows from their unchanged source data.
     showOtherRow = alternateInfo;
@@ -1111,6 +1121,10 @@ int main() {
     assert(showOtherRow == initialOtherRow && alternateInfo == initialOtherRow);
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
     assert(displayedRow == initialZeroIdRow); // No context survives ShowRankDataList.
+    nestedInvalidShow = true;
+    UiHook(showRankRva)(At(rankChild), metadata);
+    assert(displayedRow == initialExpected && selfInfo == initialZeroIdRow);
+    assert(lastShowRankMethod == metadata);
     Publish(true, 1, 23000);
     selectedRankId = 1;
     Put(At(rankProtocol), 0x18, 1);
