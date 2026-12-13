@@ -94,6 +94,7 @@ provided for this fix. SHA-256:
 | `RankDetailWindowControllerNew.SetBestRewards` | `0x62F36C0` |
 | `RoomLadderEntrance.SetLadderEntrance` | `0x7260130` |
 | `RankRoomRankListDetailView.SetMyRankInfo` | `0xB8E36C8` |
+| `RankRoomRankListDetailController.ShowRankDataList` | `0xABD8E44` |
 
 | Called method | RVA |
 | --- | --- |
@@ -214,6 +215,9 @@ also requires the row's player ID to match the live local profile and the
 category to match `GetCurRankId`. A zero record rank ID can use the selected
 protocol's category only inside a scoped call with the matching own view and
 record. The record's rank ID itself stays unchanged.
+The native initial `ShowRankDataList` call establishes this scoped context
+around its original implementation, so zero-ID records also work when the
+parent timer is paused. Generic list rows receive no projection.
 
 The existing Ranked timer obtains its live child leaderboard controller,
 model, protocol and view. It reproduces the native own-row input lookup and
@@ -257,7 +261,8 @@ Clearing the CP field restores native formatting. Wallet amounts are unchanged.
   outer lobby setup, callback forwarding, native entrance access, exact own-row
   category and identity guards, 64-bit score width, full protocol restoration,
   zero-ID context, stale responses, native source updates, account transitions,
-  live own-row refresh and recursion prevention.
+  live own-row refresh, initial zero-ID rendering with the parent timer paused,
+  nested context restoration, and recursion prevention.
 - `tests/run-profile-visual-tests.sh`: existing input and configuration helpers.
 - `tests/run-currency-display-tests.sh`: existing CP formatting regression suite.
 - `tests/run-lite-ui-tests.sh`: existing menu layout and interaction suite.

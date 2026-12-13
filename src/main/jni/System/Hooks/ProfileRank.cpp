@@ -38,11 +38,12 @@ constexpr Address detailInitRva = 0x62F9344;
 constexpr Address detailRewardsRva = 0x62F36C0;
 constexpr Address entranceSetterRva = 0x7260130;
 constexpr Address selfSetterRva = 0xB8E36C8;
+constexpr Address selfListRva = 0xABD8E44;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
     lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
-    entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810};
+    entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva};
 
 std::atomic<Request> requested{0};
 std::atomic<Request> applied{0};
@@ -62,7 +63,8 @@ InitializeView originalDetailInit = nullptr;
 Refresh originalDetailRewards = nullptr;
 EntranceSetter originalEntranceSetter = nullptr;
 SelfSetter originalSelfSetter = nullptr;
-std::array<bool, 17> installed{};
+Refresh originalSelfList = nullptr;
+std::array<bool, 18> installed{};
 
 Request EffectiveRequest() {
     return ready.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
@@ -555,6 +557,22 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
     selfStamp = {{instance, 0, source.mode}, info, tab, source};
 }
 
+void ShowSelfList(Address controller, Method method) {
+    Address view = 0, protocol = 0, info = 0;
+    int protocolId = 0, recordId = 0;
+    const bool valid = managed_read::Read(controller, 0x90, view) && view &&
+        managed_read::Read(controller, 0xA0, protocol) &&
+        managed_read::Read(protocol, 0x18, protocolId) && functions.rankId &&
+        functions.rankId(0, nullptr) == protocolId &&
+        managed_read::Read(protocol, 0x28, info) &&
+        managed_read::Read(info, 0x24, recordId) && (!recordId || recordId == protocolId);
+    // Cover the native initial own-row call even if the parent timer pauses.
+    // Context supplies only the category for this view/record pair. Other
+    // rows run through their unchanged native renderers.
+    SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0);
+    if (originalSelfList) originalSelfList(controller, method);
+}
+
 void RefreshSelf(Address detail) {
     if (selfDepth || (!(EffectiveRequest() & 1u) && !selfStamp.view.key)) return;
     Address controller = 0, view = 0, model = 0, protocol = 0, info = 0;
@@ -739,7 +757,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {detailInitRva, reinterpret_cast<void*>(&DetailInit), reinterpret_cast<void**>(&originalDetailInit)},
         {detailRewardsRva, reinterpret_cast<void*>(&DetailRewards), reinterpret_cast<void**>(&originalDetailRewards)},
         {entranceSetterRva, reinterpret_cast<void*>(&SetEntrance), reinterpret_cast<void**>(&originalEntranceSetter)},
-        {selfSetterRva, reinterpret_cast<void*>(&SetSelf), reinterpret_cast<void**>(&originalSelfSetter)}
+        {selfSetterRva, reinterpret_cast<void*>(&SetSelf), reinterpret_cast<void**>(&originalSelfSetter)},
+        {selfListRva, reinterpret_cast<void*>(&ShowSelfList), reinterpret_cast<void**>(&originalSelfList)}
     };
     bool complete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {

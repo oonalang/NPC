@@ -38,6 +38,8 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         # Native model tab getter keeps type in w1 and tab in w2.
         0xABA93D8: "f3 03 02 2a f5 03 01 2a",
         0xABA93E4: "f4 03 00 aa",
+        # Initial native list display wraps only the own-row category context.
+        0xABD8E44: "ea 0f 1c fc e9 23 01 6d fe 57 02 a9 f4 4f 03 a9",
         # Own-row source chain: protocol/view, then my_rank_info.
         0xABD90C0: "75 52 40 f9 74 4a 40 f9",
         0xABD90D0: "b5 16 40 f9",
