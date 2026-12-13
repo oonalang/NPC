@@ -417,7 +417,7 @@ int _GetCurrentWeaponBrocast(Weapon weapon) {
                 return it->second;
         }
     }
-    return orig_GetCurrentWeaponBrocast ? orig_GetCurrentWeaponBrocast(weapon) : 0;
+    return 0;
 }
 
 #define ReadInt(base, offset) (*(int *)((uintptr_t)(base) + (offset)))

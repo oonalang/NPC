@@ -41,7 +41,8 @@ struct Item {
 struct InventoryIdentity {
     std::uint32_t actor, item, virtualItem, skin, blueprint;
     bool SameInstance(const InventoryIdentity& other) const {
-        return actor == other.actor && item == other.item && virtualItem == other.virtualItem;
+        return actor == other.actor && item == other.item && virtualItem == other.virtualItem &&
+               skin == other.skin && blueprint == other.blueprint;
     }
 };
 struct Observation {
@@ -203,11 +204,13 @@ inline bool ReadInventory(void* object,InventoryIdentity& identity,Values& value
     return true;
 }
 inline Values Desired(const InventoryIdentity& identity) {
+    if (!identity.skin && !identity.blueprint) return {};
     const Binding* chosen=nullptr;
     for(const auto& row:bindings) {
         const auto& binding=row.second;
         if(std::find(binding.weapons.begin(),binding.weapons.end(),identity.item)==binding.weapons.end()) continue;
-        if(identity.blueprint && identity.blueprint!=binding.base && identity.blueprint!=binding.skin) continue;
+        if(identity.skin!=binding.skin &&
+           identity.blueprint!=binding.base && identity.blueprint!=binding.skin) continue;
         if(chosen && chosen->skin!=binding.skin) return {};
         chosen=&binding;
     }
@@ -223,12 +226,6 @@ inline void ApplyLocalInventory(void* pawn,void* inventory) {
     const auto desired=allowed?Desired(identity):Values{};
     auto previous=observations.find(inventory);
     if(previous!=observations.end() && !previous->second.identity.SameInstance(identity)) {
-        for(int kind=0;kind<3;++kind) if(current[kind]==previous->second.applied[kind] &&
-            previous->second.applied[kind]!=previous->second.original[kind]) {
-            const std::uint32_t neutral=0;
-            if(managed_read::Copy(reinterpret_cast<std::uintptr_t>(&neutral),
-                static_cast<unsigned char*>(inventory)+schemas[kind].inventoryField,sizeof(neutral))) current[kind]=0;
-        }
         observations.erase(previous);previous=observations.end();
     }
     const bool overriding=desired!=Values{};

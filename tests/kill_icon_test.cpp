@@ -88,6 +88,7 @@ int main() {
     }
     assert(constructorCalls==6);
     RegisterWeapon(100,1000,10000,{100,101},true,303);
+    assert((Desired({42,100,0,0,0}) == Values{}));
     RefreshCatalog(0);assert((bindings.at(100).values==Values{0,0,303}));
     for(int kind=0;kind<3;++kind) Put(configs[kind],schemas[kind].id,chosen[kind]);
     RefreshCatalog(.2);assert((bindings.at(100).values==Values{0,0,303}));
@@ -114,8 +115,13 @@ int main() {
     RegisterWeapon(100,1000,10000,{100,101},false);Tick();
     assert(inventory==updatedBaseline && observations.empty());
     RegisterWeapon(100,1000,10000,{100,101},true,303);Tick();
-    Put(inventory,0x10,std::uint32_t{84});Put(inventory,0x14,std::uint32_t{1000});Put(inventory,0x38,std::uint32_t{0});
-    Tick();for(int kind=0;kind<3;++kind) assert(Get<std::uint32_t>(inventory,schemas[kind].inventoryField)==0);
+    const Values knifeNative{71,72,73};
+    Put(inventory,0x10,std::uint32_t{84});Put(inventory,0x14,std::uint32_t{100});
+    Put(inventory,0x34,std::uint32_t{0});Put(inventory,0x38,std::uint32_t{0});
+    for(int kind=0;kind<3;++kind) Put(inventory,schemas[kind].inventoryField,knifeNative[kind]);
+    Tick();
+    for(int kind=0;kind<3;++kind)
+        assert(Get<std::uint32_t>(inventory,schemas[kind].inventoryField)==knifeNative[kind]);
     assert(observations.empty());
 
     const Values second{404,505,606};
