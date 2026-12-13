@@ -8,6 +8,7 @@
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "ProfileVisual.h"
+#include "../System/Hooks/CurrencyDisplay.h"
 #include "../System/Hooks/FrameRate.h"
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
@@ -56,48 +57,58 @@ inline void DrawLegendaryEmblem(ImDrawList* draw, ImVec2 center, profile_visual:
     }
 }
 
-inline void DrawProfileVisualOverlay(ImDrawList* draw, const ImVec2 display, const sConfig::sProfileVisual& config) {
-    const bool showName = config.nameEnabled && config.displayName[0];
-    const bool showRank = config.rankEnabled;
-    const bool showLevel = config.levelEnabled;
-    if (!draw || (!showName && !showRank && !showLevel) || display.x < 180.f || display.y < 100.f) return;
-    const float width = ImMin(275.f,display.x * 0.46f);
-    const float rows = (showName ? 1.f : 0.f) + (showRank ? 2.f : 0.f) + (showLevel ? 1.f : 0.f);
-    const float height = 14.f + rows * 24.f;
-    const ImVec2 top(display.x - width - 16.f,16.f);
-    draw->AddRectFilled(top,{top.x + width,top.y + height},IM_COL32(16,18,26,215),8.f);
-    draw->AddRectFilled({top.x + 10.f,top.y + 9.f},{top.x + 13.f,top.y + height - 9.f},
-                        IM_COL32(176,125,242,245),1.5f);
-    draw->PushClipRect({top.x + 20.f,top.y + 5.f},{top.x + width - 8.f,top.y + height - 5.f},true);
-    float y = top.y + 8.f;
-    if (showName) {
-        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),config.displayName);
-        y += 24.f;
+inline void DrawProfileVisualOverlay(ImDrawList* draw,const ImVec2 display,
+                                    const sConfig::sProfileVisual& config) {
+    const bool name=config.nameEnabled && config.displayName[0];
+    const bool rank=config.rankEnabled,level=config.levelEnabled;
+    if(!draw || (!name && !rank && !level) || display.x<280.f || display.y<170.f) return;
+    const float scale=ImClamp(ImMin(display.x/1280.f,display.y/720.f),.66f,1.15f);
+    const float width=320.f*scale;
+    const float height=(54.f+(name?32.f:0.f)+(rank?70.f:0.f)+(level?30.f:0.f))*scale;
+    const ImVec2 a(display.x-width-20.f*scale,68.f*scale),b(a.x+width,a.y+height);
+    draw->AddRectFilled(a,b,IM_COL32(15,20,25,238));
+    draw->AddRect(a,b,IM_COL32(125,135,140,185));
+    draw->AddRectFilled(a,ImVec2(b.x,a.y+4.f*scale),IM_COL32(239,195,53,255));
+    const ImVec2 cut[]{a,{a.x+169.f*scale,a.y},{a.x+153.f*scale,a.y+27.f*scale},{a.x,a.y+27.f*scale}};
+    draw->AddConvexPolyFilled(cut,4,IM_COL32(241,193,48,255));
+    draw->AddText(nullptr,15.f*scale,{a.x+13.f*scale,a.y+7.f*scale},
+                  IM_COL32(26,28,30,255),"RANK DATA");
+    float y=a.y+39.f*scale;
+    const float left=a.x+14.f*scale;
+    if(name) {
+        draw->AddText(nullptr,17.f*scale,{left,y},IM_COL32(246,245,237,255),config.displayName);
+        y+=32.f*scale;
     }
-    if (showRank) {
+    if(rank) {
+        char txt[96];
         const int points=profile_visual::ParsePoints(config.rankPoints);
         const auto emblem=profile_visual::EmblemFor(config.rankTier,points);
-        char text[90];
-        std::snprintf(text,sizeof(text),"%s RANK  %s%s",profile_visual::ModeName(config.rankMode),
-                      profile_visual::TierName(config.rankTier),config.topRankEnabled ? "  #1" : "");
-        draw->AddText({top.x+22.f,y},IM_COL32(240,235,255,255),text);
-        if (emblem != profile_visual::LegendaryEmblem::None && width >= 210.f)
-            DrawLegendaryEmblem(draw,{top.x+width-33.f,y+20.f},emblem);
-        y += 24.f;
-        if (emblem == profile_visual::LegendaryEmblem::TenThousand)
-            std::snprintf(text,sizeof(text),"POINTS %d  |  10K+",points);
-        else
-            std::snprintf(text,sizeof(text),"RANK POINTS  %d",points);
-        draw->AddText({top.x+22.f,y},IM_COL32(218,197,250,255),text);
-        y += 24.f;
+        std::snprintf(txt,sizeof(txt),"%s  /  %s",profile_visual::ModeName(config.rankMode),
+                      profile_visual::TierName(config.rankTier));
+        draw->AddText(nullptr,14.f*scale,{left,y},IM_COL32(250,204,71,255),txt);
+        if(emblem!=profile_visual::LegendaryEmblem::None && scale>=.85f)
+            DrawLegendaryEmblem(draw,{b.x-35.f*scale,y+19.f*scale},emblem);
+        y+=27.f*scale;
+        std::snprintf(txt,sizeof(txt),"%d RANK XP%s",points,
+                      emblem==profile_visual::LegendaryEmblem::TenThousand?"  /  10K+":"");
+        draw->AddText(nullptr,14.f*scale,{left,y},IM_COL32(240,241,237,255),txt);
+        if(config.topRankEnabled) {
+            const ImVec2 tag(b.x-62.f*scale,y-2.f*scale);
+            draw->AddRectFilled(tag,{tag.x+48.f*scale,tag.y+22.f*scale},IM_COL32(245,201,67,255));
+            draw->AddText(nullptr,13.f*scale,{tag.x+10.f*scale,tag.y+3.f*scale},IM_COL32(24,26,27,255),"#1");
+        }
+        y+=43.f*scale;
     }
-    if (showLevel) {
-        char text[36];
-        std::snprintf(text,sizeof(text),"LEVEL  %d",profile_visual::ClampLevel(config.level));
-        draw->AddText({top.x + 22.f,y},IM_COL32(240,235,255,255),text);
+    if(level) {
+        char txt[48];
+        std::snprintf(txt,sizeof(txt),"PLAYER LEVEL    %d",profile_visual::ClampLevel(config.level));
+        draw->AddLine({left,y-4.f*scale},{b.x-12.f*scale,y-4.f*scale},
+                      IM_COL32(126,137,141,140),scale);
+        draw->AddText(nullptr,13.f*scale,{left,y},IM_COL32(238,239,235,255),txt);
     }
-    draw->PopClipRect();
+    draw->AddRectFilled({a.x,b.y-4.f*scale},{a.x+44.f*scale,b.y},IM_COL32(239,195,53,255));
 }
+
 
 enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
 struct State {
@@ -917,6 +928,18 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         if (Config.ProfileVisual.levelEnabled)
                             lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
                         Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
+                        ImGui::Separator();
+                        ImGui::TextUnformatted("Cod Points (client-side)");
+                        Input("CP value",Config.ProfileVisual.cpAmount,sizeof(Config.ProfileVisual.cpAmount),
+                              ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
+                        if(Config.ProfileVisual.cpAmount[0]) {
+                            std::uint64_t parsed=0;
+                            if(!currency_display::Parse(Config.ProfileVisual.cpAmount,parsed))
+                                ImGui::TextDisabled("Invalid CP value. Use digits only.");
+                            else if(currency_display::available.load(std::memory_order_acquire))
+                                ImGui::TextDisabled("CP display active. Clear field to restore.");
+                            else ImGui::TextDisabled("CP text hook pending.");
+                        } else ImGui::TextDisabled("Empty = native CP display.");
                         if (Config.ProfileVisual.rankEnabled || Config.ProfileVisual.levelEnabled || Config.ProfileVisual.nameEnabled)
                             ImGui::TextDisabled("Local overlay only. Does not change account or leaderboard data.");
                     });

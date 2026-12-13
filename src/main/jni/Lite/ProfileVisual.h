@@ -69,18 +69,19 @@ inline bool DecodeName(const std::string& value, char (&buffer)[40]) noexcept {
         return true;
     }
     if (value.size() % 2 || value.size() > 78 || value.empty()) return false;
-    std::string decoded;
-    try {
-        decoded.reserve(value.size() / 2);
-        for (std::size_t i = 0; i < value.size(); i += 2) {
-            const int high = HexDigit(value[i]), low = HexDigit(value[i+1]);
-            if (high < 0 || low < 0 || (high == 0 && low == 0)) return false;
-            decoded.push_back(static_cast<char>(high * 16 + low));
-        }
-    } catch (...) {
-        return false;
+    char decoded[40]{};
+    const std::size_t length=value.size()/2;
+    for(std::size_t i=0;i<length;++i) {
+        const int high=HexDigit(value[i*2]),low=HexDigit(value[i*2+1]);
+        if(high<0 || low<0 || (high==0 && low==0)) return false;
+        decoded[i]=static_cast<char>(high*16+low);
     }
-    CopyName(buffer,decoded);
+    std::size_t out=0;
+    for(std::size_t i=0;i<length;++i) {
+        const unsigned char byte=static_cast<unsigned char>(decoded[i]);
+        if(byte>=32 && byte!=127) buffer[out++]=decoded[i];
+    }
+    buffer[out]=0;
     return true;
 }
 enum class LegendaryEmblem : unsigned char { None, Standard, TenThousand };

@@ -39,6 +39,7 @@
 #include "CaptureOverlay/HideRecord.h"
 #include "Lite/Fonts.h"
 #include "Lite/Menu.h"
+#include "System/Hooks/CurrencyDisplay.h"
 #include "Lite/NativeBackend.h"
 #include "Lite/FrostedSidebar.h"
 #include "Lite/TouchInput.h"
@@ -340,6 +341,11 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
+    std::uint64_t cpValue=0;
+    const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
+        currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
+    currency_display::Publish(cpRequested,cpValue);
+    if(cpRequested && !currency_display::available.load(std::memory_order_acquire)) Init_Thread2();
     if (ready && features)
         lite_ui::DrawProfileVisualOverlay(ImGui::GetForegroundDrawList(),io.DisplaySize,Config.ProfileVisual);
     lite_video::EndFrame();
@@ -408,9 +414,11 @@ void Init_Thread2()
             pickup::Install(base,install);
             if(hitbox::Read().enabled) hitbox::Install(base,install);
             if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
+            const bool cpReady=!currency_display::requested.load(std::memory_order_acquire) ||
+                currency_display::Install(base);
             if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
                 (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
-                !red_wallhack::NeedsProbe()) break;
+                !red_wallhack::NeedsProbe() && cpReady) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;

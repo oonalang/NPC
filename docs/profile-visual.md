@@ -35,3 +35,37 @@ the official game badge texture. It has no effect on CODM's built-in rank sprite
 The separate Top 5,000 status in CODM depends on actual leaderboard placement,
 not a fixed point threshold. The manually controlled #1 text is independent
 and does not change the emblem automatically.
+
+## CODM-inspired display and CP text override
+
+The ranked preview now uses an angular, gold-on-slate rank-data presentation
+rather than the earlier purple floating badge. It keeps custom name, MP/BR,
+rank tier, exact rank XP, manually chosen #1 label, level and the 10,000-point
+Legendary emblem threshold. The icon is still a simplified vector badge, not
+the game's original sprite or an exact 1:1 reconstruction of all profile screens.
+
+The same `Skins > Category` panel also provides a Cod Points number field
+ported from `SHAIII/OPTIMIZED`'s client-only CP display implementation.
+It starts empty/off after every process restart and is not saved to INI/JSON;
+clearing the field restores native CP formatting. Values 0 through
+18,446,744,073,709,551,615 can be displayed. Invalid and overflowing
+values never enable the override. A CP change appears when the game's UI
+next requests formatted currency text; it is not guaranteed on every screen.
+
+The CP hooks replace only formatted text produced by
+`GameBase.LocalPlayerDataStore.get_DiamondNumFormat()` (RVA `0x5BA329C`)
+and `get_PlayerCurrentDiamondFormated()` (RVA `0x5BA3824`).
+They use validated native `System.String.InternalAllocateStr`
+(`0x51B8078`; allocator branch target `0x34197C0`) on the game
+thread. Their original-call, access, build ID and native instruction
+fingerprint checks come from the `SHAIII/OPTIMIZED` implementation,
+which uses the same recorded 1.6.59 library build ID as this repository.
+The profile features do not alter wallet amounts, purchases, matchmaking
+or server data.
+
+Risk assessment: local rank ImDrawList art **LOW**; CP formatter **MEDIUM**
+because hook installation and managed string allocation depend on native ABI,
+method fingerprints and timing. An unrecognized build falls back to native
+text. The imported CP regression test is
+`tests/run-currency-display-tests.sh`. Full NDK compilation and
+device validation are still required.

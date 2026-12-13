@@ -252,6 +252,7 @@ sColorsESPBOT sColorsESPBOT{0};
         bool topRankEnabled = false;
         char rankPoints[12] = "10000";
         char displayName[40] = "PLAYER";
+        char cpAmount[21]{};
     };
     sProfileVisual ProfileVisual{};
 
