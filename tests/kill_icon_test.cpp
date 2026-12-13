@@ -93,6 +93,8 @@ int main() {
     for(int kind=0;kind<3;++kind) Put(configs[kind],schemas[kind].id,chosen[kind]);
     RefreshCatalog(.2);assert((bindings.at(100).values==Values{0,0,303}));
     RefreshCatalog(.6);assert(bindings.at(100).values==chosen);
+    assert((Desired({42,100,0,1000,0}) == chosen));
+    assert((Desired({42,100,0,0,1000}) == chosen));
     Put(weapons,0x18,std::size_t{4097});RefreshCatalog(1.2);
     assert(catalog[0].empty() && catalog[1].size()==1 && catalog[2].size()==1);
     assert((bindings.at(100).values==Values{0,202,303}));
@@ -116,7 +118,7 @@ int main() {
     assert(inventory==updatedBaseline && observations.empty());
     RegisterWeapon(100,1000,10000,{100,101},true,303);Tick();
     const Values knifeNative{71,72,73};
-    Put(inventory,0x10,std::uint32_t{84});Put(inventory,0x14,std::uint32_t{100});
+    Put(inventory,0x14,std::uint32_t{100});
     Put(inventory,0x34,std::uint32_t{0});Put(inventory,0x38,std::uint32_t{0});
     for(int kind=0;kind<3;++kind) Put(inventory,schemas[kind].inventoryField,knifeNative[kind]);
     Tick();
