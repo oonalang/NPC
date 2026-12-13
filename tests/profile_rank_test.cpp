@@ -22,6 +22,7 @@ constexpr Address lobbyMpRva = 0x72601DC, lobbyBrRva = 0x7260B0C;
 constexpr Address detailMpRva = 0x62FCAD8, detailBrRva = 0x62FE4A4;
 constexpr Address roomRva = 0x67E60C4, timerRva = 0x62EE6D4;
 constexpr Address lobbyFxRva = 0x72614B8, detailFxRva = 0x6303330;
+constexpr Address rewardRva = 0x62F36C0;
 constexpr Address detailMpIconRva = 0x63029BC, detailBrIconRva = 0x63048A8, detailInitRva = 0x62F9344;
 
 namespace {
@@ -32,8 +33,13 @@ bool lobbyUsesCachedStores = false;
 bool publishDuringRender = false;
 bool nativeUiInvokesFx = false;
 bool nativeFxInvokesBadge = false;
+bool nativeUiInvokesRewards = false, nativeInitInvokesRewards = false;
+bool publishDuringRewards = false, rewardsReenterBadge = false;
+bool historyServerUpdate = false;
 int hookCalls = 0, lookupCalls = 0, lobbyCalls = 0, detailCalls = 0, pulses = 0;
 int lobbyFxCalls = 0, detailFxCalls = 0, iconCalls = 0, initCalls = 0;
+int rewardCalls = 0, rewardMode = 0;
+Method lastRewardMethod = nullptr;
 unsigned assetEpoch = 0;
 int lastScore = -1, lastSeason = -1;
 Method lastMethod = nullptr;
@@ -50,7 +56,8 @@ std::array<unsigned char, 0xE8> entrance{};
 std::array<unsigned char, 0x80> mpConfig{}, brConfig{}, staleConfig{};
 std::array<unsigned char, 32> nativeAssets{};
 struct Pair { int rank, score; } rendered{}, renderedLocal{};
-Pair fxRank{}, entranceRank{};
+Pair fxRank{}, entranceRank{}, rewardCurrent{}, rewardHistory{};
+std::array<bool, 4> visibleMilestones{};
 
 template<class T> void Put(Address object, std::size_t offset, T value) {
     std::memcpy(reinterpret_cast<void*>(object + offset), &value, sizeof(value));
@@ -144,10 +151,12 @@ void LobbyBr(Address object, Method method) {
 void DetailMp(Address object, Method method) {
     ++detailCalls; Observe(Get<Address>(object, 0x128), 0, method);
     if (nativeUiInvokesFx) UiHook(detailFxRva)(object, nullptr);
+    if (nativeUiInvokesRewards) UiHook(rewardRva)(object, nullptr);
 }
 void DetailBr(Address object, Method method) {
     ++detailCalls; Observe(Get<Address>(object, 0x130), 1, method);
     if (nativeUiInvokesFx) UiHook(detailFxRva)(object, nullptr);
+    if (nativeUiInvokesRewards) UiHook(rewardRva)(object, nullptr);
 }
 void ObserveFx(Address store, int mode, Method method) {
     fxRank = Get<Pair>(store, mode == 1 ? 0x18 : 0x38);
@@ -177,6 +186,31 @@ void DetailIcon(Address object, Address config, Method method) {
     iconEffect = config ? Get<Address>(config, 0x50) : 0;
     lastIconMethod = method;
 }
+void BestRewards(Address object, Method method) {
+    assert(object == At(detail));
+    ++rewardCalls; lastRewardMethod = method;
+    rewardMode = Get<int>(object, 0x98);
+    if (rewardMode != 1 && rewardMode != 2) return;
+    const int mode = rewardMode - 1;
+    const auto store = Get<Address>(object, mode == 1 ? 0x130 : 0x128);
+    rewardCurrent = Get<Pair>(store, mode == 1 ? 0x18 : 0x38);
+    rewardHistory = Get<Pair>(store, mode == 1 ? 0x2C : 0xA0);
+    // The real GetAllBestRewardsConfig computes IsGot from this comparison.
+    // These are view milestones, with no reward claim or inventory callback.
+    constexpr std::array<int, 4> levels{10, 20, 30, 35};
+    for (std::size_t i = 0; i < levels.size(); ++i)
+        visibleMilestones[i] = levels[i] <= rewardHistory.rank;
+    if (publishDuringRewards) {
+        publishDuringRewards = false;
+        profile_rank::Publish(true, 0, 24000);
+    }
+    if (rewardsReenterBadge) {
+        rewardsReenterBadge = false;
+        UiHook(mode == 1 ? detailBrRva : detailMpRva)(object, nullptr);
+        assert(Get<Pair>(store, mode == 1 ? 0x2C : 0xA0).score == rewardHistory.score);
+    }
+    if (historyServerUpdate) Put(store, mode == 1 ? 0x2C : 0xA0, Pair{41, 31000});
+}
 void DetailInit(Address object, int type, Method method) {
     ++initCalls; lastInitMethod = method;
     Put(object, 0x98, type);
@@ -185,6 +219,7 @@ void DetailInit(Address object, int type, Method method) {
         // stores. Observe them before invoking any badge/FX refresh.
         entranceRank = Get<Pair>(Get<Address>(object, type == 1 ? 0x128 : 0x130), type == 1 ? 0x38 : 0x18);
         UiHook(type == 1 ? detailMpRva : detailBrRva)(object, method);
+        if (nativeInitInvokesRewards) UiHook(rewardRva)(object, nullptr);
     }
 }
 void Pulse(Address object, Method method) {
@@ -202,6 +237,8 @@ void ResetStores() {
     Put(At(detail), 0x128, At(mp));
     Put(At(detail), 0x130, At(br));
     Put(At(detail), 0x98, 1);
+    Put(At(detail), 0x9C, 4u);
+    Put(At(detail), 0xA4, 7u);
     Put(At(room), 0x98, At(view));
     Put(At(view), 0x2E8, At(entrance));
     Put(At(entrance), 0xB0, 1);
@@ -211,8 +248,12 @@ void ResetStores() {
     Put(At(local), 0x27C, Pair{10, 2800});
     Put(At(mp), 0x88, 4u);
     Put(At(br), 0x20, 7u);
+    Put(At(mp), 0xA0, Pair{20, 5087});
+    Put(At(br), 0x2C, Pair{10, 2800});
 }
 void AssertNativeStores() {
+    assert(Get<Pair>(At(mp), 0xA0).rank == 20 && Get<Pair>(At(mp), 0xA0).score == 5087);
+    assert(Get<Pair>(At(br), 0x2C).rank == 10 && Get<Pair>(At(br), 0x2C).score == 2800);
     assert(Get<Pair>(At(mp), 0x38).rank == 20 && Get<Pair>(At(mp), 0x38).score == 5087);
     assert(Get<Pair>(At(br), 0x18).rank == 10 && Get<Pair>(At(br), 0x18).score == 2800);
     assert(Get<Pair>(At(local), 0x26C).score == 5087 && Get<Pair>(At(local), 0x27C).score == 2800);
@@ -224,9 +265,9 @@ void Publish(bool enabled, int mode, int score) {
 
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
-    assert(address == base && count == 22 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
+    assert(address == base && count == 23 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
-        rvas[18] == detailBrIconRva && rvas[19] == detailInitRva);
+        rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva);
     failure = unsupported ? "Unsupported game library build ID" : verified ? nullptr : "Waiting for game library";
     return verified && !unsupported;
 }
@@ -249,6 +290,7 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
         case detailMpIconRva: *original = reinterpret_cast<void*>(DetailIcon); break;
         case detailBrIconRva: *original = reinterpret_cast<void*>(DetailIcon); break;
         case detailInitRva: *original = reinterpret_cast<void*>(DetailInit); break;
+        case rewardRva: *original = reinterpret_cast<void*>(BestRewards); break;
         default: assert(false && "Do not patch the tiny getters or the level getter for rank-only display");
     }
     if (rva == detailBrRva && failHook) return -1;
@@ -267,13 +309,13 @@ int main() {
     unsupported = true;
     assert(!profile_rank::Install(base, &functions) && profile_display::State() == Status::Unsupported);
     unsupported = false; verified = true;
-    assert(!profile_rank::Install(base, &functions) && hookCalls == 14 && profile_display::State() == Status::HookFailed);
-    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 14);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 15 && profile_display::State() == Status::HookFailed);
+    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 15);
     failHook = false;
-    assert(profile_rank::Install(base, &functions) && hookCalls == 15);
-    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 15);
-    assert(!profile_display::Install(base + 4096) && hookCalls == 15);
-    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 14);
+    assert(profile_rank::Install(base, &functions) && hookCalls == 16);
+    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 16);
+    assert(!profile_display::Install(base + 4096) && hookCalls == 16);
+    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 15);
 
     const Method metadata = &functions;
     const auto nativeLocal = local;
@@ -518,6 +560,161 @@ int main() {
     assert(iconCalls > 0 && initCalls > 0 && lobbyFxCalls > 0 && detailFxCalls > 0);
     AssertNativeStores();
     std::puts("Rank FX: native animation/effect config, 10K transition, MP/BR isolation, separate FX callbacks, FX-only disable restoration, live asset refresh, coherent nested edits, preserved entrance parameters and no idle animation replay passed");
+
+    // Reproduce the separate reward view's season-highest-level reads.
+    ResetStores();
+    Publish(true, 0, 10000);
+    const auto rewardNativeMp = mp, rewardNativeBr = br;
+    const auto rewardNativeLocal = local;
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.rank == 35 && rewardCurrent.score == 10000);
+    assert(rewardHistory.rank == 35 && rewardHistory.score == 10000);
+    assert((visibleMilestones == std::array<bool, 4>{true, true, true, true}));
+    assert(lastRewardMethod == metadata);
+    assert(mp == rewardNativeMp && br == rewardNativeBr && local == rewardNativeLocal);
+    AssertNativeStores();
+
+    // Live edits rebuild the reward view once, then leave it idle.
+    Publish(true, 0, 9999);
+    const auto beforeRewardEdit = rewardCalls;
+    UiHook(timerRva)(At(detail), metadata);
+    assert(rewardCalls == beforeRewardEdit + 1 && rewardCurrent.score == 9999);
+    assert(rewardHistory.rank == 34 && rewardHistory.score == 9999);
+    assert((visibleMilestones == std::array<bool, 4>{true, true, true, false}));
+    UiHook(timerRva)(At(detail), metadata);
+    assert(rewardCalls == beforeRewardEdit + 1);
+    Publish(false, 0, 9999);
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardEdit + 2 && rewardHistory.rank == 20 && rewardHistory.score == 5087);
+    assert((visibleMilestones == std::array<bool, 4>{true, true, false, false}));
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardEdit + 2);
+    AssertNativeStores();
+
+    // Season history legitimately exceeds current points after losing rank.
+    Put(At(mp), 0xA0, Pair{40, 30000});
+    const auto higherHistoryMp = mp;
+    Publish(true, 0, 10000);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.score == 10000 && rewardHistory.rank == 40 && rewardHistory.score == 30000);
+    assert(mp == higherHistoryMp);
+    ResetStores();
+    historyServerUpdate = true;
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(Get<Pair>(At(mp), 0xA0).rank == 41 && Get<Pair>(At(mp), 0xA0).score == 31000);
+    historyServerUpdate = false;
+    ResetStores();
+
+    // The other mode and historical-season screens keep their native data.
+    Publish(true, 0, 10000);
+    Put(At(detail), 0x98, 2);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardMode == 2 && rewardCurrent.score == 2800 && rewardHistory.rank == 10);
+    Publish(true, 1, 23000);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.rank == 78 && rewardCurrent.score == 23000);
+    assert(rewardHistory.rank == 78 && rewardHistory.score == 23000);
+    AssertNativeStores();
+    Put(At(detail), 0xA8, 2);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.score == 2800 && rewardHistory.score == 2800);
+    Put(At(detail), 0xA8, 0);
+    Put(At(detail), 0xA4, 6u);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.score == 2800 && rewardHistory.rank == 10);
+    Put(At(detail), 0x98, 3);
+    const auto beforeRewardDmz = lookupCalls;
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardMode == 3 && lookupCalls == beforeRewardDmz);
+    ResetStores();
+    Publish(true, 0, 10000);
+    Put(At(detail), 0xA0, 2);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.score == 5087 && rewardHistory.score == 5087);
+    ResetStores();
+
+    // Leaving a projected current-season strip must discard its old visual
+    // milestones even after the controller starts showing another season.
+    Publish(true, 0, 10007);
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardHistory.score == 10007);
+    Put(At(detail), 0xA0, 2);
+    Publish(false, 0, 10007);
+    const auto beforeHistoricalDisable = rewardCalls;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeHistoricalDisable + 1);
+    assert(rewardCurrent.score == 5087 && rewardHistory.score == 5087);
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeHistoricalDisable + 1);
+    ResetStores();
+    Publish(true, 0, 10008);
+    UiHook(rewardRva)(At(detail), metadata);
+    Put(At(detail), 0x9C, 3u);
+    const auto beforeRewardSeasonChange = rewardCalls;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardSeasonChange + 1 && rewardHistory.score == 5087);
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardSeasonChange + 1);
+    ResetStores();
+    Publish(true, 0, 10009);
+    UiHook(rewardRva)(At(detail), metadata);
+    Put(At(detail), 0x98, 3);
+    const auto beforeRewardDmzSwitch = rewardCalls;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardDmzSwitch + 1 && rewardMode == 3);
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardDmzSwitch + 1);
+    ResetStores();
+
+    // A cold lookup leaves native milestones and retries on the next pulse.
+    Publish(true, 0, 10001);
+    configReady = false;
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCurrent.score == 5087 && rewardHistory.rank == 20);
+    configReady = true;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCurrent.score == 10001 && rewardHistory.score == 10001);
+    AssertNativeStores();
+    license_test::allowed = false;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardHistory.rank == 20 && rewardHistory.score == 5087);
+    license_test::allowed = true;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardHistory.score == 10001);
+    Publish(false, 0, 10001);
+    Publish(true, 0, 10001);
+    const auto beforeRewardToggle = rewardCalls;
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCalls == beforeRewardToggle + 1 && rewardHistory.score == 10001);
+
+    // Native badge and initial-view rebuilds already invoke the same reward
+    // path. Avoid issuing a second rebuild after either native callback.
+    nativeUiInvokesRewards = true;
+    Publish(true, 0, 10002);
+    const auto beforeNativeReward = rewardCalls;
+    UiHook(detailMpRva)(At(detail), metadata);
+    assert(rewardCalls == beforeNativeReward + 1 && rewardHistory.score == 10002);
+    nativeUiInvokesRewards = false;
+    nativeInitInvokesRewards = true;
+    Publish(true, 0, 10003);
+    const auto beforeInitialReward = rewardCalls;
+    initialize(At(detail), 1, metadata);
+    assert(rewardCalls == beforeInitialReward + 1 && rewardHistory.score == 10003);
+    nativeInitInvokesRewards = false;
+
+    // Publishing during reward construction cannot mix two requested ranks.
+    Publish(true, 0, 10004);
+    publishDuringRewards = true;
+    rewardsReenterBadge = true;
+    const auto beforeNestedReward = rewardCalls;
+    UiHook(rewardRva)(At(detail), metadata);
+    assert(rewardCalls == beforeNestedReward + 1 && rewardCurrent.score == 10004 && rewardHistory.score == 10004);
+    assert(rendered.score == 10004);
+    UiHook(timerRva)(At(detail), nullptr);
+    assert(rewardCurrent.score == 24000 && rewardHistory.score == 24000);
+    AssertNativeStores();
+    assert(mp == rewardNativeMp && br == rewardNativeBr && local == rewardNativeLocal);
+    std::puts("Rank rewards: current-season native milestones, scoped history, higher historical progress, MP/BR and historical isolation, live refresh, disable, access loss, lookup retry, nested publication and duplicate rebuild prevention passed");
 
     Publish(false, 0, 0);
     std::thread publisher([] {

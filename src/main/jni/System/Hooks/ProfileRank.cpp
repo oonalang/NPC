@@ -33,10 +33,11 @@ constexpr Address detailFxRva = 0x6303330;
 constexpr Address detailMpIconRva = 0x63029BC;
 constexpr Address detailBrIconRva = 0x63048A8;
 constexpr Address detailInitRva = 0x62F9344;
+constexpr Address detailRewardsRva = 0x62F36C0;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
-    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708};
+    lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva};
 
 std::atomic<Request> requested{0};
 std::atomic<Request> applied{0};
@@ -53,7 +54,8 @@ Refresh originalRoomRefresh = nullptr, originalDetailTimer = nullptr;
 Refresh originalLobbyFx = nullptr, originalDetailFx = nullptr;
 IconSetter originalDetailMpIcon = nullptr, originalDetailBrIcon = nullptr;
 InitializeView originalDetailInit = nullptr;
-std::array<bool, 14> installed{};
+Refresh originalDetailRewards = nullptr;
+std::array<bool, 15> installed{};
 
 Request EffectiveRequest() {
     return ready.load(std::memory_order_acquire) && license::Allows(license::Capability::Features)
@@ -120,7 +122,7 @@ public:
             applied.compare_exchange_strong(previousApplied, 0, std::memory_order_release);
         }
     }
-    bool Save(Address object, std::size_t offset) {
+    bool Save(Address object, std::size_t offset, const RankPair* replacement = nullptr) {
         if (!object || !resolvedRank) return false;
         for (std::size_t i = 0; i < count; ++i) {
             auto& field = saved[i];
@@ -137,7 +139,7 @@ public:
         if (count == saved.size()) return false;
         RankPair native{};
         if (!managed_read::Read(object, offset, native)) return false;
-        const RankPair shown{resolvedRank, Points(key)};
+        const RankPair shown = replacement ? *replacement : RankPair{resolvedRank, Points(key)};
         if (!managed_read::Copy(reinterpret_cast<Address>(&shown),
                 reinterpret_cast<void*>(object + offset), sizeof(shown))) return false;
         saved[count++] = {object + offset, native, shown};
@@ -181,6 +183,18 @@ public:
         if (!local) managed_read::Read(manager, 0x70, local);
         Local(local);
     }
+    bool History() {
+        if (!enabled || !projected || !ladderStore) return false;
+        const auto offset = mode == 1 ? 0x2Cu : 0xA0u;
+        RankPair native{};
+        if (!managed_read::Read(ladderStore, offset, native)) return false;
+        // A season's historical best cannot decrease when the current rank
+        // decreases. This affects the display list built within this scope.
+        const RankPair shown{
+            native.rank > resolvedRank ? native.rank : resolvedRank,
+            native.score > Points(key) ? native.score : Points(key)};
+        return Save(ladderStore, offset, &shown);
+    }
     Address Config() const { return projected ? configuration : 0; }
     void Reapply() {
         for (std::size_t i = 0; i < count; ++i)
@@ -218,7 +232,7 @@ struct Stamp {
         return instance != object || mode != target || key != desired;
     }
 };
-thread_local Stamp lobbyStamp, detailStamp;
+thread_local Stamp lobbyStamp, detailStamp, rewardStamp;
 
 struct EffectStamp {
     Stamp view;
@@ -245,7 +259,7 @@ struct EffectStamp {
     }
 };
 thread_local EffectStamp lobbyEffects, detailEffects;
-thread_local unsigned lobbyEffectDepth = 0, detailEffectDepth = 0;
+thread_local unsigned lobbyEffectDepth = 0, detailEffectDepth = 0, rewardDepth = 0;
 
 struct EffectCall {
     unsigned& depth;
@@ -325,6 +339,53 @@ void DetailMpIcon(Address instance, Address config, Method method) {
 void DetailBrIcon(Address instance, Address config, Method method) {
     DetailIcon(instance, config, method, 1, originalDetailBrIcon);
 }
+bool CurrentRewardSeason(Address instance, int mode) {
+    unsigned season = 0;
+    int state = 0;
+    if (!managed_read::Read(instance, mode == 1 ? 0xA4 : 0x9C, season) ||
+        !managed_read::Read(instance, mode == 1 ? 0xA8 : 0xA0, state) ||
+        !season || state == 2) return false;
+    const auto getter = mode == 1 ? functions.detailBrStore : functions.detailMpStore;
+    const auto seasonGetter = mode == 1 ? functions.brSeason : functions.mpSeason;
+    const Address store = getter ? getter(instance, nullptr) : 0;
+    return store && seasonGetter && seasonGetter(store, nullptr) == season;
+}
+
+void DetailRewards(Address instance, Method method) {
+    EffectCall call(rewardDepth);
+    int type = 0;
+    if (!managed_read::Read(instance, 0x98, type) || (type != 1 && type != 2) ||
+        !CurrentRewardSeason(instance, type - 1)) {
+        rewardStamp = {};
+        if (originalDetailRewards) originalDetailRewards(instance, method);
+        return;
+    }
+    Projection projection(type - 1);
+    PrepareDetail(projection, instance);
+    const bool history = projection.History();
+    if (originalDetailRewards) originalDetailRewards(instance, method);
+    if (!projection.enabled || (projection.projected && history))
+        rewardStamp = {instance, projection.enabled ? projection.key : 0, type - 1};
+    else rewardStamp = {};
+}
+
+void RefreshRewards(Address instance, Projection& projection) {
+    int type = 0;
+    if (!managed_read::Read(instance, 0x98, type) || type != projection.mode + 1) return;
+    const bool currentSeason = CurrentRewardSeason(instance, projection.mode);
+    const bool restore = rewardStamp.instance == instance && rewardStamp.key &&
+        (!projection.enabled || !currentSeason);
+    if (rewardDepth || !originalDetailRewards ||
+        (!restore && ((projection.enabled && !projection.projected) ||
+            (!projection.enabled && !rewardStamp.key) ||
+            !rewardStamp.Dirty(instance, projection.mode, projection.enabled ? projection.key : 0) ||
+            !currentSeason))) return;
+    // Rebuild the native visual milestone list inside its own history scope.
+    // Claim handlers, account reward flags and inventory are not modified.
+    projection.Reapply();
+    if (restore || !projection.enabled || projection.projected) DetailRewards(instance, nullptr);
+}
+
 void DetailInit(Address instance, int type, Method method) {
     if (type != 1 && type != 2) {
         if (originalDetailInit) originalDetailInit(instance, type, method);
@@ -334,7 +395,11 @@ void DetailInit(Address instance, int type, Method method) {
     PrepareDetail(projection, instance);
     // Let InitView compute its own entrance-animation parameters while the
     // matching rank is visible, rather than guessing level/sublevel arguments.
-    if (originalDetailInit) originalDetailInit(instance, type, method);
+    {
+        EffectCall initializing(rewardDepth);
+        if (originalDetailInit) originalDetailInit(instance, type, method);
+    }
+    RefreshRewards(instance, projection);
 }
 
 Request Desired(int mode) {
@@ -360,6 +425,7 @@ void Detail(Address instance, Method method, int mode, Refresh original) {
     Projection projection(mode);
     PrepareDetail(projection, instance);
     if (original) original(instance, method);
+    RefreshRewards(instance, projection);
     int type = 0;
     if (managed_read::Read(instance, 0x98, type) && type == mode + 1)
         RefreshEffects(instance, projection, originalDetailFx, detailEffects, detailEffectDepth);
@@ -392,15 +458,23 @@ void RoomRefresh(Address instance, Method method) {
 }
 void DetailTimer(Address instance, Method method) {
     if (originalDetailTimer) originalDetailTimer(instance, method);
-    if (!(EffectiveRequest() & 1u) && !detailStamp.key && !detailEffects.view.key) return;
+    if (!(EffectiveRequest() & 1u) && !detailStamp.key && !detailEffects.view.key && !rewardStamp.key) return;
     int type = 0;
-    if (!managed_read::Read(instance, 0x98, type) || (type != 1 && type != 2)) return;
-    // ERankDetailType has the same MP/BR values; DMZ is left alone.
+    if (!managed_read::Read(instance, 0x98, type)) return;
+    if (type != 1 && type != 2) {
+        if (rewardStamp.instance == instance && rewardStamp.key)
+            DetailRewards(instance, nullptr);
+        return;
+    }
+    // ERankDetailType has the same MP/BR values.
     const int mode = type - 1;
     const auto desired = Desired(mode);
     if (detailStamp.Dirty(instance, mode, desired) ||
         (desired && detailEffects.view.Dirty(instance, mode, desired)) ||
-        (!desired && detailEffects.view.key)) {
+        (!desired && detailEffects.view.key) ||
+        (CurrentRewardSeason(instance, mode)
+            ? ((desired && rewardStamp.Dirty(instance, mode, desired)) || (!desired && rewardStamp.key))
+            : (rewardStamp.instance == instance && rewardStamp.key))) {
         if (mode == 1) DetailBr(instance, nullptr);
         else DetailMp(instance, nullptr);
     }
@@ -494,7 +568,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {detailFxRva, reinterpret_cast<void*>(&DetailFx), reinterpret_cast<void**>(&originalDetailFx)},
         {detailMpIconRva, reinterpret_cast<void*>(&DetailMpIcon), reinterpret_cast<void**>(&originalDetailMpIcon)},
         {detailBrIconRva, reinterpret_cast<void*>(&DetailBrIcon), reinterpret_cast<void**>(&originalDetailBrIcon)},
-        {detailInitRva, reinterpret_cast<void*>(&DetailInit), reinterpret_cast<void**>(&originalDetailInit)}
+        {detailInitRva, reinterpret_cast<void*>(&DetailInit), reinterpret_cast<void**>(&originalDetailInit)},
+        {detailRewardsRva, reinterpret_cast<void*>(&DetailRewards), reinterpret_cast<void**>(&originalDetailRewards)}
     };
     bool complete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {

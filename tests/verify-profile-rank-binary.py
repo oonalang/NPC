@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check rank lookup ABI and singleton metadata references in the supplied ELF."""
+"""Check rank lookup ABI, singleton references and reward display in the ELF."""
 import argparse
 import mmap
 import struct
@@ -26,6 +26,12 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         # Native detail accessor metadata initialization and generic singleton.
         0x62EC7EC: "a8 4f 04 d0 08 ed 41 f9 00 01 40 b9 3e 3e 42 97",
         0x62EC80C: "c8 39 04 d0 08 a1 41 f9 01 01 40 f9 bc a7 cc 95",
+        # Reward display builder, historical-best getters and visual IsGot tests.
+        0x62F36C0: "ff 03 02 d1 fd 7b 02 a9 fc 6f 03 a9 fa 67 04 a9",
+        0x7CB4FA8: "00 a0 40 b9 c0 03 5f d6 00 a4 40 b9 c0 03 5f d6",
+        0x814A018: "18 2b 40 b9 00 03 00 b4 1f 03 14 6b 62 03 40 f9 e1 c7 9f 1a 33 0d 66 95",
+        0xA2FC2C4: "18 27 40 b9 00 03 00 b4 1f 03 14 6b 62 03 40 f9 e1 c7 9f 1a 88 44 df 94",
+        0x62F42D4: "e0 03 13 aa e1 03 14 aa e2 03 15 2a 23 00 80 52 e4 03 1f aa 27 6a 58 95",
         # Singleton uses x1 as MethodInfo.
         0xD616718: "f3 03 01 aa",
     }
@@ -38,5 +44,5 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
     assert (0x62EC000 + 141795328 + 832) == 0xEA26340
     for address in [0xECE23D8, 0xEA26340]:
         read(address, 8)
-print("Verified MP/BR score and season registers, singleton MethodInfo argument, and metadata references.")
+print("Verified MP/BR score and season registers, singleton MethodInfo argument, metadata references, and reward display anchors.")
 print("Phone rendering and runtime asset loading still require device verification.")

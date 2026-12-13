@@ -3,7 +3,7 @@
 In **Skins > Category**, enable **Rank display**, choose Multiplayer or Battle
 Royale, and enter exact points (0–9,999,999). The selected mode's lobby rank
 card and Ranked screen use their own native badge, tier name, points,
-progress controls and rank effects. There is no drawn replacement badge or
+progress controls, reward milestone strip and rank effects. There is no drawn replacement badge or
 profile preview.
 Changes repaint on the native lobby/Ranked refresh callback. If that screen is
 closed or its timer is paused, reopen it. The other mode and DMZ stay native.
@@ -91,6 +91,7 @@ provided for this fix. SHA-256:
 | `RankDetailWindowControllerNew.SetSpvpRankIcon` | `0x63029BC` |
 | `RankDetailWindowControllerNew.SetBrRankIcon` | `0x63048A8` |
 | `RankDetailWindowControllerNew.InitView` | `0x62F9344` |
+| `RankDetailWindowControllerNew.SetBestRewards` | `0x62F36C0` |
 
 | Called method | RVA |
 | --- | --- |
@@ -143,6 +144,41 @@ RVAs. The complete lobby method body and runtime asset behavior remain
 unverified. These changes require a fresh phone test before claiming the
 visual mismatch is resolved.
 
+## Reward milestone strip
+
+The next phone test confirmed the Ranked badge, name and gold glow. It also
+showed that the reward strip still reflected Master II. The lobby card and
+leaderboard self row also remained at the native Master II / 5,087. This
+revision addresses the reward strip. Those other display paths still need
+device investigation.
+
+The native `SetBestRewards` method builds a separate
+`List<RankRewardProgressData>`. Both MP and BR
+`GetAllBestRewardsConfig` implementations calculate visual `IsGot` values by
+comparing each config's level with the season's historical highest level.
+Those comparisons, the display builder and its call to
+`RankRewardProgressView.SetScrollPlayData` are verified in the downloaded
+binary. Current rank/score alone do not supply that history.
+
+The new wrapper prepares the current rank and temporarily supplies the higher
+of real historical progress and the displayed rank/points while the native
+reward list is built. MP history fields are `0xA0/0xA4`; BR fields are
+`0x2C/0x30`. It immediately restores both history fields. A native update
+during the call is preserved. It changes the visual list without touching
+inventory, claim handlers or stored account reward entitlement.
+
+History preview applies only when the controller season matches its live
+ladder store and season state is not `2`, which selects previous-season
+rewards. Disabling the override, losing access or leaving the active season
+rebuilds an existing preview from native history. A higher real seasonal best
+is retained when the displayed current points are lower.
+
+The Ranked refresh/timer rebuilds a changed list once. Native calls already
+made during badge/view initialization are recorded to avoid an extra rebuild.
+The strip is tested separately from FX. The child view's progress and item
+rendering methods are unreadable in the supplied file, so phone verification
+is still required for slider placement and checkmark rendering.
+
 ## Name, level and CP
 
 Name (39 printable UTF-8 bytes) and level (1–500) keep the existing separate
@@ -163,7 +199,10 @@ Clearing the CP field restores native formatting. Wallet amounts are unchanged.
   server updates, read-only fallback, build rejection and partial hook retry;
   native FX callbacks and animation config forwarding, stale-config fallback,
   separate FX initialization/disable, live asset changes, re-entry, coherent
-  mid-render edits, and no timer-driven entrance replay.
+  mid-render edits, and no timer-driven entrance replay; reward milestone
+  history, full field restoration, history updates during rendering, native
+  seasonal-best retention, active-season selection, edit/disable/access-loss
+  refresh, season transitions, and prevention of duplicate list rebuilds.
 - `tests/run-profile-visual-tests.sh`: existing input and configuration helpers.
 - `tests/run-currency-display-tests.sh`: existing CP formatting regression suite.
 - `tests/run-lite-ui-tests.sh`: existing menu layout and interaction suite.
@@ -176,3 +215,8 @@ already open while changing points, and reopen it if its native timer is paused.
 Verify the looping glow and entrance animation match the native badge in each
 mode, including 9,999 -> 10,000 -> 10,001 and turning the override off. Check
 that staying on the screen does not repeatedly restart its entrance animation.
+For the reward strip, enable MP 10,000 on the current season and check that
+the native milestones/checkmarks and slider match the shown seasonal progress.
+Repeat with BR and after editing points while the view is open. Disable the
+option and confirm that native milestone progress returns. Open a previous
+season and DMZ, and confirm that no preview history is applied there.
