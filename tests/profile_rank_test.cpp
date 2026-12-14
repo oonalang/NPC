@@ -671,6 +671,14 @@ int main(int argc,char** argv) {
     const auto nativeLocal = local;
     const auto nativeMp = mp;
     const auto nativeBr = br;
+    Put(At(local),0x78,std::uint64_t{0x123456789ABC});
+    const auto inviteLocal=local;
+    profile_rank::InviteSelection invite;
+    assert(profile_rank::ReadInviteSelection(0x123456789ABC,invite));
+    assert(invite.points==10000 && invite.store==At(mp) && invite.revision);
+    assert(!profile_rank::ReadInviteSelection(0x123456789ABD,invite) && !invite.store && !invite.revision);
+    assert(local==inviteLocal && mp==nativeMp && br==nativeBr && lookupCalls==0);
+    local=nativeLocal;
     assert(StoreHook(mpRva)(At(manager), metadata) == At(mp));
     assert(lastGetterMethod == metadata && lastInstance == At(manager) && lookupCalls == 0);
     AssertNativeStores();

@@ -100,6 +100,7 @@ FILE_LIST              += $(LOCAL_PATH)/System/Hooks/CurrencyDisplay.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileDisplay.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileRank.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileStreak.cpp
+FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileInvite.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/LocalEffects.cpp
 FILE_LIST              += $(LOCAL_PATH)/Skin/ThrowableSkins.cpp
 FILE_LIST              += $(LOCAL_PATH)/Trigger/TriggerRuntime.cpp

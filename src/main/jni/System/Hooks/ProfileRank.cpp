@@ -1050,6 +1050,19 @@ bool Requested() noexcept {
     return (requested[0].load(std::memory_order_acquire) |
             requested[1].load(std::memory_order_acquire)) & 1u;
 }
+bool ReadInviteSelection(std::uint64_t player, InviteSelection& selection) noexcept {
+    selection = {};
+    const auto key = EffectiveRequest(0);
+    if (!(key & 1u) || !player || !functions.manager || !originalLocalStore || !originalMpStore) return false;
+    const auto manager = functions.manager(0, nullptr);
+    const auto local = manager ? originalLocalStore(manager, nullptr) : 0;
+    std::uint64_t own = 0;
+    if (!managed_read::Read(local, 0x78, own) || own != player) return false;
+    const auto store = originalMpStore(manager, nullptr);
+    if (!store || EffectiveRequest(0) != key) return false;
+    selection = {key, store, Points(key)};
+    return true;
+}
 Status State() noexcept { return status.load(std::memory_order_acquire); }
 const char* StatusText() noexcept {
     switch (State()) {
