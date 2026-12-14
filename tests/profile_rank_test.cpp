@@ -168,7 +168,6 @@ Address Lookup(int score, int season, Method method, bool isBr) {
     ++lookupCalls; lastScore = score; lastSeason = season;
     if (!configReady) return 0;
     auto& config = isBr ? brConfig : mpConfig;
-    // Distinct per-season/per-mode values expose stale caches and mixed modes.
     const int level = (isBr ? 70 : 30) + season + (score >= 10000 ? 1 : 0);
     Put(At(config), isBr ? 0x24 : 0x28, level);
     Put(At(config), 0x40, Animator(isBr, score, static_cast<unsigned>(season)));
@@ -231,7 +230,6 @@ void Entrance(Address object, int type, Address callback, Method method) {
     Put(object, 0xB0, type);
     if (type != 1 && type != 2) return;
     const int mode = type - 1;
-    // This reproduces cached/inlined native reads before private refresh calls.
     Observe(mode == 1 ? At(br) : At(mp), mode, method);
     if (publishDuringEntrance) {
         publishDuringEntrance = false;
@@ -382,7 +380,6 @@ void ShowRank(Address object, Method method) {
         lastShowRankMethod = method;
     }
     std::memcpy(showBeforeRow.data(), reinterpret_cast<void*>(info), showBeforeRow.size());
-    // The native list paints ordinary rows from their unchanged source data.
     showOtherRow = alternateInfo;
     reinterpret_cast<SetSelfRow>(hooks.at(selfRowRva))(ownView, info, selectedTabInfo?selectedTabInfo:At(rankTab), nullptr);
     std::memcpy(showAfterRow.data(), reinterpret_cast<void*>(info), showAfterRow.size());
@@ -434,8 +431,6 @@ void BestRewards(Address object, Method method) {
     const auto store = Get<Address>(object, mode == 1 ? 0x130 : 0x128);
     rewardCurrent = Get<Pair>(store, mode == 1 ? 0x18 : 0x38);
     rewardHistory = Get<Pair>(store, mode == 1 ? 0x2C : 0xA0);
-    // The real GetAllBestRewardsConfig computes IsGot from this comparison.
-    // These are view milestones, with no reward claim or inventory callback.
     constexpr std::array<int, 4> levels{10, 20, 30, 35};
     for (std::size_t i = 0; i < levels.size(); ++i)
         visibleMilestones[i] = levels[i] <= rewardHistory.rank;
@@ -454,8 +449,6 @@ void DetailInit(Address object, int type, Method method) {
     ++initCalls; lastInitMethod = method;
     Put(object, 0x98, type);
     if (type == 1 || type == 2) {
-        // The game computes the entrance animation's parameters from its own
-        // stores. Observe them before invoking any badge/FX refresh.
         entranceRank = Get<Pair>(Get<Address>(object, type == 1 ? 0x128 : 0x130), type == 1 ? 0x38 : 0x18);
         UiHook(type == 1 ? detailMpRva : detailBrRva)(object, method);
         if (nativeInitInvokesRewards) UiHook(rewardRva)(object, nullptr);
@@ -657,7 +650,7 @@ int main(int argc,char** argv) {
     assert(!profile_rank::Install(base, &functions) && hookCalls == 26);
     assert(profile_rank::State() == Status::Waiting);
     UiHook(detailMpRva)(At(detail), nullptr);
-    assert(rendered.score == 10000); // A room-hook retry keeps the Ranked display usable.
+    assert(rendered.score == 10000);
     Publish(true, 0, 10001);
     failRoomHook = false;
     assert(profile_rank::Install(base, &functions) && hookCalls == 27);
@@ -749,7 +742,6 @@ int main(int argc,char** argv) {
     assert(fxRank.score == 23000 && fxAnimator == Animator(true, 23000, 7));
     AssertNativeStores();
 
-    // A settings change refreshes an already-open view on its native timer.
     Publish(true, 0, 10001);
     Put(At(detail), 0x98, 1); Put(At(entrance), 0xB0, 1);
     const int beforeDetail = detailCalls;
@@ -799,7 +791,6 @@ int main(int argc,char** argv) {
     assert(rendered.score == 10000 && Get<Pair>(At(mp), 0x38).score == 5400);
     ResetStores();
 
-    // A read-only or missing rank store must leave both score and badge native.
     const auto size = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
     void* protectedStore = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     assert(protectedStore != MAP_FAILED);
@@ -824,8 +815,6 @@ int main(int argc,char** argv) {
     assert(!profile_display::NeedsInstall() && std::strstr(profile_display::StatusText(), "Native profile"));
     assert(pulses > 0);
 
-    // A previously loaded low-rank config must not drive the Legendary
-    // sprite/animator/effect setter. Pass the actual selected season object.
     ResetStores();
     Put(At(staleConfig), 0x28, 20);
     Put(At(staleConfig), 0x40, Animator(false, 5087, 4));
@@ -848,8 +837,6 @@ int main(int argc,char** argv) {
     assert(iconConfig == At(staleConfig));
     AssertNativeStores();
 
-    // FX initialization can occur separately from the badge refresh.
-    // Turning off an FX-only override must still repaint on the native timer.
     UiHook(detailMpRva)(At(detail), nullptr);
     UiHook(lobbyMpRva)(At(entrance), nullptr);
     Publish(true, 0, 10000);
@@ -893,8 +880,6 @@ int main(int argc,char** argv) {
     ResetStores();
     Publish(true, 0, 10000);
 
-    // Initial entrance parameters are computed under the same projection;
-    // timer refreshes must not replay the entrance animation.
     const auto initialize = reinterpret_cast<InitializeView>(hooks.at(detailInitRva));
     nativeUiInvokesFx = true;
     initialize(At(detail), 1, metadata);
@@ -919,7 +904,6 @@ int main(int argc,char** argv) {
     AssertNativeStores();
     std::puts("Rank FX: native animation/effect config, 10K transition, MP/BR isolation, separate FX callbacks, FX-only disable restoration, live asset refresh, coherent nested edits, preserved entrance parameters and no idle animation replay passed");
 
-    // Reproduce the separate reward view's season-highest-level reads.
     ResetStores();
     Publish(true, 0, 10000);
     const auto rewardNativeMp = mp, rewardNativeBr = br;
@@ -932,7 +916,6 @@ int main(int argc,char** argv) {
     assert(mp == rewardNativeMp && br == rewardNativeBr && local == rewardNativeLocal);
     AssertNativeStores();
 
-    // Live edits rebuild the reward view once, then leave it idle.
     Publish(true, 0, 9999);
     const auto beforeRewardEdit = rewardCalls;
     UiHook(timerRva)(At(detail), metadata);
@@ -949,7 +932,6 @@ int main(int argc,char** argv) {
     assert(rewardCalls == beforeRewardEdit + 2);
     AssertNativeStores();
 
-    // Season history legitimately exceeds current points after losing rank.
     Put(At(mp), 0xA0, Pair{40, 30000});
     const auto higherHistoryMp = mp;
     Publish(true, 0, 10000);
@@ -963,7 +945,6 @@ int main(int argc,char** argv) {
     historyServerUpdate = false;
     ResetStores();
 
-    // The other mode and historical-season screens keep their native data.
     Publish(true, 0, 10000);
     Put(At(detail), 0x98, 2);
     UiHook(rewardRva)(At(detail), metadata);
@@ -991,8 +972,6 @@ int main(int argc,char** argv) {
     assert(rewardCurrent.score == 5087 && rewardHistory.score == 5087);
     ResetStores();
 
-    // Leaving a projected current-season strip must discard its old visual
-    // milestones even after the controller starts showing another season.
     Publish(true, 0, 10007);
     UiHook(rewardRva)(At(detail), metadata);
     assert(rewardHistory.score == 10007);
@@ -1024,7 +1003,6 @@ int main(int argc,char** argv) {
     assert(rewardCalls == beforeRewardDmzSwitch + 1);
     ResetStores();
 
-    // A cold lookup leaves native milestones and retries on the next pulse.
     Publish(true, 0, 10001);
     configReady = false;
     UiHook(rewardRva)(At(detail), metadata);
@@ -1045,8 +1023,6 @@ int main(int argc,char** argv) {
     UiHook(timerRva)(At(detail), nullptr);
     assert(rewardCalls == beforeRewardToggle + 1 && rewardHistory.score == 10001);
 
-    // Native badge and initial-view rebuilds already invoke the same reward
-    // path. Avoid issuing a second rebuild after either native callback.
     nativeUiInvokesRewards = true;
     Publish(true, 0, 10002);
     const auto beforeNativeReward = rewardCalls;
@@ -1060,7 +1036,6 @@ int main(int argc,char** argv) {
     assert(rewardCalls == beforeInitialReward + 1 && rewardHistory.score == 10003);
     nativeInitInvokesRewards = false;
 
-    // Publishing during reward construction cannot mix two requested ranks.
     Publish(true, 0, 10004);
     publishDuringRewards = true;
     rewardsReenterBadge = true;
@@ -1074,8 +1049,6 @@ int main(int argc,char** argv) {
     assert(mp == rewardNativeMp && br == rewardNativeBr && local == rewardNativeLocal);
     std::puts("Rank rewards: current-season native milestones, scoped history, higher historical progress, MP/BR and historical isolation, live refresh, disable, access loss, lookup retry, nested publication and duplicate rebuild prevention passed");
 
-    // SetLadderEntrance is the public lobby path. Its native body may read
-    // cached fields before it calls either private rank refresh method.
     ResetStores();
     const auto setEntrance = reinterpret_cast<SetEntrance>(hooks.at(entranceRva));
     const Address entranceCallback = At(nativeAssets);
@@ -1108,8 +1081,6 @@ int main(int argc,char** argv) {
     assert(entranceCalls > 0);
     std::puts("Rank lobby: public entrance cached reads, callback and metadata forwarding, nested publication, MP/BR and DMZ isolation, disabled restoration passed");
 
-    // The alternate room entrance reads cached stores directly. It must also
-    // refresh when the older entrance is absent from the current room view.
     ResetStores();
     arcade.fill(0);
     Put(At(view), 0x2E8, Address{0});
@@ -1147,8 +1118,6 @@ int main(int argc,char** argv) {
     assert(rendered.score == 19500);
     AssertNativeStores();
 
-    // The nameplate receives a room protocol record, independent of both
-    // ladder datastores. Repaint its local item through the native setter.
     const auto setMember = reinterpret_cast<SetMemberRow>(hooks.at(memberSetterRva));
     member.fill(0); groupInfo.fill(0x55);
     Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
@@ -1210,8 +1179,6 @@ int main(int argc,char** argv) {
     AssertNativeStores();
     std::puts("Room alternate entrance and local nameplate: cached reads, MP/BR isolation, native argument forwarding, live edits, disable, access/identity loss, stale owner guards and scoped restoration passed");
 
-    // Only the local player's bottom leaderboard summary is projected. Every
-    // unrelated record byte, player ID and leaderboard position remains native.
     ResetStores();
     ConnectSelfRow();
     const auto setSelf = reinterpret_cast<SetSelfRow>(hooks.at(selfRowRva));
@@ -1251,7 +1218,7 @@ int main(int argc,char** argv) {
     selectedRankId = 2;
     Publish(true, 1, 23000);
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
-    assert(displayedRow == originalSelfInfo); // MP row while BR override is selected.
+    assert(displayedRow == originalSelfInfo);
     Publish(true, 0, 10000);
     Put(At(selfInfo), 0xA8, std::uint64_t{0x987654321});
     const auto otherPlayer = selfInfo;
@@ -1272,7 +1239,6 @@ int main(int argc,char** argv) {
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
     assert(displayedRow == expectedRow && selfInfo == originalSelfInfo);
 
-    // Read-only protocol storage cannot produce a partially modified row.
     void* readonlyInfo = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     assert(readonlyInfo != MAP_FAILED);
     std::memcpy(readonlyInfo, selfInfo.data(), selfInfo.size());
@@ -1302,8 +1268,6 @@ int main(int argc,char** argv) {
     assert(selfRowCalls == beforeSelfReentry + 1 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10003);
     assert(selfInfo == originalSelfInfo);
 
-    // The parent Ranked timer resolves the live selected self row each time.
-    // A stable view stays idle. Edits, source changes and access loss repaint.
     ResetStores();
     ConnectSelfRow();
     Publish(true, 0, 10005);
@@ -1340,8 +1304,6 @@ int main(int argc,char** argv) {
     UiHook(timerRva)(At(detail), metadata);
     assert(selfRowCalls == beforeSelfTimer + 8);
 
-    // Protocol responses for an old selected tab must never repaint as the
-    // active tab. The response and row IDs must both match the current ID.
     selectedRankId = 1;
     const auto beforeStaleSelf = selfRowCalls;
     UiHook(timerRva)(At(detail), metadata);
@@ -1356,7 +1318,6 @@ int main(int argc,char** argv) {
     assert(selfRowCalls == beforeStaleSelf + 1 && lastRowInfo == At(alternateInfo));
     assert(alternateInfo == originalSelfInfo);
 
-    // A delayed configuration result is retried on a later native pulse.
     Publish(true, 0, 10007);
     configReady = false;
     UiHook(timerRva)(At(detail), metadata);
@@ -1365,7 +1326,6 @@ int main(int argc,char** argv) {
     const auto beforeSelfRetry = selfRowCalls;
     UiHook(timerRva)(At(detail), metadata);
     assert(selfRowCalls == beforeSelfRetry + 1 && Get<std::uint64_t>(At(displayedRow), 0xC0) == 10007);
-    // Tab config and local identity changes must invalidate a prior preview.
     selectedTabInfo = At(alternateTab);
     const auto beforeSelfTabChange = selfRowCalls;
     UiHook(timerRva)(At(detail), metadata);
@@ -1390,9 +1350,6 @@ int main(int argc,char** argv) {
     Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
     UiHook(timerRva)(At(detail), metadata);
     assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == 10007);
-    // Some server responses omit the row rank_id while retaining the exact
-    // selected ID in the owning protocol. Only that live timer context may
-    // infer a mode. A standalone callback with an omitted ID stays native.
     ResetStores();
     ConnectSelfRow();
     Put(At(selfInfo), 0x24, 0);
@@ -1449,8 +1406,6 @@ int main(int argc,char** argv) {
     assert(selfInfo == zeroIdNativeRow);
     UiHook(timerRva)(At(detail), metadata);
     assert(selfRowCalls == beforeZeroIdUnknown + 1);
-    // A newly opened leaderboard paints before its parent timer may tick.
-    // Trusted protocol context must be available for only that native call.
     ResetStores();
     ConnectSelfRow();
     Put(At(selfInfo), 0x24, 0);
@@ -1467,7 +1422,7 @@ int main(int argc,char** argv) {
     assert(showBeforeRow == initialZeroIdRow && showAfterRow == initialZeroIdRow);
     assert(showOtherRow == initialOtherRow && alternateInfo == initialOtherRow);
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
-    assert(displayedRow == initialZeroIdRow); // No context survives ShowRankDataList.
+    assert(displayedRow == initialZeroIdRow);
     nestedInvalidShow = true;
     UiHook(showRankRva)(At(rankChild), metadata);
     assert(displayedRow == initialExpected && selfInfo == initialZeroIdRow);
@@ -1511,8 +1466,6 @@ int main(int argc,char** argv) {
         assert(loadedList == nativeList && loadedItems == nativeItems);
         AssertNativeStores();
     };
-    // Equal scores remain ahead of the local insertion. A missing top page
-    // cannot establish a position above the first loaded row.
     ConnectRankList({{17, 20000}, {18, 19500}, {19, 19021}, {20, 17980}});
     checkPosition(19021, 20);
     checkPosition(19022, 19);
@@ -1520,7 +1473,6 @@ int main(int argc,char** argv) {
     checkPosition(21000, noPosition);
     checkPosition(17000, noPosition);
 
-    // Use the native rank numbering, whether its first entry is zero or one.
     ConnectRankList({{0, 23000}, {1, 20000}, {2, 17980}});
     checkPosition(19021, 2);
     checkPosition(24000, 0);
@@ -1530,8 +1482,6 @@ int main(int argc,char** argv) {
     checkPosition(24000, noPosition);
     Put(At(rankProtocol), 0x20, 0);
 
-    // Gaps, stale categories, invalid lengths and incomplete tied ranges
-    // leave the native position intact instead of inventing a precise rank.
     ConnectRankList({{17, 20000}, {20, 17980}});
     checkPosition(19021, noPosition);
     ConnectRankList({{17, 20000}, {18, 19021}, {20, 17980}});
@@ -1545,15 +1495,12 @@ int main(int argc,char** argv) {
     Put(At(loadedItems), 0x18, Address{1});
     checkPosition(19021, noPosition);
 
-    // The existing own row is removed before calculating its new position.
     Put(At(selfInfo), 0x68, 18u);
     ConnectRankList({{17, 23000}, {18, 22000}, {19, 21000}, {20, 20000}, {21, 18000}});
     Put(At(loadedPlayers[1]), 0xA8, Get<std::uint64_t>(At(selfInfo), 0xA8));
     checkPosition(19021, 20);
     Put(At(selfInfo), 0x68, noPosition);
 
-    // Updates to the loaded scores invalidate a placement even if the user
-    // leaves the same points entered. Stable data does not replay the row.
     ConnectRankList({{17, 20000}, {18, 19500}, {19, 18000}});
     checkPosition(19021, 19);
     const auto beforeLoadedUpdate = selfRowCalls;
@@ -1568,8 +1515,6 @@ int main(int argc,char** argv) {
     UiHook(timerRva)(At(detail), metadata);
     assert(displayedRow == selfInfo);
 
-    // Native effect eligibility comes from a bracketing peer, independently
-    // for MP and BR. Clearing the peer expiry removes the preview style.
     ConnectSelfRow();
     ConnectRankList({{17, 20000}, {18, 19021}, {19, 17980}});
     Put(At(loadedPlayers[2]), 0xB0, std::uint64_t{90000});
@@ -1634,8 +1579,6 @@ int main(int argc,char** argv) {
     publisher.join();
     Publish(false, 0, 0);
     std::puts("Native rank display: independent MP/BR stores, current-season lookup/retry, paired score/rank, native UI callbacks, live refresh/disable, scoped restoration, server-update preservation, nested views, read-only fallback, access and hook retry passed");
-    // Room name/level now operate independently of rank and preserve the
-    // original room record. ASCII and supplementary Unicode reach native UI.
     ConnectSelfRow();
     member.fill(0);groupInfo.fill(0);
     Put(At(groupInfo),0x1B0,std::uint64_t{0x123456789ABC});
@@ -1660,8 +1603,6 @@ int main(int argc,char** argv) {
     UiHook(memberUpdateRva)(At(member),metadata);
     assert(shownGroup==nativeProfileGroup && paintedName==u"native");
 
-    // The actual scrolling list contains an inserted managed own record.
-    // Peer identities stay attached to their native avatar/click data.
     ConnectSelfRow();
     ConnectRankList({{17,20000},{18,19500},{19,18000}});
     const auto peerSource=loadedPlayers;
@@ -1701,7 +1642,6 @@ int main(int argc,char** argv) {
     assert(selfInfo==ownSource);
     std::puts("Native names, levels and scrolling list: ASCII/Unicode, independent toggles, source restoration, managed own-row insertion, row identities and list growth passed");
 
-    // Native badge eligibility changes only within the local nameplate draw.
     const auto fxCheck=reinterpret_cast<bool(*)(Address,std::uint64_t,std::uint64_t,Method)>(
         hooks.at(memberFxEligibilityRva));
     Publish(true,0,10000);
@@ -1716,7 +1656,6 @@ int main(int argc,char** argv) {
     assert(!memberFxVisible && groupInfo==nativeProfileGroup);
     Publish(false,0,0);
 
-    // A zero real streak creates the game's results child view at shown 1.
     profile_display::PublishWinStreak(true,0);
     const auto streakBindings=StreakBindings();
     assert(profile_streak::Install(base,&streakBindings));

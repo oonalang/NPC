@@ -4,7 +4,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 
-/** Navigation rules shared by the web window and its tests. */
 final class SpotifyNavigation {
     static final String HOME = "https://open.spotify.com/";
 

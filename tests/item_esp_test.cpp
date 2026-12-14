@@ -18,7 +18,7 @@ int main() {
     assert(item_esp::ReadItems(At(manager),snapshot,count)&&count==24&&snapshot[20]==At(item)&&snapshot[0]==0);
     item_esp::Record record;
     Put(At(item),0xD8,At(config));Put(At(item),0xE0,At(weapon));
-    Put(At(item),0xB0,3); // Param1 must not be mistaken for the category.
+    Put(At(item),0xB0,3);
     for(const auto& schema:item_esp::schemas) {
         config.fill(0);Put(At(item),0xA0,schema.kind);Put(At(config),schema.id,1234u);
         assert(item_esp::Describe(At(item),record)&&record.schema==&schema&&record.id==1234);

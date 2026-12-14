@@ -2,9 +2,7 @@
 #include <cstdint>
 #include <string>
 
-// Item display-name tables for the dropped-pickup ESP.
-// Source: shits.zip "ESP Items/ToString.h" (credits @Veltrixzx), compiled
-// against the GR.57 / dump1.6.59 config IDs used by this build.
+// Source: shits.zip "ESP Items/ToString.h" (credits @Veltrixzx)
 
 inline std::string EWeaponConfigIDToString(int configID) {
     std::string strWeapon;

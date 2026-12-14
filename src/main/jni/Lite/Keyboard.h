@@ -271,7 +271,6 @@ inline void Render(const char* id, char* buffer, std::size_t capacity, bool* sho
     geom.size = ImGui::GetWindowSize();
     DrawFrame(geom, buffer, capacity, progress);
 
-    // Reserve the title strip only. Key swipes and the close button stay independent.
     ImGui::SetCursorScreenPos(geom.position);
     ImGui::InvisibleButton("##move_keyboard",
         {geom.size.x - geom.padding - 36.f * geom.scale, geom.header - 5.f * geom.scale});

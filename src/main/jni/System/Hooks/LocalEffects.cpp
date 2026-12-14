@@ -67,8 +67,6 @@ void SmokeVisual(Address projectile) {
             } else if(!Zero(current)) found->second.native=current;
             target={0.f,0.f,0.f};write=!Zero(current);
         } else if(found!=smokeStates.end()) {
-            // Use only the fresh effect/transform reached through the live
-            // projectile. Preserve a different scale written by the game.
             if(Zero(current)) {target=found->second.native;write=true;}
             smokeStates.erase(found);
         }

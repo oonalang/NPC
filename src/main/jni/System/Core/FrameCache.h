@@ -7,8 +7,6 @@
 
 namespace npc_perf {
 
-// The render loop owns this switch. Repeated states never rewrite executable
-// pages; unsuccessful writes are retried, including late patch creation.
 class PatchSwitch {
 public:
     template<class Patch>
@@ -24,8 +22,6 @@ public:
         if (applied_ == requested) return true;
         if (!(requested ? patch.Modify() : patch.Restore())) return false;
 #if defined(__ANDROID__)
-        // KittyMemory's writer changes page permissions but does not flush
-        // the ARM instruction cache. Synchronize once after each transition.
         auto* first = reinterpret_cast<char*>(address);
         __builtin___clear_cache(first, first + size);
 #endif

@@ -977,9 +977,6 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                     draw->AddLine(ImVec2(sWidth / 2, sHeight), ImVec2(HeadSc.x, sHeight - RootSc.y), lineColor, lineThickness);
                 }
 
-                // Preserve edge alerts, lines and counts while avoiding bones,
-                // names and styles for offscreen bodies. The margin keeps
-                // partly visible limbs, health bars and long labels.
                 const float margin = std::max(320.f,boxWidth*1.6f);
                 if (std::max(HeadSc.x,RootSc.x)+margin < 0.f ||
                     std::min(HeadSc.x,RootSc.x)-margin > sWidth ||

@@ -8,8 +8,6 @@
 #include <cstring>
 #include <mutex>
 
-// Only UI callbacks are intercepted. Message fields, sender records, room
-// restrictions and native eligibility predicates are never changed.
 namespace profile_invite {
 namespace {
 using Configure = void(*)(Address, Address, Address, Address, bool, Method);
@@ -47,9 +45,6 @@ struct FilterContext {
 };
 
 Address LiveAssist(Address, Method) {
-    // GetLadderRankLimit_Legacy loads this SPVPLadderSystemAssist type reference
-    // at 0xB6FC45C..488, then its static Instance at static_fields +0.
-    // Do not initialize or modify the singleton from the preview.
     Address slot=0, type=0, fields=0, instance=0;
     if (!managed_read::Read(verifiedBase,0xE9DC108,slot) ||
         !managed_read::Read(slot,0,type) || !managed_read::Read(type,0x78,fields) ||
@@ -121,7 +116,6 @@ void Apply(Address cell, Address message, bool filter) {
     if (!managed_read::Read(config,0x28,rank) || rank<=0) return;
     const auto assist=functions.assist(0,nullptr);
     const auto limits=assist?functions.limits(assist,rank,nullptr):0;
-    // The native standard range renderer reads these exact two config fields.
     if (!managed_read::Read(limits,0x4C,lower) || !managed_read::Read(limits,0x50,upper) ||
         lower<=0 || upper<lower || upper>1024 || lower>rank || upper<rank) return;
     const auto lowConfig=functions.byLevel(0,lower,static_cast<int>(season),nullptr);

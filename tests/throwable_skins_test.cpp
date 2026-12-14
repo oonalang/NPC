@@ -71,31 +71,23 @@ int main() {
     assert(vanilla==expected&&frag==originalFrag&&smoke==originalSmoke);
     assert(Catalog()->at(0).appearance==0&&Label(Catalog()->at(0))==u8"Frag — New skin");
     assert(Selection(111)==6010002&&Selections().size()==1);
-    // Selecting the default row restores vanilla appearances without losing
-    // the original skin assets recorded for the rest of this grenade family.
     assert(Select(111,6010001));Refresh();
     assert(Get<unsigned>(At(frag),0x28)==0&&smoke==originalSmoke);
     SetEnabled(false);Refresh();assert(vanilla==originalVanilla&&frag==originalFrag);
     Select(111,6010002);SetEnabled(true);Refresh();assert(Get<unsigned>(At(vanilla),0x28)==4711);
     license_test::allowed=false;Refresh();assert(vanilla==originalVanilla&&frag==originalFrag);
     license_test::allowed=true;Refresh();
-    // A game/config update is preserved on disable rather than overwritten
-    // by an older saved appearance.
     Put(At(vanilla),0x28,8888u);SetEnabled(false);Refresh();assert(Get<unsigned>(At(vanilla),0x28)==8888);
     rows[At(late)]={6010301,111,4799};ConstructAndLoad(At(late),metadata,&cursor);
     NextRefresh();assert(Catalog()->size()==4);
     Select(111,6010301);SetEnabled(true);Refresh();
     assert(Get<unsigned>(At(vanilla),0x28)==4799&&Get<unsigned>(At(frag),0x28)==4799);
     assert(Catalog()->at(1).appearance==4711);
-    // Deserialize can replace the native default with the same value as the
-    // current preview. Disabling must retain that new native value.
     rows[At(vanilla)].appearance=4799;
     ConstructAndLoad(At(vanilla),metadata,&cursor);
     SetEnabled(false);Refresh();
     assert(Get<unsigned>(At(vanilla),0x28)==4799&&frag==originalFrag);
     SetEnabled(true);Refresh();
-    // A reused object and another throwable family never inherit the old
-    // object's baseline or a choice belonging to a different family.
     Put(At(vanilla),0x2C,77001u);Put(At(vanilla),0x1C,333u);Put(At(vanilla),0x28,9999u);
     Select(111,6020001);Refresh();
     assert(Get<unsigned>(At(vanilla),0x28)==9999&&frag==originalFrag&&smoke==originalSmoke);

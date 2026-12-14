@@ -32,7 +32,6 @@ NEW_FRAME_LINES = (
 
 
 def with_frame_patch(data):
-    """Match one known block, retain line endings, and leave every other byte intact."""
     def matches(lines):
         expression = rb"(?m)^([ \t]*)" + re.escape(lines[0])
         for line in lines[1:]:
@@ -51,7 +50,6 @@ def with_frame_patch(data):
 
 
 def with_music_provider(data):
-    """Insert only our provider. Expat gives byte positions without rewriting XML."""
     parser = expat.ParserCreate(namespace_separator="|")
     depth = 0
     application_depth = None
@@ -90,7 +88,6 @@ def with_music_provider(data):
         if provider.get(ANDROID + "exported") != "false" or not provider.get(ANDROID + "authorities"):
             raise ValueError("Existing music provider must be non-exported and have an authority")
         return data
-    # A self-closing application has no place for a child in the current text.
     if not data[application_end:].startswith(b"</application"):
         raise ValueError("A self-closing application tag is unsupported")
     line_start = data.rfind(b"\n", 0, application_end) + 1
@@ -108,7 +105,6 @@ def with_music_provider(data):
         indent + b'    android:initOrder="50" />',
     ]) + newline
     result = data[:line_start] + entry + data[line_start:]
-    # Also validates the existing namespace declaration used by the inserted attributes.
     check = expat.ParserCreate(namespace_separator="|")
     check.Parse(result, True)
     return result
@@ -145,7 +141,6 @@ def atomic_write(destination, data, mode):
         try:
             os.chmod(temporary, mode)
         except OSError as error:
-            # Android shared storage can allow writes while rejecting chmod.
             if error.errno not in (errno.EPERM, errno.EACCES, errno.ENOTSUP):
                 raise
         os.replace(temporary, destination)

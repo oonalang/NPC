@@ -13,7 +13,6 @@ namespace profile_display {
 namespace {
 using Method=const void*;
 
-// Managed strings are allocated only from native UI callbacks.
 constexpr Address rvaStringAllocator=0x51B8078;
 constexpr std::uintptr_t entrypoints[]{rvaStringAllocator,0x5143724,0x5292CFC};
 

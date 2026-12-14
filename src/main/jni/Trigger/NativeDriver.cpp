@@ -168,8 +168,6 @@ void Merge(void* param, const Intent& intent) noexcept {
 
 bool PrepareViewRay(bool needed, ViewRay& ray) noexcept {
     float centerX = .5f, centerY = .5f;
-    // The cosmetic crosshair is drawn from the render viewport. Only a real
-    // target query needs a camera ray; its origin and direction remain fresh.
     return needed && BuildNativeRay(library,ray,centerX,centerY,false);
 }
 
@@ -486,8 +484,6 @@ RuntimeStatus NativeStatus() noexcept { return status.load(std::memory_order_acq
 FireMode NativeDetectedMode() noexcept { return detected.load(std::memory_order_acquire); }
 DecisionStatus NativeDecisionStatus() noexcept { return decisionStatus.load(std::memory_order_acquire); }
 bool NativeViewportCenter(float& x, float& y) noexcept {
-    // Kept for source compatibility. The cosmetic crosshair uses the current
-    // render dimensions, without asking the game camera for screen geometry.
     x = y = .5f;
     return false;
 }

@@ -11,8 +11,6 @@
 #include <mutex>
 #include <unordered_map>
 
-// Ported from the supplied ThrowSkin.h concept. Only DefWeaponSkinID is
-// projected. No unlock flag, equip handler, packet or damage field is changed.
 namespace throwable_skins {
 namespace {
 using Constructor=void(*)(Address,Method);

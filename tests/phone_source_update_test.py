@@ -90,7 +90,6 @@ class PhoneSourceUpdateTest(unittest.TestCase):
         self.assertFalse(list(self.root.glob("SHAI-backup-*")))
 
     def test_partial_install_restores_old_files_and_removes_new_files(self):
-        # Put a new file first to cover removal as well as restoring an old file.
         self.files = dict(reversed(list(self.files.items())))
         real_write = update.atomic_write
         def fail_manifest(path, data, mode):

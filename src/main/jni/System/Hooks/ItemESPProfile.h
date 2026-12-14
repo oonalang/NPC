@@ -7,8 +7,6 @@
 #include <string>
 
 // Adapted from the supplied ESPItems.h / ItemNames.h (@Veltrixzx).
-// Dump 1.6.59 uses Equip=3, Medicine=5 and Throwing=6. These are not
-// throwable/armor/bag respectively. ItemConfigType is at +0xA0, not +0xB0.
 namespace item_esp {
 using Address=std::uintptr_t;
 constexpr std::size_t slotLimit=2048;

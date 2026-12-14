@@ -246,7 +246,7 @@ sColorsESPBOT sColorsESPBOT{0};
     sExtraMenu ExtraMenu{0};
 
     struct sProfileVisual {
-        bool rankEnabled = false; // MP (legacy config key)
+        bool rankEnabled = false;
         bool brRankEnabled = false;
         char brRankPoints[12] = "10000";
         bool winStreakEnabled = false;

@@ -23,8 +23,6 @@ using NameSetter = void(*)(Address, Address, bool, Method);
 using FxEligibility = bool(*)(Address, std::uint64_t, std::uint64_t, Method);
 using Request = std::uint64_t;
 
-// Dump 1.6.59. These are UI refresh methods and long datastore accessors;
-// none of the adjacent eight-byte rank getters/setters are patched.
 constexpr Address localStoreRva = 0x6F94FF4;
 constexpr Address mpStoreRva = 0x6F99990;
 constexpr Address brStoreRva = 0x6F96A7C;
@@ -100,8 +98,6 @@ static_assert(sizeof(RankPair) == 2 * sizeof(int));
 class Projection;
 thread_local Projection* current = nullptr;
 
-// Fields are projected only during a native UI refresh, then restored. No
-// forged score remains in the datastores for matchmaking or protocol code.
 class Projection {
     struct Saved {
         Address address = 0;
@@ -157,8 +153,6 @@ public:
             RankPair value{};
             if (!managed_read::Read(field.address, 0, value)) return false;
             if (value == field.shown) return true;
-            // A server refresh can arrive between the badge and FX callbacks.
-            // Preserve it for restoration while keeping this draw coherent.
             field.native = value;
             return managed_read::Copy(reinterpret_cast<Address>(&field.shown),
                 reinterpret_cast<void*>(field.address), sizeof(value));
@@ -192,7 +186,6 @@ public:
                 unavailable[mode].store(key, std::memory_order_release);
                 return;
             }
-            // Do not cache failures (or reuse a result from another season).
             ladderStore = store;
             configuration = config;
             resolvedRank = rank;
@@ -215,8 +208,6 @@ public:
         const auto offset = mode == 1 ? 0x2Cu : 0xA0u;
         RankPair native{};
         if (!managed_read::Read(ladderStore, offset, native)) return false;
-        // A season's historical best cannot decrease when the current rank
-        // decreases. This affects the display list built within this scope.
         const RankPair shown{
             native.rank > resolvedRank ? native.rank : resolvedRank,
             native.score > Points(key) ? native.score : Points(key)};
@@ -317,8 +308,6 @@ void RefreshEffects(Address instance, Projection& projection, Refresh original,
 
 void PrepareLobby(Projection& projection) {
     if (!projection.enabled || !functions.manager) return;
-    // Resolve the live singleton for this callback. The native refresh can
-    // read cached fields directly and never enter our datastore accessor hooks.
     const Address manager = functions.manager(0, nullptr);
     if (!manager) return;
     const auto getter = projection.mode == 1 ? originalBrStore : originalMpStore;
@@ -356,8 +345,6 @@ void DetailFx(Address instance, Method method) {
 void DetailIcon(Address instance, Address nativeConfig, Method method, int mode, IconSetter original) {
     Projection projection(mode);
     PrepareDetail(projection, instance);
-    // Pass the same native config, including AnimatorName/Icon_Effect_Name,
-    // to the sprite setup. Do not recolor an old effect.
     const auto shownConfig = projection.enabled ? projection.Config() : 0;
     if (original) original(instance, shownConfig ? shownConfig : nativeConfig, method);
 }
@@ -408,8 +395,6 @@ void RefreshRewards(Address instance, Projection& projection) {
             (!projection.enabled && !rewardStamp.key) ||
             !rewardStamp.Dirty(instance, projection.mode, projection.enabled ? projection.key : 0) ||
             !currentSeason))) return;
-    // Rebuild the native visual milestone list inside its own history scope.
-    // Claim handlers, account reward flags and inventory are not modified.
     projection.Reapply();
     if (restore || !projection.enabled || projection.projected) DetailRewards(instance, nullptr);
 }
@@ -421,8 +406,6 @@ void DetailInit(Address instance, int type, Method method) {
     }
     Projection projection(type - 1);
     PrepareDetail(projection, instance);
-    // Let InitView compute its own entrance-animation parameters while the
-    // matching rank is visible, rather than guessing level/sublevel arguments.
     {
         EffectCall initializing(rewardDepth);
         if (originalDetailInit) originalDetailInit(instance, type, method);
@@ -472,8 +455,6 @@ void SetEntrance(Address instance, int type, Address callback, Method method) {
         if (originalEntranceSetter) originalEntranceSetter(instance, type, callback, method);
         return;
     }
-    // This outer setup can use cached stores or managed delegates without
-    // entering the two private statistic methods.
     Projection projection(type - 1);
     PrepareLobby(projection);
     if (originalEntranceSetter) originalEntranceSetter(instance, type, callback, method);
@@ -542,8 +523,6 @@ struct LeaderboardPreview {
     }
 };
 
-// Resolve only a position bracketed by adjacent loaded scores, or ahead of
-// the first row on the first page. Keep the protocol's native rank convention.
 LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, int points) {
     Address list = 0, items = 0;
     int category = 0, page = -1, count = 0, version = 0;
@@ -577,7 +556,6 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
             return {};
         if (index == 0) startsAtTop = page == 0 && rank <= 1;
         if (player == self.player) continue;
-        // Remove the original own-row position before calculating an insertion.
         if (self.position != unknownPosition && self.position < rank) --rank;
         if (havePrevious && (rank <= previousRank || score > previousScore))
             return {};
@@ -660,8 +638,6 @@ Address PersonalizeRecord(Address info) {
     return copy;
 }
 
-// Build a managed presentation list. The server protocol and every original
-// player record stay intact, including the identity used by avatar clicks.
 bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
                      Projection& projection) {
     if (!projection.enabled || !projection.projected || !functions.clone || !functions.newArray ||
@@ -678,8 +654,6 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         !managed_read::Read(list, 0x18, count) || count < 1 || count > 10000 ||
         !managed_read::Read(list, 0x1C, version)) return false;
     const auto copy = functions.clone(model, nullptr);
-    // Reuse the live array's managed class with the native SZArray allocator.
-    // This also handles a full source list without a shared-generic Add call.
     const auto backing = functions.newArray(arrayClass, count + 1);
     Address capacity = 0;
     if (!copy || !backing || !managed_read::Read(backing, 0x18, capacity) ||
@@ -800,7 +774,6 @@ void MemberUpdate(Address instance, Method method) {
     std::uint64_t player = 0;
     int context = 0;
     bool dynamic = false;
-    // Cached addresses are compared only. Dereference the fresh live owners.
     if (!managed_read::Read(instance, 0x210, info) || info != memberStamp.info ||
         !managed_read::Read(instance, 0x218, handler) || handler != memberStamp.handler ||
         !managed_read::Read(instance, 0x224, context) || context != memberStamp.context ||
@@ -839,8 +812,6 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
             const int points = Points(projection.key);
             const auto preview = contextId && selfContext->placementAllowed
                 ? PreviewLeaderboard(selfContext->protocol, source, points) : LeaderboardPreview{};
-            // Reuse the neighboring row's native style eligibility when its
-            // loaded position brackets the preview. No timestamp is invented.
             const auto shownExpiry = preview.position == unknownPosition
                 ? source.effectExpiry : preview.effectExpiry;
             const bool changed = level.Set(info, source.mode == 1 ? 0x58 : 0x5C,
@@ -854,7 +825,6 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
                 selfStamp = {{instance, projection.key, source.mode}, info, tab, source, preview, profileKey};
                 return;
             }
-            // Restore every field before falling back after a failed write.
             level.Restore();
             score.Restore();
             expiry.Restore();
@@ -878,9 +848,6 @@ void ShowSelfList(Address controller, Method method) {
         functions.rankId(0, nullptr) == protocolId &&
         managed_read::Read(protocol, 0x28, info) &&
         managed_read::Read(info, 0x24, recordId) && (!recordId || recordId == protocolId);
-    // Cover the native initial own-row call even if the parent timer pauses.
-    // Context supplies the category and loaded scores for this view/record pair. Other
-    // rows run through their unchanged native renderers.
     SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0, valid ? protocol : 0);
     if (originalSelfList) originalSelfList(controller, method);
     if (selfStamp.view.instance == view && selfStamp.info == info) selfStamp.profileKey = profileKey;
@@ -918,8 +885,6 @@ void RefreshSelf(Address detail) {
     const Request desired = IsLocalPlayer(source.player) ? Desired(source.mode) : 0;
     const auto preview = desired ? PreviewLeaderboard(protocol, source, Points(desired)) : LeaderboardPreview{};
     if (selfStamp.Dirty(view, info, tab, desired, source, preview)) {
-        // Some server records omit their redundant rank_id. Only this live,
-        // selected protocol/view relationship can supply the missing context.
         ShowSelfList(controller, nullptr);
     }
 }
@@ -939,8 +904,6 @@ void Detail(Address instance, Method method, int mode, Refresh original) {
 void DetailMp(Address instance, Method method) { Detail(instance, method, 0, originalDetailMp); }
 void DetailBr(Address instance, Method method) { Detail(instance, method, 1, originalDetailBr); }
 
-// Both callbacks already run on the game's UI thread. Repaint dirty views
-// there, rather than touching managed objects from eglSwapBuffers/Publish.
 void RoomRefresh(Address instance, Method method) {
     if (originalRoomRefresh) originalRoomRefresh(instance, method);
     if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key && !arcadeStamp.key) return;
@@ -980,7 +943,6 @@ void DetailTimer(Address instance, Method method) {
             DetailRewards(instance, nullptr);
         return;
     }
-    // ERankDetailType has the same MP/BR values.
     const int mode = type - 1;
     const auto desired = Desired(mode);
     if (detailStamp.Dirty(instance, mode, desired) ||
@@ -995,8 +957,6 @@ void DetailTimer(Address instance, Method method) {
 }
 
 Address LiveManager(Address, Method) {
-    // Reproduce get_SpvpLadderDS's metadata setup and generic singleton call.
-    // Verified in build 056d6390cc712865 at 0x62EC7EC..0x62EC818.
     Address usage = 0, metadataSlot = 0, metadata = 0;
     unsigned usageId = 0;
     if (!managed_read::Read(verifiedBase, 0xECE23D8, usage) ||
@@ -1034,8 +994,6 @@ static void PublishMode(bool enabled, int mode, int points) noexcept {
     const auto settings = (static_cast<unsigned>(profile_visual::ClampPoints(points)) << 2) |
         (static_cast<unsigned>(profile_visual::ClampMode(mode)) << 1) | (enabled ? 1u : 0u);
     auto previous = requested[mode].load(std::memory_order_relaxed);
-    // The revision distinguishes off/on cycles and settings changed during a
-    // native callback. A completed old refresh cannot acknowledge a new edit.
     while (static_cast<unsigned>(previous) != settings) {
         const Request next = ((previous >> 32) + 1) << 32 | settings;
         if (requested[mode].compare_exchange_weak(previous, next,

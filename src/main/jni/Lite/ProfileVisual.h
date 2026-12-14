@@ -45,7 +45,7 @@ inline void LoadRanks(Profile& p, bool enabled, int mode, int points,
     p.brRankEnabled = legacyBr ? enabled : split && brEnabled;
     SetPoints(p.rankPoints, legacyBr ? 10000 : points);
     SetPoints(p.brRankPoints, legacyBr ? points : split ? brPoints : 10000);
-    p.rankMode = ClampMode(mode); // legacy mode retained for configuration migration
+    p.rankMode = ClampMode(mode);
 }
 inline int OverlayMode(bool mp, bool br, int selected) noexcept {
     return mp && br ? ClampMode(selected) : br ? 1 : 0;

@@ -83,8 +83,6 @@ void PlaceBeforePlayAgain(Address parent, Address child, bool br) {
     const auto childTransform = node ? functions.transform(node, nullptr) : 0;
     const auto buttonTransform = functions.transform(button, nullptr);
     if (!childTransform || !buttonTransform) return;
-    // Match the native settlement ordering: move to the front before reading
-    // the button index, then insert immediately before that button and reflow.
     functions.firstSibling(childTransform, nullptr);
     const int index = functions.siblingIndex(buttonTransform, nullptr);
     if (index > 0) functions.setSiblingIndex(childTransform, index - 1, nullptr);
@@ -98,8 +96,6 @@ void ShowResults(Address instance, Method method, bool br, Refresh original) {
     if (!br && !room) return;
     const int module = br ? 6 : functions.module(room, nullptr);
     if (module != 0 && module != 2 && module != 3 && module != 4 && module != 6) return;
-    // The native factory attaches the real child view to this results window.
-    // No account streak, bonus score, XP, or matchmaking record is edited.
     const auto child = br ? CreateBr(instance, nullptr) : Create(instance, nullptr);
     if (child) {
         functions.setData(child, 0, module, false, 0, nullptr);

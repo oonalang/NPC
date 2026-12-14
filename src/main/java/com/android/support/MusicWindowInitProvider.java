@@ -6,7 +6,6 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
 
-/** Registers with the host Activity without changing its entry point. No data is exposed. */
 public final class MusicWindowInitProvider extends ContentProvider {
     @Override public boolean onCreate() {
         if (getContext() != null && getContext().getApplicationContext() instanceof Application) {

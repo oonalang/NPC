@@ -179,8 +179,6 @@ int main() {
         Frame();
         assert(calls.boxes == 0 && calls.skeletons == 0 && calls.names == 0 && totalEnemies + totalBots == 100);
     }
-    // Offscreen snaplines still reach into the viewport; their endpoint is
-    // clipped by ImGui while the expensive labels and bones remain culled.
     screenShiftX = 5000; screenShiftY = 0;
     Config.ESPMenu.isPlayerLine = true;
     Config.ESPMenu.Target = LineTarget::Center;

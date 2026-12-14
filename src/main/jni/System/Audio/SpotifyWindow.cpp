@@ -43,8 +43,6 @@ bool Failed(JNIEnv* env) {
     return true;
 }
 
-// Native rendering threads do not inherit the APK class loader. Resolve through
-// the Application when FindClass cannot see our Java window.
 bool Resolve(JNIEnv* env) {
     if (windowClass) return true;
     jclass local = env->FindClass("com/android/support/SpotifyWindow");

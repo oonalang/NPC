@@ -39,7 +39,6 @@ import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 
-/** Official Spotify pages in an Activity-owned window. Credentials stay inside WebView. */
 public final class SpotifyWindow {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static WeakReference<Activity> foreground = new WeakReference<Activity>(null);
@@ -70,7 +69,6 @@ public final class SpotifyWindow {
         });
     }
 
-    /** JNI entry points; all Activity and WebView work is posted to the UI thread. */
     public static void show() {
         UI.post(new Runnable() {
             @Override public void run() {
@@ -145,7 +143,7 @@ public final class SpotifyWindow {
 
     private static void flushCookies() {
         try { CookieManager.getInstance().flush(); }
-        catch (RuntimeException unavailable) { /* WebView may not be installed. */ }
+        catch (RuntimeException unavailable) { }
     }
 
     private static final class Panel {
@@ -247,7 +245,6 @@ public final class SpotifyWindow {
             CookieManager cookies = CookieManager.getInstance();
             cookies.setAcceptCookie(true);
             cookies.setAcceptThirdPartyCookies(web, false);
-            // Keep the platform user agent. No JS bridges, request interception or login storage.
             web.setBackgroundColor(Color.rgb(18, 18, 18));
             web.setWebViewClient(new WebViewClient() {
                 private boolean navigate(String url, boolean gesture) {

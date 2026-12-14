@@ -951,7 +951,6 @@ inline void InitializeAllHooks() {
     //-- Aim Assist
     LICENSE_HOOK_LIB("libunity.so", "0x66BD7F0", GetAssitAimSpeed, orig_GetAssitAimSpeed);
 
-    //-- Local flash/smoke rendering and local swimming oxygen.
     local_effects::Install(static_cast<std::uintptr_t>(m_unity));
     
     //-- Firerate Speed
