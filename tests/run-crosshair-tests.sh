@@ -10,7 +10,9 @@ compile() {
 run() { ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1}" "$test_binary" "$@"; }
 compile "$project_dir/tests/trigger_dot_style_test.cpp"
 run
-compile -I"$project_dir/src/main/jni/System" "$project_dir/tests/crosshair_config_test.cpp" "$project_dir/src/main/jni/Trigger/TriggerRuntime.cpp"
+compile -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$project_dir/src/main/jni/System" \
+    "$project_dir/tests/crosshair_config_test.cpp" "$project_dir/src/main/jni/Trigger/TriggerRuntime.cpp" \
+    "$project_dir/src/main/jni/Skin/ThrowableSkins.cpp"
 run "$config_dir"
 compile -DIMGUI_DEFINE_MATH_OPERATORS -ffunction-sections -fdata-sections -I"$project_dir/src/main/jni" -Wl,--gc-sections "$project_dir/tests/crosshair_render_test.cpp" \
     "$project_dir/src/main/jni/ImGui/imgui.cpp" "$project_dir/src/main/jni/ImGui/imgui_draw.cpp" \

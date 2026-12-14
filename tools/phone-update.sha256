@@ -1,3 +1,4 @@
+6e00a1f9a77527ce4a651d9c27089c131f2cb6665b624b5e70f8c24f3f65f2fd  docs/frame-performance.md
 704911869916f4a18c159ced05e5ba01ce5f42e77513cbe1a131275abd297052  docs/native-items-effects.md
 be6493bea272cfc09352ac36606f5da96112d9be4a1053484f6b4e3e539a4174  docs/profile-visual.md
 737573225a2ab27f6179d5851a58780d0568ece5add2df634102238fa96c88d8  docs/spotify-window.md
@@ -5,7 +6,7 @@ be6493bea272cfc09352ac36606f5da96112d9be4a1053484f6b4e3e539a4174  docs/profile-v
 9605c8110e89d28bbb6d21cb64a160d8e12bffc84d98c9708f2e90f6461c7a11  src/main/java/com/android/support/SpotifyNavigation.java
 a11663025638c6621579f469b6d36729e16acc0be20c4fffe83ea6747eb5786a  src/main/java/com/android/support/SpotifyWindow.java
 2fd2eb130a99919fb2232ec02f56eb21697ee91bdc9dc4d9bc1b7693b422ce47  src/main/jni/Android.mk
-6c43a83f2d8d6cd6c287422ad5c3a2db269a5493153f5e7f23b073893734dffd  src/main/jni/Hacks/Feature/DrawESP.h
+69f77dda740b72f82affd2c64b138148ff7603cc5214d7d74e9ef7e3c5415a06  src/main/jni/Hacks/Feature/DrawESP.h
 12a8926f962f32cd8c5581ee0415a4a3622e8d144b3e1bc0de98de1b8ca925ed  src/main/jni/Hacks/Feature/Init_Hacks.h
 01b15ae1039045cf462b7bdc24bfeb75b67ff9a0a9843d2fa4f4b50e87d3a11c  src/main/jni/Hacks/StructGame/Defines.h
 8f46e789f732cd7e14cd85f484eb57a820e3273caea4871246107827b79d95e5  src/main/jni/Lite/Keyboard.h
@@ -18,6 +19,7 @@ f2d239619dc766a4f79c4b64aac880ca158f274daa7de82dac75f0e86c2fc2a3  src/main/jni/S
 e8e30db5f36ad59922ab6ecef07cd90a01be12dc086cd2e69b5af7f8a873d2b6  src/main/jni/System/Audio/SpotifyWindow.cpp
 552ea2f13978827c90a35ef35ae26a740fce7914d16edd4fbcbab9d498a6c44c  src/main/jni/System/Audio/SpotifyWindow.h
 6aafd7aa44c01486e04dbdd04a417047daf20e23801f5d4bc67cb4be0da7d9dd  src/main/jni/System/Core/ConfigManager.h
+afa465c37bc17116e390f756653298b4e8265ff1d4b08268ce19fc93cd053921  src/main/jni/System/Core/FrameCache.h
 616180b8356ed251d1d79c6a4fc2fc36f0467ddb55954f030b52bd5dcde1df01  src/main/jni/System/Core/SaveConfig.h
 65c658f2800f3a52854ad5379da4394a26ec96a6b3397f2237cf3a303ea03fb6  src/main/jni/System/Hooks/ESPItems.h
 a097806151080185d0f9e6f7f9ae9c0c4817d2eb9f4519508db67484ccaac8d5  src/main/jni/System/Hooks/Feats.h
@@ -34,3 +36,4 @@ a0e83195e204d6be7c6a3bae4f76d168daf6a0990476b186e385dae50349f328  src/main/jni/S
 3d0fa5a5b6757037dfaf96c5919af8384308f9a19b12764433e8715feb27833b  src/main/jni/System/UI/MemoryTab.h
 0f85e431110e652529663c92df58b22f35eab9a299382f1866c5544fd619fcda  src/main/jni/System/UI/SkinTab.h
 a036b1922d8a2038d008b4ea0290f472f977ca71f0ba6527f5ad67ccef490ac1  src/main/jni/System/UI/ThrowableTab.h
+5e889a9fd33dc33b061e1f87ad252bb2a4b39edb7e41802d5ec06eec3d6fd2e2  src/main/jni/Trigger/NativeDriver.cpp

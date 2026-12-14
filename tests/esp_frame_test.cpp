@@ -28,7 +28,7 @@ bool Allows(Capability) { return allowed; }
 }
 struct Counters {
     int matches = 0, locals = 0, positions = 0, heads = 0, cameras = 0, projections = 0;
-    int aimLines = 0, vehicles = 0, boxes = 0, restores = 0;
+    int aimLines = 0, vehicles = 0, boxes = 0, restores = 0, skeletons = 0, names = 0;
 } calls;
 int totalBots = 0, totalEnemies = 0;
 constexpr std::uintptr_t Class_Pawn_m_HeadBone = 8, Class_Pawn_m_Mesh = 16;
@@ -37,6 +37,8 @@ constexpr std::uintptr_t Class_AttackableTarget_m_Health = 0, Class_AttackableTa
 struct Transform {};
 struct String { std::string CString() { return "TEST"; } };
 bool invalidPosition = false;
+bool behindCamera = false;
+float screenShiftX = 0.f, screenShiftY = 0.f;
 struct Pawn {
     bool m_IsAlive() { return reinterpret_cast<unsigned char*>(this)[0] != 0; }
     bool m_IsBot() { return reinterpret_cast<unsigned char*>(this)[1] != 0; }
@@ -45,7 +47,7 @@ struct Pawn {
         ++calls.heads;
         return {1, invalidPosition ? std::numeric_limits<float>::quiet_NaN() : 1.8f, 10};
     }
-    String* get_PlayerName() { return nullptr; }
+    String* get_PlayerName() { ++calls.names; return nullptr; }
 };
 template<class T> struct Array {
     int capacity = 512;
@@ -61,6 +63,7 @@ template<class T> struct List {
 Array<Pawn*> pawnArray;
 List<Pawn*> pawnList{&pawnArray, 0};
 struct BaseGame { List<Pawn*>* EnemyPawns() { return &pawnList; } } match;
+using MatchGame = BaseGame;
 namespace GamePlay {
 BaseGame* get_MatchGame() { ++calls.matches; return &match; }
 Pawn* get_LocalPawn() { ++calls.locals; return nullptr; }
@@ -78,7 +81,7 @@ Camera* ReadCamera() { ++calls.cameras; return &camera; }
 Vector3 Project(Camera* selected, Vector3 position) {
     assert(selected == &camera);
     ++calls.projections;
-    return {200 + position.x, 100 + position.y * 100, 1};
+    return {200 + position.x + screenShiftX, 100 + position.y * 100 + screenShiftY, behindCamera ? -1.f : 1.f};
 }
 void ApplySpeedhack() { ++calls.restores; }
 void ApplyNoGravityRuntime() {}
@@ -91,13 +94,14 @@ void DrawTextWithBorder1(ImDrawList*, const std::string&, Vector2, ImU32, ImU32,
 #include "System/Hooks/ThrowableAlert.h"
 void DrawAimLine(ImDrawList*, int, int) { ++calls.aimLines; Camera::get_main(); }
 void DrawVehicleESP(ImDrawList*, int, int) { ++calls.vehicles; Camera::get_main(); }
+void DrawWeaponItemESP(ImDrawList*, int, int, MatchGame*, Pawn*, Vector3) {}
 int get_width() { return 1280; }
 int get_height() { return 720; }
 ImU32 ToColor(float*) { return IM_COL32_WHITE; }
 #define DEG2RAD(x) ((x) * (IM_PI / 180.f))
 void VectorAnglesRadar(Vector3&, Vector3&) {}
 void RotateTriangle(std::array<Vector3, 3>&, float) {}
-template<class... T> void AddSkeletonToDrawESP(T...) {}
+template<class... T> void AddSkeletonToDrawESP(T...) { ++calls.skeletons; }
 template<class... T> void DrawBRClassEsp(T...) {}
 template<class... T> void DrawArmorEsp(T...) {}
 template<class... T> void DrawEspVerticalHealthBar(T...) {}
@@ -167,6 +171,28 @@ int main() {
     pawnList.count = 100;
     Frame();
     assert(calls.boxes == 100 && calls.projections == 200 && calls.cameras == 1);
+    Config.ESPMenu.Skeleton = Config.ESPMenu.Name = Config.ESPMenu.Count = true;
+    Frame();
+    assert(calls.skeletons == 100 && calls.names == 50 && totalEnemies + totalBots == 100);
+    for (const auto shift : {ImVec2{-5000,0}, ImVec2{5000,0}, ImVec2{0,-5000}, ImVec2{0,5000}}) {
+        screenShiftX = shift.x; screenShiftY = shift.y;
+        Frame();
+        assert(calls.boxes == 0 && calls.skeletons == 0 && calls.names == 0 && totalEnemies + totalBots == 100);
+    }
+    // Offscreen snaplines still reach into the viewport; their endpoint is
+    // clipped by ImGui while the expensive labels and bones remain culled.
+    screenShiftX = 5000; screenShiftY = 0;
+    Config.ESPMenu.isPlayerLine = true;
+    Config.ESPMenu.Target = LineTarget::Center;
+    Frame();
+    assert(ImGui::GetBackgroundDrawList()->VtxBuffer.Size > 0 && calls.skeletons == 0);
+    Config.ESPMenu.isPlayerLine = false;
+    screenShiftX = screenShiftY = 0;
+    behindCamera = true;
+    Frame();
+    assert(calls.projections == 100 && calls.positions == 0 && calls.boxes == 0 && calls.skeletons == 0);
+    behindCamera = false;
+    Config.ESPMenu.Skeleton = Config.ESPMenu.Name = Config.ESPMenu.Count = false;
     invalidPosition = true;
     Frame();
     assert(calls.boxes == 0 && calls.projections == 0);
@@ -218,5 +244,5 @@ int main() {
     Frame();
     assert(g_Throws.empty() && !g_ThrowTracking.load());
     ImGui::DestroyContext();
-    std::puts("ESP production frame: disabled/count-only paths, 0/1/10/100/512 pawns, one FOV/vehicle/aim pass, one camera lookup, optional health, invalid geometry, bounded circular throwable trails and concurrent render snapshots passed");
+    std::puts("ESP production frame: disabled/count-only paths, 0/1/10/100/512 pawns, offscreen names/bones/styles culled with counts/snaplines preserved, behind-camera early exit, one camera lookup, optional health, invalid geometry, bounded circular throwable trails and concurrent snapshots passed");
 }

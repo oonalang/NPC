@@ -902,12 +902,14 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
         }
 
         Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
-        Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
 
         if (!std::isfinite(pEnemyPawn_headPos.x) || !std::isfinite(pEnemyPawn_headPos.y) ||
-            !std::isfinite(pEnemyPawn_headPos.z) || !std::isfinite(pEnemyPawn_rootPos.x) ||
-            !std::isfinite(pEnemyPawn_rootPos.y) || !std::isfinite(pEnemyPawn_rootPos.z)) continue;
+            !std::isfinite(pEnemyPawn_headPos.z)) continue;
         Vector3 HeadSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_headPos);
+        if (!std::isfinite(HeadSc.x) || !std::isfinite(HeadSc.y) || !std::isfinite(HeadSc.z) || HeadSc.z <= 0.f) continue;
+        Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
+        if (!std::isfinite(pEnemyPawn_rootPos.x) ||
+            !std::isfinite(pEnemyPawn_rootPos.y) || !std::isfinite(pEnemyPawn_rootPos.z)) continue;
         Vector3 RootSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_rootPos);
 
         float distanceToMe = Vector3::Distance(pLocalPawn_rootPos, pEnemyPawn_rootPos);
@@ -962,7 +964,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                         draw->AddTriangleFilled(ImVec2(points.at(0).x, points.at(0).y), ImVec2(points.at(1).x, points.at(1).y), ImVec2(points.at(2).x, points.at(2).y), IM_COL32(255, 0, 0, 255));
                     }
                 }
-        
+
                 if (Config.ESPMenu.isPlayerLine && Config.ESPMenu.Target == LineTarget::Top) {
                     draw->AddLine(ImVec2(sWidth / 2, 80), ImVec2(HeadSc.x, sHeight - HeadSc.y), lineColor, lineThickness);
                 }
@@ -974,6 +976,15 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                 if (Config.ESPMenu.isPlayerLine && Config.ESPMenu.Target == LineTarget::Bottom) {
                     draw->AddLine(ImVec2(sWidth / 2, sHeight), ImVec2(HeadSc.x, sHeight - RootSc.y), lineColor, lineThickness);
                 }
+
+                // Preserve edge alerts, lines and counts while avoiding bones,
+                // names and styles for offscreen bodies. The margin keeps
+                // partly visible limbs, health bars and long labels.
+                const float margin = std::max(320.f,boxWidth*1.6f);
+                if (std::max(HeadSc.x,RootSc.x)+margin < 0.f ||
+                    std::min(HeadSc.x,RootSc.x)-margin > sWidth ||
+                    std::max(HeadSc.y,RootSc.y)+margin < 0.f ||
+                    std::min(HeadSc.y,RootSc.y)-margin > sHeight) continue;
 
                 if (Config.ESPMenu.Skeleton) {
                     AddSkeletonToDrawESP(draw, pawn, isBot, sHeight);

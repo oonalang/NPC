@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install pinned source updates while preserving custom Main.cpp and manifest entries."""
+"""Install pinned sources; patch only Main.cpp's frame toggles and preserve custom code."""
 import argparse
 import datetime
 import errno
@@ -20,6 +20,34 @@ MANIFEST = "tools/phone-update.sha256"
 MAIN = "src/main/jni/Main.cpp"
 ANDROID = "http://schemas.android.com/apk/res/android|"
 PROVIDER = "com.android.support.MusicWindowInitProvider"
+OLD_FRAME_LINES = (
+    b"if(features&&Config.ExtraMenu.WallHack) Patches.A1.Modify();else Patches.A1.Restore();",
+    b"if(features&&Config.ExtraMenu.NoCrouch) Patches.NoCrouch.Modify();else Patches.NoCrouch.Restore();",
+)
+NEW_FRAME_LINES = (
+    b"static npc_perf::PatchSwitch wallPatch, crouchPatch;",
+    b"wallPatch.Update(Patches.A1,features&&Config.ExtraMenu.WallHack);",
+    b"crouchPatch.Update(Patches.NoCrouch,features&&Config.ExtraMenu.NoCrouch);",
+)
+
+
+def with_frame_patch(data):
+    """Match one known block, retain line endings, and leave every other byte intact."""
+    def matches(lines):
+        expression = rb"(?m)^([ \t]*)" + re.escape(lines[0])
+        for line in lines[1:]:
+            expression += rb"\r?\n\1" + re.escape(line)
+        return list(re.finditer(expression + rb"(?=\r?$)", data))
+    old, new = matches(OLD_FRAME_LINES), matches(NEW_FRAME_LINES)
+    if len(new) == 1 and not old:
+        return data
+    if len(old) != 1 or new:
+        raise ValueError("Main.cpp must contain one recognized WallHack/NoCrouch frame-toggle block; no files were installed")
+    match = old[0]
+    newline = b"\r\n" if b"\r\n" in match.group(0) else b"\n"
+    indentation = match.group(1)
+    replacement = newline.join(indentation + line for line in NEW_FRAME_LINES)
+    return data[:match.start()] + replacement + data[match.end():]
 
 
 def with_music_provider(data):
@@ -133,6 +161,7 @@ def install(project, fetch, backup_parent):
     if not main.is_file() or not manifest.is_file():
         raise ValueError("Choose the AIDE project folder containing src/main/jni/Main.cpp")
     main_before = main.read_bytes()
+    main_expected = with_frame_patch(main_before)
     checksums = parse_checksums(fetch(MANIFEST))
     staged = {}
     print("Downloading and verifying source files...", flush=True)
@@ -147,6 +176,7 @@ def install(project, fetch, backup_parent):
             raise ValueError("Checksum mismatch: " + name)
         staged[name] = data
     staged["src/main/AndroidManifest.xml"] = with_music_provider(manifest.read_bytes())
+    staged[MAIN] = main_expected
     changed = {name: data for name, data in staged.items()
                if not (project / name).is_file() or (project / name).read_bytes() != data}
     if not changed:
@@ -173,10 +203,12 @@ def install(project, fetch, backup_parent):
     applied = []
     try:
         for name, data in changed.items():
+            if name == MAIN and main.read_bytes() != main_before:
+                raise RuntimeError("Main.cpp changed in another process before its targeted patch")
             old = previous[name]
             atomic_write(project / name, data, old[1] if old else 0o644)
             applied.append(name)
-        if main.read_bytes() != main_before:
+        if main.read_bytes() != main_expected:
             raise RuntimeError("Main.cpp changed in another process during this update")
     except (Exception, KeyboardInterrupt):
         failed_restore = []
@@ -186,6 +218,9 @@ def install(project, fetch, backup_parent):
                 if old is None:
                     (project / name).unlink(missing_ok=True)
                 else:
+                    if name == MAIN and main.read_bytes() != main_expected:
+                        failed_restore.append(name + " (changed in another process)")
+                        continue
                     atomic_write(project / name, old[0], old[1])
             except OSError:
                 failed_restore.append(name)
@@ -195,7 +230,11 @@ def install(project, fetch, backup_parent):
         else:
             print("Update failed; installed source changes were rolled back.", flush=True)
         raise
-    print("Updated " + str(len(changed)) + " files. Main.cpp left untouched.")
+    print("Updated " + str(len(changed)) + " files.")
+    if MAIN in changed:
+        print("Main.cpp: only the WallHack/NoCrouch toggle block patched; custom code preserved.")
+    else:
+        print("Main.cpp left untouched; its toggle block was already current.")
     print("Existing manifest entries kept; music provider added only if absent.")
     print("Rebuild the full APK to include Spotify's Java window and provider.")
     return backup

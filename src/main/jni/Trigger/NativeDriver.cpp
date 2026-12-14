@@ -20,8 +20,6 @@ namespace {
 std::atomic<RuntimeStatus> status{RuntimeStatus::WaitingForBinaryVerification};
 std::atomic<FireMode> detected{FireMode::Unsupported};
 std::atomic<DecisionStatus> decisionStatus{DecisionStatus::Setup};
-std::atomic<std::uint64_t> viewport{0};
-std::atomic<bool> viewportValid{false};
 std::atomic<std::uintptr_t> observedComponent{0};
 std::atomic<std::uint64_t> committedShots{0};
 
@@ -168,16 +166,11 @@ void Merge(void* param, const Intent& intent) noexcept {
         });
 }
 
-bool PrepareViewRay(bool needed, bool sampleViewport, ViewRay& ray) noexcept {
+bool PrepareViewRay(bool needed, ViewRay& ray) noexcept {
     float centerX = .5f, centerY = .5f;
-    const bool ready = needed && BuildNativeRay(library,ray,centerX,centerY,sampleViewport);
-    if (ready && sampleViewport) {
-        std::uint32_t x = 0, y = 0;
-        std::memcpy(&x,&centerX,sizeof(x)); std::memcpy(&y,&centerY,sizeof(y));
-        viewport.store((static_cast<std::uint64_t>(x)<<32)|y,std::memory_order_relaxed);
-    }
-    viewportValid.store(ready && sampleViewport,std::memory_order_release);
-    return ready;
+    // The cosmetic crosshair is drawn from the render viewport. Only a real
+    // target query needs a camera ray; its origin and direction remain fresh.
+    return needed && BuildNativeRay(library,ray,centerX,centerY,false);
 }
 
 void Buttons(void* unit, void* param, Metadata metadata) {
@@ -215,8 +208,6 @@ void DecidePreparedInput(void* owner, void* param) {
         decisionStatus.store(DecisionStatus::Disabled,std::memory_order_release);
         detected.store(FireMode::Unsupported,std::memory_order_release);
         observedComponent.store(0,std::memory_order_release);
-        ViewRay ray;
-        PrepareViewRay(settings.showDot,settings.showDot,ray);
         return;
     }
     const auto pawn = Field<std::uintptr_t>(controller, 0x70);
@@ -229,7 +220,6 @@ void DecidePreparedInput(void* owner, void* param) {
         detected.store(FireMode::Unsupported, std::memory_order_release);
         status.store(RuntimeStatus::WaitingForContext, std::memory_order_release);
         decisionStatus.store(DecisionStatus::Context,std::memory_order_release);
-        viewportValid.store(false, std::memory_order_release);
         observedComponent.store(0,std::memory_order_release);
         return;
     }
@@ -260,8 +250,6 @@ void DecidePreparedInput(void* owner, void* param) {
         observedComponent.store(0,std::memory_order_release);
         status.store(RuntimeStatus::Ready,std::memory_order_release);
         decisionStatus.store(DecisionStatus::Manual,std::memory_order_release);
-        ViewRay ray;
-        PrepareViewRay(settings.showDot,settings.showDot,ray);
         return;
     }
     const auto stateMachine = Field<std::uintptr_t>(weapon,0x170);
@@ -269,7 +257,6 @@ void DecidePreparedInput(void* owner, void* param) {
         local.controller.Reset();
         local.cancellation.Reset();
         observedComponent.store(0,std::memory_order_release);
-        viewportValid.store(false,std::memory_order_release);
         status.store(RuntimeStatus::WaitingForContext,std::memory_order_release);
         decisionStatus.store(DecisionStatus::Context,std::memory_order_release);
         return;
@@ -279,7 +266,6 @@ void DecidePreparedInput(void* owner, void* param) {
         local.controller.Reset();
         local.cancellation.Reset();
         observedComponent.store(0,std::memory_order_release);
-        viewportValid.store(false,std::memory_order_release);
         status.store(RuntimeStatus::WaitingForContext,std::memory_order_release);
         decisionStatus.store(DecisionStatus::Context,std::memory_order_release);
         return;
@@ -334,7 +320,7 @@ void DecidePreparedInput(void* owner, void* param) {
     status.store(RuntimeStatus::Ready,std::memory_order_release);
     ViewRay ray;
     const bool needTarget = NeedsTargetQuery(settings,frame,local.controller);
-    const bool rayReady = PrepareViewRay(settings.showDot || needTarget,settings.showDot,ray);
+    const bool rayReady = PrepareViewRay(needTarget,ray);
     frame.contextValid = frame.contextValid && (!needTarget || rayReady);
     NativeTargetQueries queries(library,match,pawn,&local.worldQueries);
     TargetResult target = TargetResult::InvalidRay;
@@ -440,7 +426,6 @@ void Update(void* controller, float deltaTime, Metadata metadata) {
         local.controller.Reset();
         observedComponent.store(0,std::memory_order_release);
         detected.store(FireMode::Unsupported,std::memory_order_release);
-        viewportValid.store(false,std::memory_order_release);
         status.store(RuntimeStatus::WaitingForContext,std::memory_order_release);
         decisionStatus.store(DecisionStatus::Context,std::memory_order_release);
     }
@@ -454,7 +439,6 @@ void Start(void* controller, void* match, Metadata metadata) {
 }
 void End(void* controller, Metadata metadata) {
     lifecycle.fetch_add(1,std::memory_order_acq_rel);
-    viewportValid.store(false,std::memory_order_release);
     observedComponent.store(0,std::memory_order_release);
     detected.store(FireMode::Unsupported,std::memory_order_release);
     decisionStatus.store(DecisionStatus::Context,std::memory_order_release);
@@ -502,13 +486,10 @@ RuntimeStatus NativeStatus() noexcept { return status.load(std::memory_order_acq
 FireMode NativeDetectedMode() noexcept { return detected.load(std::memory_order_acquire); }
 DecisionStatus NativeDecisionStatus() noexcept { return decisionStatus.load(std::memory_order_acquire); }
 bool NativeViewportCenter(float& x, float& y) noexcept {
+    // Kept for source compatibility. The cosmetic crosshair uses the current
+    // render dimensions, without asking the game camera for screen geometry.
     x = y = .5f;
-    if (!viewportValid.load(std::memory_order_acquire)) return false;
-    const auto bits = viewport.load(std::memory_order_relaxed);
-    const auto xBits = static_cast<std::uint32_t>(bits>>32);
-    const auto yBits = static_cast<std::uint32_t>(bits);
-    std::memcpy(&x,&xBits,sizeof(x)); std::memcpy(&y,&yBits,sizeof(y));
-    return true;
+    return false;
 }
 void NativeDriverFailure() noexcept {
 #if defined(__aarch64__)
@@ -517,7 +498,6 @@ void NativeDriverFailure() noexcept {
     status.store(RuntimeStatus::InvalidNativeState,std::memory_order_release);
     decisionStatus.store(DecisionStatus::QueryUnavailable,std::memory_order_release);
     detected.store(FireMode::Unsupported,std::memory_order_release);
-    viewportValid.store(false,std::memory_order_release);
     observedComponent.store(0,std::memory_order_release);
 }
 void NativeDriverPending() noexcept {

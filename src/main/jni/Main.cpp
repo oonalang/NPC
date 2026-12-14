@@ -320,8 +320,9 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         DrawESP(ImGui::GetBackgroundDrawList(),g_GlWidth,g_GlHeight,get_dpi());
     else { ApplySpeedhack(); ApplyNoGravityRuntime(); }
     if (ready) PhantomTrigger::DrawCrosshair(ImGui::GetBackgroundDrawList(),screenWidth,screenHeight);
-    if(features&&Config.ExtraMenu.WallHack) Patches.A1.Modify();else Patches.A1.Restore();
-    if(features&&Config.ExtraMenu.NoCrouch) Patches.NoCrouch.Modify();else Patches.NoCrouch.Restore();
+    static npc_perf::PatchSwitch wallPatch, crouchPatch;
+    wallPatch.Update(Patches.A1,features&&Config.ExtraMenu.WallHack);
+    crouchPatch.Update(Patches.NoCrouch,features&&Config.ExtraMenu.NoCrouch);
     static auto sampledAt=now;
     static unsigned frames=0;
     static float fps=0;
