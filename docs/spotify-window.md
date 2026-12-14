@@ -42,8 +42,16 @@ login request interception is installed. File/content access, mixed content,
 camera, microphone and geolocation are disabled; certificate errors cancel.
 Only Spotify HTTPS pages remain in the window, with the current host visible.
 
+The Java window uses anonymous listener classes and Java 7-compatible source
+syntax for AIDE. Lambda expressions and method references are intentionally
+avoided because older AIDE parsers can report dozens of cascading syntax
+errors for them even when Gradle's Java 8 compilation succeeds.
+
 Java compilation and navigation policy tests cover official login hosts,
 host suffix tricks, embedded credentials, insecure schemes, custom-intent
 payloads and address display. Native build and menu tests cover integration.
+Pass an ECJ compiler jar as the second argument to
+`tests/run-spotify-window-tests.sh` to additionally compile and test the window
+at Java 7 source and bytecode levels.
 Real Spotify sign-in, DRM playback and process-restart persistence require a
 phone test with the user's own account.

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -41,7 +42,7 @@ import java.util.ArrayList;
 /** Official Spotify pages in an Activity-owned window. Credentials stay inside WebView. */
 public final class SpotifyWindow {
     private static final Handler UI = new Handler(Looper.getMainLooper());
-    private static WeakReference<Activity> foreground = new WeakReference<>(null);
+    private static WeakReference<Activity> foreground = new WeakReference<Activity>(null);
     private static Panel panel;
     private static boolean installed;
     private static volatile String message = "Open the window to sign in to Spotify.";
@@ -51,7 +52,7 @@ public final class SpotifyWindow {
         installed = true;
         application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity activity) {
-                foreground = new WeakReference<>(activity);
+                foreground = new WeakReference<Activity>(activity);
                 if (panel != null && panel.owner != activity) dismiss();
             }
             @Override public void onActivityPaused(Activity activity) {
@@ -71,34 +72,50 @@ public final class SpotifyWindow {
 
     /** JNI entry points; all Activity and WebView work is posted to the UI thread. */
     public static void show() {
-        UI.post(() -> {
-            Activity owner = foreground.get();
-            if (!valid(owner)) {
-                message = "No foreground Activity. Rebuild the APK with the music provider entry.";
-                return;
-            }
-            if (Build.VERSION.SDK_INT < 23) {
-                message = "Use Open Spotify on this Android version.";
-                return;
-            }
-            if (panel != null) {
-                if (panel.owner == owner) return;
-                dismiss();
-            }
-            try {
-                panel = new Panel(owner);
-                panel.open();
-            } catch (RuntimeException unavailable) {
-                dismiss();
-                message = "Web player unavailable. Update Android System WebView or use Open Spotify.";
+        UI.post(new Runnable() {
+            @Override public void run() {
+                showOnUiThread();
             }
         });
     }
 
-    public static void close() { UI.post(SpotifyWindow::dismiss); }
+    private static void showOnUiThread() {
+        Activity owner = foreground.get();
+        if (!valid(owner)) {
+            message = "No foreground Activity. Rebuild the APK with the music provider entry.";
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 23) {
+            message = "Use Open Spotify on this Android version.";
+            return;
+        }
+        if (panel != null) {
+            if (panel.owner == owner) return;
+            dismiss();
+        }
+        try {
+            panel = new Panel(owner);
+            panel.open();
+        } catch (RuntimeException unavailable) {
+            dismiss();
+            message = "Web player unavailable. Update Android System WebView or use Open Spotify.";
+        }
+    }
+
+    public static void close() {
+        UI.post(new Runnable() {
+            @Override public void run() {
+                dismiss();
+            }
+        });
+    }
 
     public static void openExternal() {
-        UI.post(() -> openLink(foreground.get(), SpotifyNavigation.HOME));
+        UI.post(new Runnable() {
+            @Override public void run() {
+                openLink(foreground.get(), SpotifyNavigation.HOME);
+            }
+        });
     }
 
     public static String status() { return message; }
@@ -188,14 +205,31 @@ public final class SpotifyWindow {
                 }
             });
             bar.addView(origin, new LinearLayout.LayoutParams(0, dp(44), 1));
-            bar.addView(button("Close", SpotifyWindow::dismiss));
+            bar.addView(button("Close", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    SpotifyWindow.dismiss();
+                }
+            }));
             root.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
             LinearLayout navigation = new LinearLayout(owner);
             navigation.setGravity(Gravity.CENTER_VERTICAL);
             navigation.setPadding(dp(4), 0, dp(4), 0);
-            navigation.addView(button("Back", () -> { if (web.canGoBack()) web.goBack(); }));
-            navigation.addView(button("Size", () -> { expanded = !expanded; resize(); }));
-            navigation.addView(button("Open Spotify", () -> openLink(owner, SpotifyNavigation.HOME)));
+            navigation.addView(button("Back", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    if (web.canGoBack()) web.goBack();
+                }
+            }));
+            navigation.addView(button("Size", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    expanded = !expanded;
+                    resize();
+                }
+            }));
+            navigation.addView(button("Open Spotify", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    openLink(owner, SpotifyNavigation.HOME);
+                }
+            }));
             root.addView(navigation, new LinearLayout.LayoutParams(-1, dp(40)));
 
             WebSettings settings = web.getSettings();
@@ -276,7 +310,7 @@ public final class SpotifyWindow {
                             || !SpotifyNavigation.mayEmbed(request.getOrigin().toString())) {
                         request.deny(); return;
                     }
-                    ArrayList<String> allowed = new ArrayList<>();
+                    ArrayList<String> allowed = new ArrayList<String>();
                     for (String resource : request.getResources())
                         if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resource)) allowed.add(resource);
                     if (allowed.isEmpty()) request.deny();
@@ -287,17 +321,23 @@ public final class SpotifyWindow {
             });
             root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
             dialog.setContentView(root);
-            dialog.setOnCancelListener(ignored -> dismiss());
-            dialog.setOnKeyListener((ignored, key, event) -> {
-                if (key != KeyEvent.KEYCODE_BACK) return false;
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    if (web.canGoBack()) web.goBack(); else dismiss();
+            dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+                @Override public void onCancel(DialogInterface ignored) {
+                    SpotifyWindow.dismiss();
                 }
-                return true;
+            });
+            dialog.setOnKeyListener(new DialogInterface.OnKeyListener() {
+                @Override public boolean onKey(DialogInterface ignored, int key, KeyEvent event) {
+                    if (key != KeyEvent.KEYCODE_BACK) return false;
+                    if (event.getAction() == KeyEvent.ACTION_UP) {
+                        if (web.canGoBack()) web.goBack(); else SpotifyWindow.dismiss();
+                    }
+                    return true;
+                }
             });
         }
 
-        private Button button(String text, Runnable action) {
+        private Button button(String text, View.OnClickListener listener) {
             Button button = new Button(owner);
             button.setText(text);
             button.setAllCaps(false);
@@ -307,7 +347,7 @@ public final class SpotifyWindow {
             button.setMinWidth(0);
             button.setMinimumWidth(0);
             button.setPadding(dp(8), 0, dp(8), 0);
-            button.setOnClickListener(view -> action.run());
+            button.setOnClickListener(listener);
             return button;
         }
 
