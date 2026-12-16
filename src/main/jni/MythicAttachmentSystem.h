@@ -313,7 +313,7 @@ inline int ActiveMythicAttachFor(uint weaponId, int attachType)
         if (resolved > 0)
             return resolved;
 
-        return selected;
+        return 0; // unresolved blueprint placeholder is not a mythic attachment ID
     }
 
     const uint64_t key =
@@ -329,8 +329,12 @@ inline int ActiveMythicAttachFor(uint weaponId, int attachType)
     }
 
     const int fallback = activeMythicAttachFallback[attachType];
-    runtimeAttachResolveCache[key] = fallback;
-    return fallback;
+    if (IsRealMythicAttachSkin((uint)fallback)) {
+        runtimeAttachResolveCache[key] = fallback;
+        return fallback;
+    }
+    // Do not cache a failed resolution: configs are collected asynchronously.
+    return 0;
 }
 
 inline bool IsWeaponItemId(uint itemId)
@@ -455,51 +459,54 @@ inline void* hook_Weapon_InitPart(
     bool autoActivate,
     bool independent)
 {
-    // The upstream implementation explicitly identifies the live-match weapon from
-    // Weapon + 0x1058. Keep that as the primary ID. A public getter may return a
-    // different config/actor alias and was the reason Lobby/Gunsmith could work while
-    // the created in-game part missed the selected blueprint.
-    const int rawWeaponId = AttachPtr(instance)
-        ? *(int*)((uintptr_t)instance + 0x1058)
-        : 0;
-
-    int getterWeaponId = 0;
-    if (AttachPtr(instance) && Weapon_GetWeaponId) {
+    // Weapon + 0x1058 is m_LowFireBoltTime (float) in dump 1.6.59,
+    // NOT a weapon ID. Use the verified Weapon.GetWeaponId() method.
+    int weaponId = 0;
+    if (AttachPtr(instance) && Tools::IsPtrValid(instance) &&
+        Weapon_GetWeaponId &&
+        Tools::IsPtrValid(reinterpret_cast<void*>(Weapon_GetWeaponId))) {
         using GetWeaponIdFn = int (*)(void*);
-        getterWeaponId = ((GetWeaponIdFn)Weapon_GetWeaponId)(instance);
+        weaponId = reinterpret_cast<GetWeaponIdFn>(Weapon_GetWeaponId)(instance);
     }
 
-    uint oldSkin = 0;
-    int partId = 0;
-    uint selectedSkin = 0;
-    if (AttachPtr(partInfo)) {
-        partId = *(int*)((uintptr_t)partInfo + 0x20);
-        oldSkin = *(uint*)((uintptr_t)partInfo + 0x28);
+    uint originalMythicId = 0;
+    uint selectedMythicId = 0;
+    if (weaponId > 0 && AttachPtr(partInfo) && Tools::IsPtrValid(partInfo)) {
+        const int partId = *(int*)((uintptr_t)partInfo + 0x20);
+        originalMythicId = *(uint*)((uintptr_t)partInfo + 0x28);
 
-        selectedSkin = ActiveWeaponPartSkinId(rawWeaponId, partId);
-        if (selectedSkin == 0 && getterWeaponId != rawWeaponId)
-            selectedSkin = ActiveWeaponPartSkinId(getterWeaponId, partId);
+        const int attachType = GetAttachmentType((uint)partId);
+        if (attachType > 0) {
+            const int resolved = ActiveAttachForContext((uint)weaponId, attachType);
+            if (IsRealMythicAttachSkin((uint)resolved))
+                selectedMythicId = (uint)resolved;
+        }
 
-        if (selectedSkin > 0)
-            *(uint*)((uintptr_t)partInfo + 0x28) = selectedSkin;
+        // Match the selected blueprint to this exact part before considering
+        // its cosmetic item ID; never write the weapon blueprint ID as MythicID.
+        if (!selectedMythicId && partId > 0) {
+            const uint blueprintId = ActiveWeaponPartSkinId(weaponId, partId);
+            void* partConf = FindWeaponPartConf(blueprintId, partId);
+            if (AttachPtr(partConf) && Tools::IsPtrValid(partConf)) {
+                const uint partItemId = *(uint*)((uintptr_t)partConf + 0x58);
+                if (IsRealMythicAttachSkin(partItemId))
+                    selectedMythicId = partItemId;
+            }
+        }
+
+        if (selectedMythicId > 0)
+            *(uint*)((uintptr_t)partInfo + 0x28) = selectedMythicId;
     }
 
     void* part = orig_Weapon_InitPart != nullptr
-        ? orig_Weapon_InitPart(
-            instance,
-            partInfo,
-            autoActivate,
-            independent)
+        ? orig_Weapon_InitPart(instance, partInfo, autoActivate, independent)
         : nullptr;
 
-    if (selectedSkin > 0 && AttachPtr(partInfo))
-        *(uint*)((uintptr_t)partInfo + 0x28) = oldSkin;
+    if (selectedMythicId > 0 && AttachPtr(partInfo) && Tools::IsPtrValid(partInfo))
+        *(uint*)((uintptr_t)partInfo + 0x28) = originalMythicId;
 
-    if (selectedSkin > 0 && AttachPtr(part)) {
-        const uintptr_t addr = (uintptr_t)part;
-        if (*(uint*)(addr + 0x44) != selectedSkin)
-            *(uint*)(addr + 0x44) = selectedSkin;
-    }
+    if (selectedMythicId > 0 && AttachPtr(part) && Tools::IsPtrValid(part))
+        *(uint*)((uintptr_t)part + 0x44) = selectedMythicId;
 
     return part;
 }
@@ -636,21 +643,22 @@ inline void hook_LoadoutAttachItem_SetData(
                 ActiveAttachForContext(weaponId, attachType);
             uiMythic = IsRealMythicAttachSkin((uint)selected)
                 ? (uint)selected
-                : previewSkin;
-            loadoutPreviewTiles.emplace(
-                LoadoutTileKey(weaponId, attachId),
-                true);
+                : 0;
+            if (uiMythic > 0)
+                loadoutPreviewTiles[LoadoutTileKey(weaponId, attachId)] = true;
+            else
+                loadoutPreviewTiles.erase(LoadoutTileKey(weaponId, attachId));
         } else {
             loadoutPreviewTiles.erase(
                 LoadoutTileKey(weaponId, attachId));
         }
 
-        if (AttachPtr(item) &&
+        if (uiMythic > 0 && AttachPtr(item) &&
             *(uint*)((uintptr_t)item + 0x18) != uiMythic) {
             *(uint*)((uintptr_t)item + 0x18) = uiMythic;
         }
 
-        if (AttachPtr(previewConf) &&
+        if (uiMythic > 0 && AttachPtr(previewConf) &&
             *(void**)((uintptr_t)attachInfo + 0x28) != previewConf) {
             *(void**)((uintptr_t)attachInfo + 0x28) = previewConf;
         }
@@ -659,13 +667,13 @@ inline void hook_LoadoutAttachItem_SetData(
     if (orig_LoadoutAttachItem_SetData != nullptr)
         orig_LoadoutAttachItem_SetData(instance, attachInfo, panel);
 
-    if (AttachPtr(attachInfo) &&
+    if (uiMythic > 0 && AttachPtr(attachInfo) &&
         AttachPtr(previewConf) &&
         *(void**)((uintptr_t)attachInfo + 0x28) != previewConf) {
         *(void**)((uintptr_t)attachInfo + 0x28) = previewConf;
     }
 
-    if (AttachPtr(instance) &&
+    if (uiMythic > 0 && AttachPtr(instance) &&
         *(uint*)((uintptr_t)instance + 0xA0) != uiMythic) {
         *(uint*)((uintptr_t)instance + 0xA0) = uiMythic;
     }
