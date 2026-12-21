@@ -814,39 +814,28 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
                         Combo("Skin category",state.skinCategory,categories,7);
                         ImGui::Separator();
-                        ImGui::TextUnformatted("Profile display");
+                        ImGui::TextWrapped("This is client sided / pure visuals only.");
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
-                        lite_widgets::Checkbox("Rank display",&Config.ProfileVisual.rankEnabled);
-                        if (Config.ProfileVisual.rankEnabled) {
-                            static const char* modes[]{"Multiplayer","Battle Royale"};
-                            Config.ProfileVisual.rankMode=profile_visual::ClampMode(Config.ProfileVisual.rankMode);
-                            Combo("Rank mode",Config.ProfileVisual.rankMode,modes,2);
-                            Input("Exact rank points",Config.ProfileVisual.rankPoints,
-                                  sizeof(Config.ProfileVisual.rankPoints),ImGuiInputTextFlags_CharsDecimal);
-                            ImGui::TextDisabled("The game picks the rank and emblem from these points.");
-                        }
+                        auto& profile = Config.ProfileVisual;
+                        lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
+                        if (profile.rankEnabled)
+                            Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
+                        if (profile.brRankEnabled)
+                            Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        lite_widgets::Checkbox("Win streak",&profile.winStreakEnabled);
+                        if (profile.winStreakEnabled)
+                            Input("Wins",profile.winStreakCount,sizeof(profile.winStreakCount),
+                                  ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
                         lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
                         if (Config.ProfileVisual.levelEnabled)
                             lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
                         Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
                         ImGui::Separator();
-                        ImGui::TextUnformatted("Cod Points (client-side)");
                         Input("CP value",Config.ProfileVisual.cpAmount,sizeof(Config.ProfileVisual.cpAmount),
                               ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
-                        if(Config.ProfileVisual.cpAmount[0]) {
-                            std::uint64_t parsed=0;
-                            if(!currency_display::Parse(Config.ProfileVisual.cpAmount,parsed))
-                                ImGui::TextDisabled("Invalid CP value. Use digits only.");
-                            else if(currency_display::available.load(std::memory_order_acquire))
-                                ImGui::TextDisabled("CP display active. Clear field to restore.");
-                            else ImGui::TextDisabled("CP text hook pending.");
-                        } else ImGui::TextDisabled("Empty = native CP display.");
-                        ImGui::Separator();
-                        ImGui::TextUnformatted("In-game profile display");
-                        ImGui::TextDisabled("%s",view.profileStatus ? view.profileStatus : "");
-                        ImGui::TextDisabled("Changes the values the game shows. Account and server data do not change.");
                     });
                     else Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);

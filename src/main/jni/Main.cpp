@@ -348,10 +348,13 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
     currency_display::Publish(cpRequested,cpValue);
-    profile_display::Publish(Config.ProfileVisual.rankEnabled,Config.ProfileVisual.rankMode,
-        profile_visual::ParsePoints(Config.ProfileVisual.rankPoints),Config.ProfileVisual.levelEnabled,
+    profile_display::Publish(Config.ProfileVisual.rankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.rankPoints),
+        Config.ProfileVisual.brRankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints),
+        Config.ProfileVisual.levelEnabled,
         profile_visual::ClampLevel(Config.ProfileVisual.level),Config.ProfileVisual.nameEnabled,
         Config.ProfileVisual.displayName);
+    profile_display::PublishWinStreak(Config.ProfileVisual.winStreakEnabled,
+        profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount));
     if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
         (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting)) Init_Thread2();
     lite_video::EndFrame();

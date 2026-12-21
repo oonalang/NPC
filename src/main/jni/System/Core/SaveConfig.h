@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cstdio>
 
 #include <iomanip>
 #include "../Hooks/FrameRate.h"
@@ -55,6 +57,10 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Cross"] = Config.Aim.Cross;
     config["Aim"]["size"] = Config.Aim.Cross;
 
+    config["ProfileVisual"]["WinStreakEnabled"] = Config.ProfileVisual.winStreakEnabled;
+    config["ProfileVisual"]["WinStreakCount"] = profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount);
+    config["ProfileVisual"]["BrRankEnabled"] = Config.ProfileVisual.brRankEnabled;
+    config["ProfileVisual"]["BrRankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints);
     config["ProfileVisual"]["RankEnabled"] = Config.ProfileVisual.rankEnabled;
     config["ProfileVisual"]["LevelEnabled"] = Config.ProfileVisual.levelEnabled;
     config["ProfileVisual"]["RankTier"] = profile_visual::ClampTier(Config.ProfileVisual.rankTier);
@@ -180,14 +186,19 @@ bool LoadConfiguration(const std::string& filename) {
 
         if (config.contains("ProfileVisual") && config["ProfileVisual"].is_object()) {
             const auto& visual = config["ProfileVisual"];
-            Config.ProfileVisual.rankEnabled = visual.value("RankEnabled",false);
+            Config.ProfileVisual.winStreakEnabled = visual.value("WinStreakEnabled",false);
+            std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
+                std::max(1,profile_visual::ClampPoints(visual.value("WinStreakCount",1))));
+
+            profile_visual::LoadRanks(Config.ProfileVisual, visual.value("RankEnabled",false),
+                visual.value("RankMode",0), visual.value("RankPoints",10000),
+                visual.contains("BrRankEnabled"), visual.value("BrRankEnabled",false),
+                visual.value("BrRankPoints",10000));
             Config.ProfileVisual.levelEnabled = visual.value("LevelEnabled",false);
             Config.ProfileVisual.rankTier = profile_visual::ClampTier(visual.value("RankTier",6));
-            Config.ProfileVisual.rankMode = profile_visual::ClampMode(visual.value("RankMode",0));
             Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(visual.value("Level",350.f)));
             Config.ProfileVisual.nameEnabled = visual.value("NameEnabled",false);
             Config.ProfileVisual.topRankEnabled = visual.value("TopRankEnabled",false);
-            profile_visual::SetPoints(Config.ProfileVisual.rankPoints,visual.value("RankPoints",10000));
             profile_visual::CopyName(Config.ProfileVisual.displayName,visual.value("DisplayName",std::string{"PLAYER"}));
         }
 

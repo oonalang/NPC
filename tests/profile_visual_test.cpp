@@ -16,6 +16,21 @@ static bool ValidUtf8(const char* text) {
     return true;
 }
 int main() {
+    struct {
+        bool rankEnabled, brRankEnabled;
+        int rankMode;
+        char rankPoints[12], brRankPoints[12];
+    } ranks{};
+    profile_visual::LoadRanks(ranks,true,1,17000,false,false,0);
+    assert(!ranks.rankEnabled && ranks.brRankEnabled && !strcmp(ranks.brRankPoints,"17000"));
+    profile_visual::LoadRanks(ranks,true,0,5087,false,false,0);
+    assert(ranks.rankEnabled && !ranks.brRankEnabled && !strcmp(ranks.rankPoints,"5087"));
+    profile_visual::LoadRanks(ranks,true,1,9000,true,true,15000);
+    assert(ranks.rankEnabled && ranks.brRankEnabled);
+    assert(!strcmp(ranks.rankPoints,"9000") && !strcmp(ranks.brRankPoints,"15000"));
+    assert(profile_visual::OverlayMode(true,true,ranks.rankMode)==1);
+    assert(profile_visual::OverlayMode(true,false,1)==0);
+    assert(profile_visual::OverlayMode(false,true,0)==1);
     using namespace profile_visual;
     assert(ClampTier(-9)==0 && ClampTier(6)==6 && ClampTier(50)==6);
     assert(ClampMode(-1)==0 && ClampMode(1)==1 && ClampMode(8)==0);

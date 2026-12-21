@@ -1,85 +1,71 @@
-# Profile display (client-side, in-game values)
+# Profile display
 
-Under **Skins > Category**, below the existing Skin category selector:
+The Skins category page provides independent MP and BR points, a custom name,
+a displayed level and a win streak starting at 1. These controls affect local
+presentation. Account updates, matchmaking requests and authentication are
+outside this feature.
 
-- **Display name**: custom name, up to 39 printable UTF-8 bytes.
-- **Rank display**: Multiplayer or Battle Royale, plus exact rank points (0-9,999,999).
-- **Level display**: 1-500.
+## Own leaderboard row
 
-The game's own profile screens now show these values. Nothing is drawn on top of
-the game. The old `RANK DATA` corner panel and the menu preview card are removed.
+The leaderboard uses a separate player record from the lobby. The profile
+renderer identifies the local player by UID and creates a copy for the view.
+It applies the selected mode's score and rank to that copy, together with the
+custom name and level. Other players retain their native profile values.
 
-## How it works
+The renderer resolves the rank using the active season's configuration. It
+refreshes after a setting changes and restores the native view when its toggle
+is disabled. Ordinary ASCII names and valid UTF-8 names are supported.
 
-Only one game function is hooked: `LocalPlayerDataStore.get_PlayerCurrentLevel`
-(RVA `0x5BA2CD0`, about 392 bytes). The hook receives the game's own
-`LocalPlayerDataStore` instance and passes it to the original function.
+Local placement uses the leaderboard records already loaded by the game. A
+sorted copy of the displayed list can include the own-player record when the
+loaded scores establish its position. If the loaded page cannot establish a
+position, the renderer keeps the native placement. It cannot calculate a
+global position from a partial page or add an account to the server leaderboard.
 
-The other values are not hooked. The rank points, rank level and name getters
-are 8 bytes long each (load field, return), so a 16-byte hook patch would
-overwrite the setter that follows each getter and crash the game. Instead, the
-level hook writes the backing fields those tiny getters read:
+The own-row path reads the native rank stores without changing them. The
+protocol record and loaded source list remain unchanged while its view setter
+runs. Allocation or lookup failure falls back to the native row.
 
-| Field in `LocalPlayerDataStore` | Offset | Written value |
-| --- | --- | --- |
-| `m_LadderScore` | `0x270` | MP rank points |
-| `m_LadderRank` | `0x26C` | MP rank level |
-| `m_BrLadderScore` | `0x280` | BR rank points |
-| `m_BRLadderRank` | `0x27C` | BR rank level |
-| `m_PlayerNickName` | `0x68` | shown name |
+## Other profile views
 
-Only the mode you pick is written (MP fields for MP, BR fields for BR). The
-other mode keeps the real values. The level itself is returned by the hook, so
-it only shows while the level toggle is on.
+The lobby and rank detail views retain the existing native UI refresh approach.
+They temporarily substitute rank fields during synchronous rendering and restore
+them afterward. This is a local process change. It is not a proof of isolation
+from concurrent readers elsewhere in the process. The implementation adds no
+network requests, outbound packet edits or server handlers.
 
-The rank level is not hard-coded. The hook asks the game's own config table
-`LadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score, 0)` (RVA
-`0x8149224`) or `BRLadderScoreAwardConfig.GetLadderRankInfoByLadderScore(score,
-seasonNo)` (RVA `0xA2FB474`) and reads the `Level` field (`0x28` for MP, `0x24`
-for BR). So the tier name and emblem come from the game's current season table
-for the points you type. 9,999 points gives the standard Legendary emblem and
-10,000 or more gives the upgraded one, exactly as the game does it.
+Name and level replacements use the local member and own-row view arguments.
+The old permanent writes to LocalPlayerDataStore from its level getter have
+been removed. Disabling a feature triggers a native view refresh.
 
-The display name is built as a real managed `System.String` with
-`System.String.InternalAllocateStr` (RVA `0x51B8078`), the same allocator the CP
-display uses, then stored in `m_PlayerNickName`. It is rebuilt only when the
-name text changes.
+Win streak uses the native results widget and places a created widget before
+Play Again. Its displayed count starts at 1. The actual match history remains
+unchanged.
 
-Before the hook is installed, the library build ID is checked
-(`NativeProfileDetail::ValidateGameModule`) and every RVA must fall inside a
-readable and executable segment. A different build reports "This game build is
-not supported" and stays untouched.
+## Source update
 
-## Limits
+The source patch targets shai-ultima-menu at 276c8e6. The offline update bundle
+also contains a patch for the newer split MP/BR sources at 5738104. The updater
+tries each patch against local copies before installing anything. It preserves
+surrounding custom code and creates a backup of changed files.
 
-- Server-side rank, points, level and name are not changed. Other players do not
-  see the fake values.
-- Turning a toggle off does not restore the old field values. The last fake
-  points, rank level and name stay in the fields until the game loads fresh
-  data into them (for example after a match or a reconnect). The level returns
-  to the real value as soon as its toggle is off.
-- The field writes only happen while the game reads the player level (profile
-  screens, lobby). Background or server messages that update the fields can
-  overwrite the fake values. The next level read reapplies them.
-- The menu's tier picker was removed. The game derives the tier from the points,
-  so there is no second source of truth.
-- The `#1` leaderboard placement is not implemented. It needs its own hook and
-  was left out.
-- The profile screen is refreshed by the game. A change can appear on the next
-  profile refresh, not always on the same frame.
-- 16-byte instruction fingerprints are not verified for the level hook because
-  the game library is not in this repository. The build ID and segment checks
-  are.
+Main.cpp has only the profile publication arguments updated and a win streak
+publication added. Its memory patch blocks and other custom code are preserved.
+The update bundle does not include replacement Main.cpp content.
 
-## CP display (unchanged)
+Extract the bundle and run the included apply-profile-update.py with --project
+pointing to the AIDE project and --bundle pointing to the extracted folder.
+It requires Python 3 and Git. It works outside a Git repository. --check performs
+a dry run. Rebuild the native library after applying the sources.
 
-`GameBase.LocalPlayerDataStore.get_DiamondNumFormat()` (RVA `0x5BA329C`) and
-`get_PlayerCurrentDiamondFormated()` (RVA `0x5BA3824`) still replace only
-formatted CP text. Values 0 to 18,446,744,073,709,551,615 can be shown. Clearing
-the field restores the native text. The profile hooks do not touch these.
+## Validation
 
-Risk assessment: the level hook, field writes and name build are **MEDIUM**
-because they run in the game process on the game's own strings. The CP
-formatter is **MEDIUM** for the same reasons. The name falls back to the real
-name, and the rank level falls back to the real field, when a value cannot be
-built.
+Host fixtures cover own-UID filtering, MP/BR separation, current-season lookup,
+ASCII and UTF-8 names, live changes, toggle-off behavior, cloned row/list data,
+source immutability during the own-row callback and failure fallback.
+
+These tests use simulated managed objects and native callbacks. Android ARM64
+syntax checks establish compilation of the changed native modules. Rendering,
+asset availability and compatibility with the installed game still require
+device verification. An unsupported library build is rejected by the existing
+build validation.
