@@ -335,7 +335,26 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     char expiry[48]="No active license";
     const auto until=static_cast<time_t>(license::LicenseUntil());
     if(until>0) {std::tm date{};if(gmtime_r(&until,&date)) std::strftime(expiry,sizeof(expiry),"%Y-%m-%d %H:%M UTC",&date);}
+    static bool startupLoaded=false;
+    static std::vector<std::string> savedConfigs;
+    static auto configsChecked=now-std::chrono::seconds(2);
+    if(ready && !startupLoaded) {
+        const auto files=GetFilesDirPath(VM);
+        if(!files.empty()) {
+            config_storage::directory=files+"/configs";
+            const auto startup=config_storage::Startup();
+            const auto selected=startup.value("Selected",std::string("lite"));
+            if(config_storage::Valid(selected)) std::snprintf(g_LiteState.configName,sizeof(g_LiteState.configName),"%s",selected.c_str());
+            g_LiteState.configAutoload=startup.value("Autoload",false);
+            if(g_LiteState.configAutoload) err=LoadConfiguration(g_LiteState.configName)?"Startup configuration loaded.":"Unable to load startup configuration.";
+            startupLoaded=true;
+        }
+    }
+    if(startupLoaded && now-configsChecked>std::chrono::seconds(1)) {
+        savedConfigs=config_storage::List();configsChecked=now;
+    }
     lite_ui::View view;
+    view.configs=&savedConfigs;
     view.authorized=authorized;view.pending=g_LoginPending;view.ready=ready;
     view.interactive=presentation.interactive;view.startup=presentation;
     lite_ui::PreparePlacement(g_LiteState,view);
@@ -382,10 +401,11 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         }
     }
     if(actions.retryTrigger) RequestTriggerInitialization();
-    if(actions.saveConfig||actions.loadConfig) {
+    if(actions.saveConfig||actions.loadConfig||actions.saveStartup) {
         const std::string name=g_LiteState.configName;
         const bool valid=!name.empty()&&name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")==std::string::npos;
         if(!valid) err="Use a configuration name containing letters, numbers, spaces, - or _.";
+        else if(actions.saveStartup) err=config_storage::Write("_startup",{{"Selected",name},{"Autoload",g_LiteState.configAutoload}})?"Startup selection saved.":"Unable to save startup selection.";
         else if(actions.loadConfig) err=LoadConfiguration(name)?"Configuration loaded.":"Unable to load configuration.";
         else err=SaveConfiguration(name)?"Configuration saved.":"Unable to save configuration.";
     }
@@ -393,6 +413,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     static bool musicWasEnabled = false;
     if (musicWasEnabled && !g_LiteState.music) music_player::Stop();
     musicWasEnabled = g_LiteState.music;
+    if(ready) RestoreCosmeticPreferences();
     BlueprintEquipment::ApplyPending();
     KillDecorations::Tick();
     UpdateCamoOverride();

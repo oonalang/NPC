@@ -17,6 +17,9 @@
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
 #include "../../Skin/ThrowableConfig.h"
+#include "ConfigState.h"
+#include "ConfigStorage.h"
+#include "CosmeticPreferences.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -30,7 +33,18 @@ extern float speedHackMultiplier;
 std::string androidFilesDir = "/storage/emulated/0/Android/data/com.garena.game.codm/files/";
 
 bool SaveConfiguration(const std::string& filename) {
+    std::lock_guard<std::mutex> lock(cosmeticCatalogMutex);
+    if(filename=="_startup") return false;
     nlohmann::json config;
+    config["State"] = config_state::Save();
+    const auto trigger=PhantomTrigger::GetSettings();
+    config["TriggerSettings"]={{"Enabled",trigger.enabled},{"Mode",static_cast<int>(trigger.mode)},
+        {"ShowDot",trigger.showDot},{"DelayMode",static_cast<int>(trigger.delayMode)},
+        {"Min",trigger.delayMinMs},{"Max",trigger.delayMaxMs}};
+    config["Cosmetics"]["Selections"] = sBool;
+    config["Cosmetics"]["Weapons"] = savedWeaponSelections;
+    config["Cosmetics"]["Camo"] = savedCamoSelection;
+    config["Cosmetics"]["Target"] = g_selectedTargetCharIndex>=0 && static_cast<std::size_t>(g_selectedTargetCharIndex)<g_targetCharacters.size() ? g_targetCharacters[g_selectedTargetCharIndex].name : "";
     const auto frames=frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1);
     config["FrameRate"]["Custom"]=frames.custom;
     config["FrameRate"]["Regular"]=frames.regular;
@@ -142,27 +156,50 @@ bool SaveConfiguration(const std::string& filename) {
     config["menu"][1] = menu[1];
     config["menu"][2] = menu[2];
 
-    std::string configDir = androidFilesDir + "configs";
-    mkdir(configDir.c_str(), 0777);
+    return config_storage::Write(filename,config);
 
-    std::string filePath = configDir + "/" + filename + ".json";
-    std::ofstream file(filePath);
-    if (!file.is_open()) return false;
-    file << std::setw(4) << config;
-    file.close();
-    return !file.fail();
 }
 
 bool LoadConfiguration(const std::string& filename) {
+    std::lock_guard<std::mutex> lock(cosmeticCatalogMutex);
+    if(filename=="_startup") return false;
+    const auto previous=Config;
     try {
-        std::string filePath = androidFilesDir + "configs/" + filename + ".json";
-        std::ifstream file(filePath);
+        std::ifstream file(config_storage::Path(filename));
         if (!file.is_open()) {
-            return false;
+            file.open(androidFilesDir+"configs/"+filename+".json");
+            if(!file.is_open()) return false;
         }
 
         nlohmann::json config;
         file >> config;
+        if(!config.is_object()) return false;
+        if(config.contains("State")) { const auto original=Config; config_state::Load(config["State"]); Config=original; }
+        auto trigger=PhantomTrigger::GetSettings();
+        if(config.contains("TriggerSettings")) {
+            const auto& stored=config.at("TriggerSettings");
+            trigger.enabled=stored.at("Enabled").get<bool>();
+            const auto mode=stored.at("Mode").get<int>(),delayMode=stored.at("DelayMode").get<int>();
+            if(mode<0 || mode>1 || delayMode<0 || delayMode>1) return false;
+            trigger.mode=static_cast<PhantomTrigger::Mode>(mode);
+            trigger.delayMode=static_cast<PhantomTrigger::DelayMode>(delayMode);
+            trigger.showDot=stored.at("ShowDot").get<bool>();
+            trigger.delayMinMs=stored.at("Min").get<int>();trigger.delayMaxMs=stored.at("Max").get<int>();
+            PhantomTrigger::NormalizeDelay(trigger);
+        }
+        auto selections=sBool;
+        auto weaponSelections=savedWeaponSelections;
+        auto camo=savedCamoSelection;
+        auto target=savedCosmeticTarget;
+        if(config.contains("Cosmetics")) {
+            const auto& cosmetics=config.at("Cosmetics");
+            selections=cosmetics.at("Selections").get<decltype(sBool)>();
+            weaponSelections=cosmetics.value("Weapons",decltype(savedWeaponSelections){});
+            if(weaponSelections.size()>1000) return false;
+            camo=cosmetics.at("Camo").get<int>();
+            target=cosmetics.at("Target").get<std::string>();
+            if(camo<0 || camo>7 || selections.size()>10000 || target.size()>512) return false;
+        }
         const auto throwables=throwable_skins::ReadJson(config);
 
         if (config.contains("ESPMenu")) {
@@ -326,10 +363,19 @@ bool LoadConfiguration(const std::string& filename) {
         Config.ExtraMenu.FastPickup = fastPickup;
         Config.ExtraMenu.PickupRange = pickupRange;
         pickup::Publish(fastPickup, pickupRange);
+        if(config.contains("State")) config_state::Load(config["State"]);
+        frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
         throwable_skins::Apply(throwables);
+        if(config.contains("TriggerSettings")) PhantomTrigger::SetSettings(trigger);
+        clearRestoredCamo=savedCamoSelection!=0 && camo==0;
+        sBool=std::move(selections);savedWeaponSelections=std::move(weaponSelections);
+        savedCamoSelection=camo;savedCosmeticTarget=target;
+        pendingCosmeticRestore=config.contains("Cosmetics");
+        ++cosmeticRestoreGeneration;
         return true;
     }
     catch (const std::exception& e) {
+        Config=previous;
         return false;
     }
 }

@@ -13,6 +13,8 @@ import time
 
 ALLOWED = frozenset("src/main/jni/" + name for name in (
     "Android.mk", "Main.cpp", "Hacks/Feature/Init_Hacks.h",
+    "Skin/Thread.h", "System/UI/SkinTab.h",
+    "System/Core/ConfigState.h", "System/Core/ConfigStorage.h", "System/Core/CosmeticPreferences.h",
     "Lite/Menu.h", "Lite/ProfileVisual.h",
     "System/Core/ConfigManager.h", "System/Core/SaveConfig.h",
     "System/Hooks/ProfileDisplay.cpp", "System/Hooks/ProfileDisplay.h",
