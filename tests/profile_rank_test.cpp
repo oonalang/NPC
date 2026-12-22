@@ -1866,6 +1866,13 @@ int main(int argc,char** argv) {
         tick(10);
         assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
         assert(Get<std::uint64_t>(listed(4), 0xA8) == 0x103 && Get<unsigned>(listed(4), 0x68) == 5);
+        // The game may do that a moment after the new page was already noticed.
+        Put(At(easyController), 0xB0, At(guiList));
+        tick(10);
+        assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
+        const auto settled = selfRowCalls;
+        tick(30);
+        assert(selfRowCalls == settled);
         ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
 
         // While the game hides the row to load another tab, it stays hidden.

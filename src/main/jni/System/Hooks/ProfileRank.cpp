@@ -630,6 +630,7 @@ struct SelfStamp {
 };
 thread_local SelfStamp selfStamp;
 thread_local bool selfListed = false;
+thread_local Board selfVisible;
 thread_local Address hiddenSelf = 0;
 
 Address LocalAccount() {
@@ -800,6 +801,14 @@ void FinishRow(Address row, Address record, bool copied, const LocalPlayer& self
     FinishName(row, self);
 }
 
+Board VisibleList(Address controller) {
+    Board shown;
+    Address easy = 0;
+    if (managed_read::Read(controller, 0xA8, easy) && managed_read::Read(easy, 0xB0, shown.list))
+        managed_read::Read(shown.list, 0x18, shown.count);
+    return shown;
+}
+
 bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
                      const Projection& projection, const LocalPlayer& self, int category) {
     if (!projection.enabled || !projection.projected || !functions.newArray || !functions.setListData) return false;
@@ -847,6 +856,7 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
     if (!inserted || !(ReadBoard(protocol) == board) || !WriteField(copy, 0x18, written) ||
         !WriteField(copy, 0x1C, 1)) return false;
     functions.setListData(easy, copy, userContext, false, false, nullptr);
+    selfVisible = VisibleList(controller);
     return true;
 }
 
@@ -1067,7 +1077,9 @@ void RefreshSelf(Address detail) {
     Projection projection(mine && !top ? source.mode : -1, true);
     PrepareLobby(projection);
     const Request key = projection.enabled && projection.projected ? projection.key : 0;
-    if (!selfStamp.Dirty(view, info, tab, key, source, ReadBoard(protocol), top)) {
+    // The game swaps its own list back in when another page loads.
+    const bool replaced = selfListed && !(VisibleList(controller) == selfVisible);
+    if (!replaced && !selfStamp.Dirty(view, info, tab, key, source, ReadBoard(protocol), top)) {
         Address row = 0;
         if (mine && !selfStamp.realName && managed_read::Read(view, 0x1B0, row) && ShowsRealName(row, self))
             FinishName(row, self);
