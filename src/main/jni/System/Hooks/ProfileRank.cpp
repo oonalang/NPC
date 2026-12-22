@@ -630,6 +630,8 @@ struct SelfStamp {
 };
 thread_local SelfStamp selfStamp;
 thread_local bool selfListed = false;
+thread_local Address selfItem = 0;
+thread_local int selfIndex = 0;
 thread_local Address hiddenSelf = 0;
 
 Address LocalAccount() {
@@ -800,6 +802,14 @@ void FinishRow(Address row, Address record, bool copied, const LocalPlayer& self
     FinishName(row, self);
 }
 
+Address VisibleItem(Address controller, int index) {
+    Address easy = 0, model = 0, items = 0, item = 0;
+    int count = 0;
+    return managed_read::Read(controller, 0xA8, easy) && managed_read::Read(easy, 0xB0, model) &&
+        managed_read::Read(model, 0x18, count) && index < count && managed_read::Read(model, 0x10, items) &&
+        managed_read::Read(items, 0x20 + index * sizeof(Address), item) ? item : 0;
+}
+
 bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
                      const Projection& projection, const LocalPlayer& self, int category) {
     if (!projection.enabled || !projection.projected || !functions.newArray || !functions.setListData) return false;
@@ -838,6 +848,7 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         }
         if (removed) --position;
         if (!inserted && position == preview.position) {
+            selfIndex = written;
             if (!append(ownCopy)) return false;
             inserted = true;
         }
@@ -847,6 +858,8 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
     if (!inserted || !(ReadBoard(protocol) == board) || !WriteField(copy, 0x18, written) ||
         !WriteField(copy, 0x1C, 1)) return false;
     functions.setListData(easy, copy, userContext, false, false, nullptr);
+    // Only follow the entry if it can be read back, so an unexpected list layout never causes endless redraws.
+    selfItem = VisibleItem(controller, selfIndex) == ownCopy ? ownCopy : 0;
     return true;
 }
 
@@ -1067,7 +1080,9 @@ void RefreshSelf(Address detail) {
     Projection projection(mine && !top ? source.mode : -1, true);
     PrepareLobby(projection);
     const Request key = projection.enabled && projection.projected ? projection.key : 0;
-    if (!selfStamp.Dirty(view, info, tab, key, source, ReadBoard(protocol), top)) {
+    // The game swaps its own list back in when another page loads.
+    const bool replaced = selfListed && selfItem && VisibleItem(controller, selfIndex) != selfItem;
+    if (!replaced && !selfStamp.Dirty(view, info, tab, key, source, ReadBoard(protocol), top)) {
         Address row = 0;
         if (mine && !selfStamp.realName && managed_read::Read(view, 0x1B0, row) && ShowsRealName(row, self))
             FinishName(row, self);

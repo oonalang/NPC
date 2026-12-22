@@ -100,7 +100,7 @@ std::array<unsigned char, 0x50> guiItems{};
 std::vector<std::unique_ptr<unsigned char[]>> heap;
 std::unordered_map<Address,std::size_t> managedSizes;
 int listPaints = 0, memberFxCalls = 0;
-bool failArray = false, failClone = false;
+bool failArray = false, failClone = false, deferList = false;
 bool memberFxVisible = false;
 std::u16string paintedName;
 std::array<unsigned char,0x100> nativeName{};
@@ -275,7 +275,7 @@ Address NewArray(Address arrayClass,int capacity) {
 }
 void SetListData(Address easy,Address list,int context,bool reset,bool bounds,Method) {
     assert(easy==At(easyController) && context==7 && !reset && !bounds);
-    Put(easy,0xB0,list);
+    if(!deferList) Put(easy,0xB0,list);
     ++listPaints;
 }
 void MemberName(Address,Address name,bool,Method) {
@@ -1866,7 +1866,24 @@ int main(int argc,char** argv) {
         tick(10);
         assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
         assert(Get<std::uint64_t>(listed(4), 0xA8) == 0x103 && Get<unsigned>(listed(4), 0x68) == 5);
+        // The game may do that a moment after the new page was already noticed.
+        Put(At(easyController), 0xB0, At(guiList));
+        tick(10);
+        assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
+        const auto settled = selfRowCalls;
+        tick(30);
+        assert(selfRowCalls == settled);
+        // A list that never shows the entry where it was placed must not be rebuilt over and over.
+        deferList = true;
         ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
+        tick(10);
+        const auto paints = listPaints;
+        tick(30);
+        assert(listPaints == paints);
+        deferList = false;
+        TouchRankList();
+        tick(10);
+        assert(!nativeList() && listPaints == paints + 1);
 
         // While the game hides the row to load another tab, it stays hidden.
         setSelf(At(rankView), 0, 0, metadata);
