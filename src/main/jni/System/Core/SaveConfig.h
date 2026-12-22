@@ -16,6 +16,7 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
+#include "../../Skin/ThrowableConfig.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -64,6 +65,10 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Cross"] = Config.Aim.Cross;
     config["Aim"]["size"] = Config.Aim.Cross;
 
+    config["ThrowableSkins"]["Enabled"] = throwable_skins::Enabled();
+    config["ThrowableSkins"]["Selections"] = nlohmann::json::array();
+    for(const auto& selection:throwable_skins::Selections())
+        config["ThrowableSkins"]["Selections"].push_back({{"Base",selection.first},{"Config",selection.second}});
     config["ProfileVisual"]["WinStreakEnabled"] = Config.ProfileVisual.winStreakEnabled;
     config["ProfileVisual"]["WinStreakCount"] = profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount);
     config["ProfileVisual"]["BrRankEnabled"] = Config.ProfileVisual.brRankEnabled;
@@ -158,6 +163,7 @@ bool LoadConfiguration(const std::string& filename) {
 
         nlohmann::json config;
         file >> config;
+        const auto throwables=throwable_skins::ReadJson(config);
 
         if (config.contains("ESPMenu")) {
             Config.ESPMenu.Box = config["ESPMenu"]["Box"].get<bool>();
@@ -320,6 +326,7 @@ bool LoadConfiguration(const std::string& filename) {
         Config.ExtraMenu.FastPickup = fastPickup;
         Config.ExtraMenu.PickupRange = pickupRange;
         pickup::Publish(fastPickup, pickupRange);
+        throwable_skins::Apply(throwables);
         return true;
     }
     catch (const std::exception& e) {

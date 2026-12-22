@@ -53,6 +53,8 @@ struct View {
     std::uint64_t uptime = 0;
     const char* error = "";
     const char* profileStatus = "";
+    const char* inviteStatus = "";
+    const char* copyStatus = "";
     const char* expiry = "";
     const char* plan = "";
     ImFont* titleFont = nullptr;
@@ -821,10 +823,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
-                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
-                        Combo("Skin category",state.skinCategory,categories,7);
+                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
+                        Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");
+                        lite_widgets::Checkbox("Copy No. 1",&Config.ProfileVisual.topRankEnabled);
+                        if (Config.ProfileVisual.topRankEnabled && view.copyStatus && *view.copyStatus)
+                            ImGui::TextWrapped("%s",view.copyStatus);
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
@@ -832,6 +837,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
                         if (profile.rankEnabled)
                             Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        if (profile.rankEnabled && view.inviteStatus && *view.inviteStatus)
+                            ImGui::TextWrapped("%s",view.inviteStatus);
                         lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
                         if (profile.brRankEnabled)
                             Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);
