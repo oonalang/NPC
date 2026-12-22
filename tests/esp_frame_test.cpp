@@ -143,6 +143,12 @@ int main() {
     assert(calls.matches == 0 && calls.locals == 0 && calls.cameras == 0 && calls.restores == 1);
     Config.ESPMenu.Count = true;
     DrawESPCount(nullptr, 0, 0, 0, 320);
+    ImDrawList narrowCounter(ImGui::GetDrawListSharedData());
+    narrowCounter._FringeScale = 1.0f;
+    DrawESPCount(&narrowCounter, 0, 0, 0, 320);
+    assert(narrowCounter.VtxBuffer.Size > 0);
+    for (const ImDrawVert& vertex : narrowCounter.VtxBuffer)
+        assert(vertex.pos.x >= 0 && vertex.pos.x <= 320);
     for (int count : {0, 1, 10, 100, 512}) {
         pawnList.count = count;
         Frame();

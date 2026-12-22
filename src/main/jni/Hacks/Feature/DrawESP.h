@@ -113,8 +113,8 @@ bool isEspReady;
 static void DrawESPCount(ImDrawList *draw, int players, int enemies, int bots, float screenWidth) {
     if (!draw) return;
     ImFont *font = font::inter_semibold ? font::inter_semibold : ImGui::GetFont();
-    const float width = 330.0f, height = 68.0f, chamfer = 7.0f;
-    const float x = ImMax(0.0f, (screenWidth - width) * 0.5f), y = 18.0f;
+    const float width = ImMin(330.0f, ImMax(0.0f, screenWidth)), height = 68.0f, chamfer = 7.0f;
+    const float x = (screenWidth - width) * 0.5f, y = 18.0f;
     const ImVec2 corners[] = {
         {x + chamfer, y}, {x + width - chamfer, y},
         {x + width, y + chamfer}, {x + width, y + height - chamfer},
