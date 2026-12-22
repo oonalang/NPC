@@ -21,5 +21,6 @@ struct Functions {
 };
 
 bool Ready() noexcept;
+const char* StatusText() noexcept;
 bool Install(Address base, const Functions* bindings = nullptr) noexcept;
 }

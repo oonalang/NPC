@@ -14,7 +14,7 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
-#include "../../Skin/ThrowableSkins.h"
+#include "../../Skin/ThrowableConfig.h"
 
 extern JavaVM* VM;
 
@@ -26,8 +26,7 @@ void LoadConfig() {
         return;
     }
 
-    throwable_skins::Clear();
-    throwable_skins::SetEnabled(false);
+    throwable_skins::Settings throwables;
     Config.ProfileVisual.winStreakEnabled=false;
     std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
     bool splitRanks=false, mpEnabled=false, brEnabled=false;
@@ -83,11 +82,11 @@ void LoadConfig() {
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
-        else if (key == "ThrowableSkins.Enabled") throwable_skins::SetEnabled(valueStr=="1");
+        else if (key == "ThrowableSkins.Enabled") throwables.enabled=(valueStr=="1");
         else if (key.compare(0,sizeof("ThrowableSkins.Selection.")-1,"ThrowableSkins.Selection.")==0) {
             std::uint32_t base=0,id=0;
             if(throwable_skins::ParseId(key.substr(sizeof("ThrowableSkins.Selection.")-1),base) && throwable_skins::ParseId(valueStr,id))
-                throwable_skins::Select(base,id);
+                throwables.selections.emplace_back(base,id);
         }
         else if (key == "ProfileVisual.WinStreakEnabled") Config.ProfileVisual.winStreakEnabled=(valueStr=="1");
         else if (key == "ProfileVisual.WinStreakCount")
@@ -160,6 +159,7 @@ void LoadConfig() {
         }
     }
     file.close();
+    throwable_skins::Apply(throwables);
     profile_visual::LoadRanks(Config.ProfileVisual,mpEnabled,overlayMode,mpPoints,splitRanks,brEnabled,brPoints);
     if(hasCrosshair) TriggerDotStyle::appearance=loadedCrosshair;
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);

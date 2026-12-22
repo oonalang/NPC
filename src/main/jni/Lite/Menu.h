@@ -53,6 +53,7 @@ struct View {
     std::uint64_t uptime = 0;
     const char* error = "";
     const char* profileStatus = "";
+    const char* inviteStatus = "";
     const char* expiry = "";
     const char* plan = "";
     ImFont* titleFont = nullptr;
@@ -832,6 +833,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
                         if (profile.rankEnabled)
                             Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        if (profile.rankEnabled && view.inviteStatus && *view.inviteStatus)
+                            ImGui::TextWrapped("%s",view.inviteStatus);
                         lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
                         if (profile.brRankEnabled)
                             Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);

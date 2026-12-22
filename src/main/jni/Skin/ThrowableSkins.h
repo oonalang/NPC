@@ -16,6 +16,7 @@ struct Choice {
 struct Functions {Address (*name)(Address,Method)=nullptr;};
 bool Install(Address base,const Functions* functions=nullptr) noexcept;
 void Refresh();
+const char* StatusText() noexcept;
 std::shared_ptr<const std::vector<Choice>> Catalog();
 std::string Label(const Choice& choice);
 bool Enabled() noexcept;
