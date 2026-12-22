@@ -223,12 +223,24 @@ public:
     }
 };
 
+// The store getters receive the live manager; prefer it over the metadata lookup, which can fail on device.
+std::atomic<Address> observedManager{0};
+void ObserveManager(Address manager) {
+    if (manager) observedManager.store(manager, std::memory_order_release);
+}
+Address CurrentManager() {
+    const auto seen = observedManager.load(std::memory_order_acquire);
+    return seen ? seen : functions.manager ? functions.manager(0, nullptr) : 0;
+}
+
 Address LocalStore(Address manager, Method method) {
+    ObserveManager(manager);
     const Address store = originalLocalStore ? originalLocalStore(manager, method) : 0;
     if (current) current->Manager(manager, store);
     return store;
 }
 Address MpStore(Address manager, Method method) {
+    ObserveManager(manager);
     const Address store = originalMpStore ? originalMpStore(manager, method) : 0;
     if (current && current->mode == 0) {
         current->Ladder(store);
@@ -237,6 +249,7 @@ Address MpStore(Address manager, Method method) {
     return store;
 }
 Address BrStore(Address manager, Method method) {
+    ObserveManager(manager);
     const Address store = originalBrStore ? originalBrStore(manager, method) : 0;
     if (current && current->mode == 1) {
         current->Ladder(store);
@@ -309,8 +322,8 @@ void RefreshEffects(Address instance, Projection& projection, Refresh original,
 }
 
 void PrepareLobby(Projection& projection) {
-    if (!projection.enabled || !functions.manager) return;
-    const Address manager = functions.manager(0, nullptr);
+    if (!projection.enabled) return;
+    const Address manager = CurrentManager();
     if (!manager) return;
     const auto getter = projection.mode == 1 ? originalBrStore : originalMpStore;
     projection.Ladder(getter ? getter(manager, nullptr) : 0);
@@ -612,7 +625,7 @@ struct SelfContext {
 
 
 bool IsLocalPlayer(std::uint64_t player) {
-    const Address manager = functions.manager ? functions.manager(0, nullptr) : 0;
+    const Address manager = CurrentManager();
     const Address local = manager && originalLocalStore ? originalLocalStore(manager, nullptr) : 0;
     std::uint64_t localId = 0;
     return player && managed_read::Read(local, 0x78, localId) && player == localId;
@@ -712,6 +725,7 @@ struct MemberStamp {
 };
 thread_local MemberStamp memberStamp;
 thread_local unsigned memberDepth = 0;
+thread_local int lobbyType = 0;
 thread_local const Projection* drawingMember = nullptr;
 thread_local Address drawingMemberItem = 0;
 struct MemberRender {
@@ -769,9 +783,26 @@ void SetMember(Address instance, Address info, int type, Address handler, int po
         info, handler, player, position, context, type, dynamic, profileKey};
 }
 
+// A nameplate drawn before the hooks were installed never passed through SetMember; redraw it once.
+void AdoptMember(Address instance) {
+    if (!lobbyType || (!Desired(lobbyType - 1) && !profile_display::RoomRequested())) return;
+    Address info = 0, handler = 0;
+    std::uint64_t player = 0;
+    int context = 0;
+    bool dynamic = false;
+    if (!managed_read::Read(instance, 0x210, info) || !info ||
+        !managed_read::Read(instance, 0x218, handler) ||
+        !managed_read::Read(instance, 0x224, context) ||
+        !managed_read::Read(instance, 0x318, dynamic) ||
+        !managed_read::Read(info, 0x1B0, player) || !IsLocalPlayer(player)) return;
+    SetMember(instance, info, lobbyType, handler, 0, dynamic, context, nullptr);
+}
+
 void MemberUpdate(Address instance, Method method) {
     if (originalMemberUpdate) originalMemberUpdate(instance, method);
-    if (memberDepth || memberStamp.view.instance != instance) return;
+    if (memberDepth) return;
+    if (!memberStamp.view.instance) AdoptMember(instance);
+    if (memberStamp.view.instance != instance) return;
     Address info = 0, handler = 0;
     std::uint64_t player = 0;
     int context = 0;
@@ -901,12 +932,15 @@ void DetailBr(Address instance, Method method) { Detail(instance, method, 1, ori
 
 void RoomRefresh(Address instance, Method method) {
     if (originalRoomRefresh) originalRoomRefresh(instance, method);
-    if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key && !arcadeStamp.key) return;
+    const bool active = AnyEnabled() || lobbyStamp.key || lobbyEffects.view.key || arcadeStamp.key;
+    if (!active && !profile_display::RoomRequested()) return;
     Address view = 0;
     if (!managed_read::Read(instance, 0x98, view) || !view) return;
     const auto entrance = functions.lobbyEntrance ? functions.lobbyEntrance(view, nullptr) : 0;
     int type = 0;
-    if (managed_read::Read(entrance, 0xB0, type) && (type == 1 || type == 2)) {
+    if (managed_read::Read(entrance, 0xB0, type) && (type == 1 || type == 2)) lobbyType = type;
+    if (!active) return;
+    if (type == 1 || type == 2) {
         const int mode = type - 1;
         const auto desired = Desired(mode);
         if (lobbyStamp.Dirty(entrance, mode, desired) ||
@@ -1006,8 +1040,8 @@ bool Requested() noexcept {
 bool ReadInviteSelection(std::uint64_t player, InviteSelection& selection) noexcept {
     selection = {};
     const auto key = EffectiveRequest(0);
-    if (!(key & 1u) || !player || !functions.manager || !originalLocalStore || !originalMpStore) return false;
-    const auto manager = functions.manager(0, nullptr);
+    if (!(key & 1u) || !player || !originalLocalStore || !originalMpStore) return false;
+    const auto manager = CurrentManager();
     const auto local = manager ? originalLocalStore(manager, nullptr) : 0;
     std::uint64_t own = 0;
     if (!managed_read::Read(local, 0x78, own) || own != player) return false;
