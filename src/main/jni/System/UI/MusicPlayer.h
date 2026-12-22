@@ -374,6 +374,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);if(stopping_) return;
         if(command.action==Action::Seek||command.action==Action::Scan||command.action==Action::Connect||command.action==Action::Mode)
             commands_.erase(std::remove_if(commands_.begin(),commands_.end(),[&](const Command& other){return other.action==command.action;}),commands_.end());
+        // Stop supersedes pending playback commands so it can never be dropped at capacity.
+        if(command.action==Action::Stop)
+            commands_.erase(std::remove_if(commands_.begin(),commands_.end(),[](const Command& other){
+                return other.action!=Action::Scan&&other.action!=Action::Connect&&other.action!=Action::Mode;}),commands_.end());
         if(commands_.size()>=32) return;
         if(command.action!=Action::Seek&&command.action!=Action::Toggle) ++revision_;
         command.revision=revision_;
