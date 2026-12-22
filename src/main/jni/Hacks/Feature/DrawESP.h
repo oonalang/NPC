@@ -8,6 +8,7 @@
 #include "ToString.h"
 #include "Icon.h"
 #include "../XPremium/Skeleton.h"
+#include "../../Lite/Colors.h"
 
 #include <malloc.h>
 #include <errno.h>
@@ -108,6 +109,39 @@ int32_t ToColor(float *col) {
 
 int totalBots, totalEnemies;
 bool isEspReady;
+
+static void DrawESPCount(ImDrawList *draw, int players, int enemies, int bots, float screenWidth) {
+    if (!draw) return;
+    ImFont *font = font::inter_semibold ? font::inter_semibold : ImGui::GetFont();
+    const float width = 330.0f, height = 68.0f, chamfer = 7.0f;
+    const float x = ImMax(0.0f, (screenWidth - width) * 0.5f), y = 18.0f;
+    const ImVec2 corners[] = {
+        {x + chamfer, y}, {x + width - chamfer, y},
+        {x + width, y + chamfer}, {x + width, y + height - chamfer},
+        {x + width - chamfer, y + height}, {x + chamfer, y + height},
+        {x, y + height - chamfer}, {x, y + chamfer}
+    };
+    draw->AddConvexPolyFilled(corners, IM_ARRAYSIZE(corners), lite_colors::Card);
+    draw->AddPolyline(corners, IM_ARRAYSIZE(corners), lite_colors::CardBorder, ImDrawFlags_Closed, 1.0f);
+    draw->AddLine({x + chamfer, y}, {x + width - chamfer, y}, lite_colors::Accent, 2.0f);
+
+    const struct { const char *label; int value; ImU32 color; } entries[] = {
+        {"PLAYERS", players, lite_colors::Text},
+        {"ENEMIES", enemies, lite_colors::Accent},
+        {"BOTS", bots, lite_colors::Text}
+    };
+    for (int i = 0; i < 3; ++i) {
+        const float center = x + (i + 0.5f) * (width / 3.0f);
+        char value[16];
+        snprintf(value, sizeof(value), "%d", ImMax(0, entries[i].value));
+        const ImVec2 labelSize = font->CalcTextSizeA(11.0f, FLT_MAX, 0.0f, entries[i].label);
+        const ImVec2 valueSize = font->CalcTextSizeA(23.0f, FLT_MAX, 0.0f, value);
+        draw->AddText(font, 11.0f, {center - labelSize.x * 0.5f, y + 12.0f}, lite_colors::TextDim, entries[i].label);
+        draw->AddText(font, 23.0f, {center - valueSize.x * 0.5f, y + 34.0f}, entries[i].color, value);
+        if (i > 0) draw->AddLine({x + i * (width / 3.0f), y + 14.0f},
+                                {x + i * (width / 3.0f), y + height - 12.0f}, lite_colors::CardBorder);
+    }
+}
 
 static inline void ApplySpeedhack() {
     static float lastAppliedScale = 1.0f;
@@ -1084,86 +1118,8 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
         }
     }
 
-// ================= CODM-STYLE 3-COLUMN COUNTER (PLAYERS / ENEMIES / BOTS) =================
-    if (Config.ESPMenu.Count) {
-        ImDrawList* hud = ImGui::GetForegroundDrawList();
-        const ImVec2 screen = ImGui::GetIO().DisplaySize;
-
-        ImFont* fnt = ImGui::GetFont();
-        if (font::inter_semibold) fnt = font::inter_semibold;
-
-        // Layout constants matching the screenshot card
-        const float cardW    = 330.0f;
-        const float cardH    = 62.0f;
-        const float cardX    = (screen.x - cardW) * 0.5f;
-        const float cardY    = 18.0f;
-        const float rounding = 6.0f;
-
-        const float colW     = cardW / 3.0f;
-        const float divX1    = cardX + colW;
-        const float divX2    = cardX + colW * 2.0f;
-
-        // Colors (gold/yellow accent, dark bg — exact match to screenshot)
-        const ImU32 bgColor      = IM_COL32(0, 0, 0, 230);
-        const ImU32 borderColor  = IM_COL32(220, 40, 55, 230);
-        const ImU32 labelColor   = IM_COL32(255, 120, 130, 200);
-        const ImU32 numColor     = IM_COL32(255, 80, 90, 255);
-        const ImU32 divColor     = IM_COL32(120, 25, 30, 160);
-        const ImU32 accentColor  = IM_COL32(240, 50, 65, 255);
-
-        // Background card
-        hud->AddRectFilled(
-            ImVec2(cardX, cardY),
-            ImVec2(cardX + cardW, cardY + cardH),
-            bgColor, rounding
-        );
-
-        // Gold border
-        hud->AddRect(
-            ImVec2(cardX, cardY),
-            ImVec2(cardX + cardW, cardY + cardH),
-            borderColor, rounding, 0, 1.6f
-        );
-
-        // Top accent stripe
-        hud->AddLine(
-            ImVec2(cardX + rounding, cardY + 1.5f),
-            ImVec2(cardX + cardW - rounding, cardY + 1.5f),
-            accentColor, 1.5f
-        );
-
-        // Vertical column dividers
-        hud->AddLine(ImVec2(divX1, cardY + 8.0f),  ImVec2(divX1, cardY + cardH - 8.0f),  divColor, 1.0f);
-        hud->AddLine(ImVec2(divX2, cardY + 8.0f),  ImVec2(divX2, cardY + cardH - 8.0f),  divColor, 1.0f);
-
-        // Helper: centered text in a column
-        auto ColText = [&](const char* text, float size, float colCenterX, float y, ImU32 color) {
-            ImVec2 ts = fnt->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-            hud->AddText(fnt, size, ImVec2(colCenterX - ts.x * 0.5f, y), color, text);
-        };
-
-        const float col0cx = cardX + colW * 0.5f;
-        const float col1cx = cardX + colW * 1.5f;
-        const float col2cx = cardX + colW * 2.5f;
-
-        const float labelY  = cardY + 9.0f;
-        const float numberY = cardY + 24.0f;
-
-        // Column labels
-        ColText("PLAYERS", 9.5f, col0cx, labelY, labelColor);
-        ColText("ENEMIES", 9.5f, col1cx, labelY, labelColor);
-        ColText("BOTS",    9.5f, col2cx, labelY, labelColor);
-
-        // Column numbers
-        char s0[8], s1[8], s2[8];
-        sprintf(s0, "%d", totalEnemies);
-        sprintf(s1, "%d", totalEnemies + totalBots);
-        sprintf(s2, "%d", totalBots);
-
-        ColText(s0, 24.0f, col0cx, numberY, numColor);
-        ColText(s1, 24.0f, col1cx, numberY, numColor);
-        ColText(s2, 24.0f, col2cx, numberY, numColor);
-    }
+    if (Config.ESPMenu.Count) DrawESPCount(ImGui::GetForegroundDrawList(), totalEnemies,
+                                           totalEnemies + totalBots, totalBots, ImGui::GetIO().DisplaySize.x);
 
 }
 
