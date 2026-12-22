@@ -9,7 +9,10 @@ import sys
 root, output = map(Path, sys.argv[1:])
 source = (root/'src/main/jni/Hacks/Feature/DrawESP.h').read_text()
 start = source.index('void DrawESP(')
-(output/'production-esp.inc').write_text(source[start:source.index('\nvoid WeaponFireComponent_Instant_CreateBulletLine', start)])
+counter = source.index('static void DrawESPCount(')
+counter_source = source[counter:source.index('\n}', counter) + 2]
+frame_source = source[start:source.index('\nvoid WeaponFireComponent_Instant_CreateBulletLine', start)]
+(output/'production-esp.inc').write_text(counter_source + frame_source)
 source = (root/'src/main/jni/Hacks/StructGame/StructSDK.h').read_text()
 start = source.index('class Camera :')
 (output/'production-camera.inc').write_text(source[start:source.index('class AttackableTargetInfo', start)])

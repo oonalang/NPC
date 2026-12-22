@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "ImGui/imgui.h"
 #include "ImGui/imgui_internal.h"
+#include "Lite/Colors.h"
 #include <string>
 #include <cmath>
 #include <algorithm>
@@ -141,6 +142,7 @@ int main() {
     Frame();
     assert(calls.matches == 0 && calls.locals == 0 && calls.cameras == 0 && calls.restores == 1);
     Config.ESPMenu.Count = true;
+    DrawESPCount(nullptr, 0, 0, 0, 320);
     for (int count : {0, 1, 10, 100, 512}) {
         pawnList.count = count;
         Frame();
