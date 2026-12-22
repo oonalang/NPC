@@ -67,6 +67,18 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         0xABB2B68: "e3 23 00 91 e0 03 16 aa e1 03 14 2a 22 00 80 52 45 00 00 14",
         0xABB2C7C: "e3 23 00 91 e0 03 16 aa e1 03 14 2a 42 00 80 52 24 00 80 52 e5 03 1f aa 36 00 80 52 69 df dc 96",
         0xD616718: "f3 03 01 aa",
+        # Unlisted accounts get protocol.empty_rank_info, and places count from 1.
+        0xABB7B68: "16 18 40 f9 75 35 00 b4 b6 8e 02 f8",
+        0xB8E9B8C: "88 8e 46 b8 1f 11 00 71 42 0c 00 54 28 0c 00 34",
+        # Row widget: field and virtual slots, score and level labels, label/sprite/avatar call arguments.
+        0xB8E37D0: "b5 da 40 f9",
+        0xB8E37EC: "04 4c 42 f9 05 48 42 f9",
+        0xABB2830: "75 c2 40 f9 e0 03 1f aa e1 03 14 aa e2 03 1f aa 42 ec 34 94",
+        0xABB1A70: "75 aa 40 f9",
+        0xABB1A8C: "e0 03 1f aa e1 03 15 aa e2 03 14 aa e3 03 1f aa d9 38 d4 96",
+        0xABB2CCC: "e0 03 1f aa e1 03 14 aa e2 03 18 aa e3 03 1f aa 1a 78 d4 96",
+        0xB8F57E0: "e3 03 1f 2a 28 00 80 52 82 02 00 12 e0 03 18 aa e1 03 17 aa 24 00 80 52 e5 03 16 aa 26 00 80 52 e7 03 1a aa ff 27 00 f9 ff 03 01 39 ff e3 00 39 ff c3 00 39 e8 a3 00 39 e8 83 00 39 e8 63 00 39 ff 43 00 39 ff 23 00 39 ff 03 00 39 42 63 9f 96",
+        0xA2E655C: "fe 0f 1e f8 f4 4f 01 a9 d4 8e 02 d0 f3 03 00 aa",
     }
     for address, hex_bytes in checks.items():
         expected = bytes.fromhex(hex_bytes)
@@ -78,4 +90,5 @@ with open(args.library, "rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.A
         read(address, 8)
 print("Verified MP/BR score and season registers, singleton MethodInfo argument, metadata references, reward display, lobby call and self-row anchors.")
 print("Verified managed-name ABI, nameplate FX eligibility, array allocation/reference barrier, native streak threshold, renderer count field and BR mode.")
+print("Verified the blank record for unlisted accounts, place numbering, and the own-row label, sprite and avatar calls.")
 print("Phone rendering and runtime asset loading still require device verification.")

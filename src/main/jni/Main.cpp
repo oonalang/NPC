@@ -41,6 +41,7 @@
 #include "Lite/Menu.h"
 #include "System/Hooks/CurrencyDisplay.h"
 #include "System/Hooks/ProfileDisplay.h"
+#include "System/Hooks/ProfileRank.h"
 #include "Lite/ProfileVisual.h"
 #include "Lite/NativeBackend.h"
 #include "Lite/FrostedSidebar.h"
@@ -343,6 +344,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.error=err.c_str();view.expiry=expiry;
     view.profileStatus=profile_display::StatusText();
     view.inviteStatus=profile_invite::StatusText();
+    view.copyStatus=profile_rank::CopyStatusText();
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
@@ -351,6 +353,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
     currency_display::Publish(cpRequested,cpValue);
+    profile_rank::PublishCopyTop(Config.ProfileVisual.topRankEnabled);
     profile_display::Publish(Config.ProfileVisual.rankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.rankPoints),
         Config.ProfileVisual.brRankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints),
         Config.ProfileVisual.levelEnabled,

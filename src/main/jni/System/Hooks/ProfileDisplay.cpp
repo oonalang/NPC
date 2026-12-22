@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace profile_display {
 namespace {
@@ -84,6 +85,12 @@ Address EncodeName(Address name,Method) {
 
 void Publish(bool mp,int mpPoints,bool br,int brPoints,bool showLevel,int shownLevel,
              bool showName,const char* text) noexcept {
+    profile_rank::TopPlayer top;
+    if(profile_rank::ReadCopiedTop(top)) {
+        if(top.points[0]) {mp=true;mpPoints=top.points[0];}
+        if(top.points[1]) {br=true;brPoints=top.points[1];}
+        showLevel=showName=true;shownLevel=top.level;text=top.name;
+    }
     profile_rank::Publish(mp,mpPoints,br,brPoints);
     const bool oldLevel=levelWanted.exchange(showLevel,std::memory_order_acq_rel);
     if(shownLevel<1) shownLevel=1;
@@ -131,6 +138,14 @@ Address RoomNameBytes(Address native) {
     const auto bytes=encodeBytes(name,nullptr);
     return bytes?bytes:native;
 }
+Address RoomLevelText(int native) {
+    const int shown=RoomLevel(native);
+    if(shown==native || status.load(std::memory_order_acquire)!=Status::Ready) return 0;
+    std::array<char16_t,12> units{};
+    int count=0;
+    for(const char digit:std::to_string(shown)) units[static_cast<std::size_t>(count++)]=static_cast<char16_t>(digit);
+    return reinterpret_cast<Address>(AllocateUnits(units.data(),count));
+}
 
 Status State() noexcept {
     const auto rankState=profile_rank::State();
@@ -143,8 +158,8 @@ Status State() noexcept {
 }
 
 bool NeedsInstall() noexcept {
-    return profile_streak::Requested() || profile_rank::Requested() || levelWanted.load(std::memory_order_acquire) ||
-        nameWanted.load(std::memory_order_acquire);
+    return profile_streak::Requested() || profile_rank::Requested() || profile_rank::CopyTopRequested() ||
+        levelWanted.load(std::memory_order_acquire) || nameWanted.load(std::memory_order_acquire);
 }
 
 const char* StatusText() noexcept {
@@ -163,7 +178,8 @@ const char* StatusText() noexcept {
 
 bool Install(Address requested,StringAllocator allocator,ByteEncoder encoder) noexcept {
     if(!requested || !NeedsInstall()) return false;
-    const bool rankReady=(!profile_rank::Requested() && !RoomRequested()) || profile_rank::Install(requested);
+    const bool rankReady=(!profile_rank::Requested() && !profile_rank::CopyTopRequested() && !RoomRequested()) ||
+        profile_rank::Install(requested);
     const bool streakReady=!profile_streak::Requested() || profile_streak::Install(requested);
     if(!levelWanted.load(std::memory_order_acquire) && !nameWanted.load(std::memory_order_acquire))
         return rankReady && streakReady;
