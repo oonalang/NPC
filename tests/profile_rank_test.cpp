@@ -326,7 +326,6 @@ void Portrait(Address head,Address picture,std::uint64_t player,Method) {
     ++portraitCalls;
     Put(head,0,picture);
 }
-// The real row widget is encrypted, so cover both ways it could draw "my" row: from the record or the account.
 void DrawRow(Address info) {
     const auto row=Get<Address>(At(rankView),0x1B0);
     if(!row || !info) return;
@@ -556,7 +555,6 @@ void ConnectSelfRow() {
     Put(At(selfInfo), 0xC8, std::uint64_t{0});
     alternateInfo = selfInfo;
 }
-// The game swaps records in through the list, which bumps its version.
 void TouchRankList() {
     static int version = 0;
     Put(At(loadedList), 0x1C, ++version);
@@ -1258,8 +1256,6 @@ int main(int argc,char** argv) {
     UiHook(memberUpdateRva)(At(member), metadata);
     assert(memberCalls == beforeStaleMember && groupInfo == nativeGroup);
 
-    // Nameplate drawn before the hooks, on a build where the metadata manager lookup fails. It finds its lobby
-    // through the name controller, and only when that lobby links back.
     managerLookupFails = true;
     profile_rank::Publish(true, 19000, true, 24000);
     nameControl.fill(0);
@@ -1276,7 +1272,6 @@ int main(int argc,char** argv) {
     assert(rendered.score == 19000);
     UiHook(memberUpdateRva)(At(member), metadata);
     assert(memberCalls == beforeStaleMember + 1);
-    // The lobby badge follows later edits from the nameplate, without the lobby's own timer.
     profile_rank::Publish(true, 19400, true, 24000);
     UiHook(memberUpdateRva)(At(member), metadata);
     assert(rendered.score == 19400);
@@ -1341,7 +1336,6 @@ int main(int argc,char** argv) {
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
     assert(displayedRow == otherPlayer && selfInfo == otherPlayer);
     selfInfo = originalSelfInfo;
-    // Only the account's own row reaches this setter, so an unreadable local ID still means "me".
     Put(At(local), 0x78, std::uint64_t{0});
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
     assert(displayedRow == expectedRow && selfInfo == originalSelfInfo);
@@ -1600,12 +1594,10 @@ int main(int argc,char** argv) {
     checkPosition(21000, unlisted);
     checkPosition(17000, unlisted);
 
-    // Places count from 1, so a zero in the list cannot be ranked against.
     ConnectRankList({{0, 23000}, {1, 20000}, {2, 17980}});
     checkPosition(19021, unlisted);
     ConnectRankList({{1, 23000}, {2, 20000}, {3, 17980}});
     checkPosition(24000, 1);
-    // Loading more pages extends the same list, which still starts at No. 1.
     Put(At(rankProtocol), 0x20, 1);
     checkPosition(24000, 1);
     Put(At(rankProtocol), 0x20, 0);
@@ -1855,25 +1847,21 @@ int main(int argc,char** argv) {
         assert(selfRowCalls == draws + 1 && showRankCalls == shows);
         assert(selfInfo == blankRecord && loadedPlayers == boardRecords);
 
-        // The game writes the name again after the row was drawn.
         Put(At(nameLabel), 0x158, Get<Address>(At(local), 0x68));
         tick(10);
         assert(Shown(At(nameLabel)) == u"PLAYER" && selfRowCalls == draws + 1);
 
-        // Another page arrives and the game puts its own list back; keep the place without scrolling to the top.
         ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}, {4, 21000}});
         Put(At(easyController), 0xB0, At(guiList));
         tick(10);
         assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
         assert(Get<std::uint64_t>(listed(4), 0xA8) == 0x103 && Get<unsigned>(listed(4), 0x68) == 5);
-        // The game may do that a moment after the new page was already noticed.
         Put(At(easyController), 0xB0, At(guiList));
         tick(10);
         assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
         const auto settled = selfRowCalls;
         tick(30);
         assert(selfRowCalls == settled);
-        // A list that never shows the entry where it was placed must not be rebuilt over and over.
         deferList = true;
         ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
         tick(10);
@@ -1885,14 +1873,12 @@ int main(int argc,char** argv) {
         tick(10);
         assert(!nativeList() && listPaints == paints + 1);
 
-        // While the game hides the row to load another tab, it stays hidden.
         setSelf(At(rankView), 0, 0, metadata);
         const auto hidden = selfRowCalls;
         tick(30);
         assert(selfRowCalls == hidden);
         showBoard();
 
-        // No rank data for the season yet: the name still applies and the row is not redrawn over and over.
         configReady = false;
         tick(10);
         assert(Shown(At(nameLabel)) == u"PLAYER" && Shown(At(scoreLabel)) == u"3495" && nativeList());
@@ -1903,7 +1889,6 @@ int main(int argc,char** argv) {
         tick(10);
         assert(rowReads(u"PLAYER", u"300", u"25000", 35) && !nativeList());
 
-        // Rank only, then level only: the other parts keep showing the account.
         Publish(true, 0, 10000);
         tick(10);
         assert(rowReads(accountName, u"253", u"10000", 35) && nativeList());
@@ -1949,7 +1934,6 @@ int main(int argc,char** argv) {
     };
     nameTop(u"Top\u2605Dog");
     const auto copyRecords = loadedPlayers;
-    // The menu publishes its own fields every frame; copying No. 1 takes over from them.
     const auto frame = [&](bool copy) {
         profile_rank::PublishCopyTop(copy);
         profile_display::Publish(false, 0, false, 0, false, 1, false, "");
@@ -1981,7 +1965,6 @@ int main(int argc,char** argv) {
         assert(profile_rank::ReadCopiedTop(top) && top.level == 451 && top.points[0] == 24000 && !top.points[1]);
         return std::string(top.name);
     };
-    // Switched on while the leaderboard is already open.
     nameTop(u"NEW TOP");
     TouchRankList();
     const auto openShows = showRankCalls;

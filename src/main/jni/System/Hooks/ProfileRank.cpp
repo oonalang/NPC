@@ -231,7 +231,6 @@ public:
     }
 };
 
-// The store getters receive the live manager; prefer it over the metadata lookup, which can fail on device.
 std::atomic<Address> observedManager{0};
 void ObserveManager(Address manager) {
     if (manager) observedManager.store(manager, std::memory_order_release);
@@ -536,12 +535,10 @@ bool ReadSelfSource(Address info, SelfSource& source, int contextId = 0) {
          managed_read::Read(info, 0x64, source.percent));
 }
 
-// A record carries no ladder ID or one of the same ladder's regional IDs.
 bool SameLadder(int rankId, int category) {
     return !rankId || rankId == category || (RankMode(rankId) >= 0 && RankMode(rankId) == RankMode(category));
 }
 
-// The loaded leaderboard; the game bumps the list version whenever it changes.
 struct Board {
     Address list = 0, items = 0;
     int count = 0, version = 0;
@@ -566,7 +563,6 @@ struct LeaderboardPreview {
     std::uint64_t effectExpiry = 0;
 };
 
-// Places count from 1. The account's own record is taken out first, which moves everyone below it up.
 LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, std::uint64_t own, int points) {
     const Board board = ReadBoard(protocol);
     int category = 0;
@@ -646,7 +642,6 @@ struct LocalPlayer {
     std::uint64_t id = 0;
     Address name = 0, picture = 0;
     int level = 0;
-    // Only the local player's row reaches the own-row setter, so an unknown ID still means "me".
     bool Owns(const SelfSource& source) const { return !id || !source.player || source.player == id; }
 };
 LocalPlayer ReadLocalPlayer() {
@@ -692,7 +687,6 @@ bool Copying() {
     return copyTop.load(std::memory_order_acquire) && ready.load(std::memory_order_acquire) &&
         license::Allows(license::Capability::Features);
 }
-// No. 1 of the open leaderboard's Server tab; 0 on the Friends tab or when that is the account itself.
 Address TopRecord(Address protocol, int category, std::uint64_t own) {
     constexpr int serverScope = 1;
     const Address manager = functions.rankManager ? functions.rankManager(0, nullptr) : 0;
@@ -723,8 +717,6 @@ void CaptureTop(Address record, int mode) {
     topKnown = true;
 }
 
-// What the own row should show instead of the game's record, or 0 to leave it alone. The game passes a blank
-// record while the account is not on the leaderboard, so that one is filled in from the account first.
 Address OwnRecord(Address info, const SelfSource& source, const Projection& projection,
                   const LeaderboardPreview& preview, const LocalPlayer& self, int category) {
     const bool ranked = projection.enabled && projection.projected, blank = !source.player;
@@ -785,8 +777,6 @@ void FinishName(Address row, const LocalPlayer& self) {
     }
     selfStamp.realName = ShowsRealName(row, self);
 }
-// The game's row drawing is encrypted in its library and may use the account instead of the record for "my"
-// row. Look at what it drew and redo only the parts that still show the account.
 void FinishRow(Address row, Address record, bool copied, const LocalPlayer& self) {
     Address target = 0, picture = 0;
     std::uint64_t player = 0;
@@ -858,7 +848,6 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
     if (!inserted || !(ReadBoard(protocol) == board) || !WriteField(copy, 0x18, written) ||
         !WriteField(copy, 0x1C, 1)) return false;
     functions.setListData(easy, copy, userContext, false, false, nullptr);
-    // Only follow the entry if it can be read back, so an unexpected list layout never causes endless redraws.
     selfItem = VisibleItem(controller, selfIndex) == ownCopy ? ownCopy : 0;
     return true;
 }
@@ -933,14 +922,12 @@ void SetMember(Address instance, Address info, int type, Address handler, int po
         info, handler, player, position, context, type, dynamic, profileKey};
 }
 
-// Item -> name controller -> lobby window, confirmed by the lobby's link back to the controller.
 Address LobbyOf(Address item) {
     Address names = 0, lobby = 0, linked = 0;
     return managed_read::Read(item, 0x218, names) && managed_read::Read(names, 0x48, lobby) &&
         managed_read::Read(lobby, 0x1F0, linked) && names && linked == names ? lobby : 0;
 }
 
-// A nameplate drawn before the hooks were installed never passed through SetMember; redraw it once.
 void AdoptMember(Address instance) {
     Address info = 0, handler = 0;
     std::uint64_t player = 0;
@@ -964,7 +951,6 @@ void MemberUpdate(Address instance, Method method) {
     if (memberDepth) return;
     if (!memberStamp.view.instance) AdoptMember(instance);
     if (memberStamp.view.instance != instance) return;
-    // The lobby's own refresh timer fires once, so follow setting changes from the visible nameplate.
     thread_local Request followed[2]{};
     if (followed[0] != Desired(0) || followed[1] != Desired(1)) {
         followed[0] = Desired(0);
@@ -1000,7 +986,6 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
     const auto profileKey = SelfStamp::ProfileKey();
     const int category = functions.rankId ? functions.rankId(0, nullptr) : 0;
     SelfSource source;
-    // The game clears the row this way before it loads another board; leave it hidden until the new data arrives.
     hiddenSelf = info ? 0 : instance;
     if (!ReadSelfSource(info, source, category)) {
         if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
@@ -1080,7 +1065,6 @@ void RefreshSelf(Address detail) {
     Projection projection(mine && !top ? source.mode : -1, true);
     PrepareLobby(projection);
     const Request key = projection.enabled && projection.projected ? projection.key : 0;
-    // The game swaps its own list back in when another page loads.
     const bool replaced = selfListed && selfItem && VisibleItem(controller, selfIndex) != selfItem;
     if (!replaced && !selfStamp.Dirty(view, info, tab, key, source, ReadBoard(protocol), top)) {
         Address row = 0;
@@ -1090,12 +1074,10 @@ void RefreshSelf(Address detail) {
     }
     const bool listed = selfListed;
     selfListed = SortVisibleList(controller, protocol, info, source, projection, self, category);
-    // Only the game can put its own list back, and that scrolls to the top.
     if (listed && !selfListed) ShowSelfList(controller, nullptr);
     else SetSelf(view, info, tab, nullptr);
 }
 
-// The rank window's own timer fires once, so follow the open leaderboard from its list instead.
 void ListUpdate(Address instance, Method method) {
     if (originalListUpdate) originalListUpdate(instance, method);
     Address owner = 0, node = 0, board = 0, list = 0, window = 0, open = 0;
@@ -1194,14 +1176,12 @@ Address LiveEncode(Address text, Method) {
     return encoding ? reinterpret_cast<Address(*)(Address, Address, Method)>(verifiedBase + encodeRva)(
         encoding, text, nullptr) : 0;
 }
-// UICommonHead.SetHeadIcon with the arguments the game's own rank rows pass.
 void LivePortrait(Address head, Address picture, std::uint64_t player, Method) {
     using SetHeadIcon = void(*)(Address, Address, bool, unsigned, bool, std::uint64_t, bool, Address,
         bool, bool, bool, bool, bool, bool, bool, bool, bool, Method);
     reinterpret_cast<SetHeadIcon>(verifiedBase + portraitRva)(head, picture, true, 0, true, player, true, 0,
         false, false, false, true, true, true, false, false, false, nullptr);
 }
-// Virtual slot 86, GetLadderType: every lobby class overrides it (1 MP, 2 BR, 3 DMZ).
 int LiveLadderType(Address lobby, Method) {
     Address type = 0, method = 0, metadata = 0;
     if (!managed_read::Read(lobby, 0, type) || !managed_read::Read(type, 0x630, method) ||

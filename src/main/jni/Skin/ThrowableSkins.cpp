@@ -93,7 +93,6 @@ std::string NativeText(Address value) {
     }
     return text;
 }
-// Drops freed or reused objects; when full, also drops ones that never loaded a config.
 void Prune() {
     const bool full=captured.size()>=captureLimit;
     captured.erase(std::remove_if(captured.begin(),captured.end(),[full](const Live& live) {
@@ -185,7 +184,6 @@ static bool RefreshPass() {
     std::atomic_store_explicit(&snapshot,std::move(published),std::memory_order_release);
     return revision.load(std::memory_order_acquire)==key;
 }
-// Settings changed mid-pass: redo it now instead of leaving a stale choice until the next poll.
 void Refresh() {
     for(int attempt=0;attempt<4 && !RefreshPass();++attempt) {}
 }

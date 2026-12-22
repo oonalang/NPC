@@ -42,7 +42,6 @@ struct Functions {
     void (*portrait)(Address, Address, std::uint64_t, Method) = nullptr;
 };
 
-// No. 1 of the last opened server leaderboard, shown as the local player on this device only.
 struct TopPlayer {
     int points[2]{};
     int level = 0;

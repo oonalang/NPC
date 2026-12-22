@@ -3,7 +3,6 @@
 #include "../foxcheats/include/json.hpp"
 
 namespace throwable_skins {
-// Parsed separately so loaders can apply it only after the whole file loads.
 struct Settings {
     bool enabled=false;
     std::vector<std::pair<std::uint32_t,std::uint32_t>> selections;
