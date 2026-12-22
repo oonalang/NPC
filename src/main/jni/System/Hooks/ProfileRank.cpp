@@ -45,13 +45,19 @@ constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
 constexpr Address memberSetterRva = 0x5F63AD0, memberUpdateRva = 0x5F678D0;
 constexpr Address memberNameRva = 0x5F63818;
 constexpr Address memberFxEligibilityRva = 0xAA06B48;
+constexpr Address listUpdateRva = 0xA2E655C;
+constexpr Address encodingRva = 0x5143724, encodeRva = 0x5292CFC;
+constexpr Address rankParamRva = 0xABB247C, labelRva = 0x60BFE00;
+constexpr Address codeBegin = 0x307FC40, codeEnd = 0xDD37D80;
+constexpr unsigned refreshFrames = 10;
 constexpr Address entrypoints[]{localStoreRva, mpStoreRva, brStoreRva,
     lobbyMpRva, lobbyBrRva, detailMpRva, detailBrRva, roomRefreshRva, detailTimerRva,
     0x62EC7D4, 0x62EC85C, 0x7CB4E78, 0x97DF3EC, 0x8149224, 0xA2FB474,
     lobbyFxRva, detailFxRva, detailMpIconRva, detailBrIconRva, detailInitRva, 0x337C0F0, 0xD616708, detailRewardsRva,
     entranceSetterRva, selfSetterRva, 0x67FE310, 0xAB8C560, 0xABA93B8, 0xB8E7810, selfListRva,
     arcadeMpRva, arcadeBrRva, memberSetterRva, memberUpdateRva, 0x67FE7D4, 0x829DF24, 0x829E924,
-    memberNameRva, memberFxEligibilityRva, 0x5F65390, 0x516BC24, 0x341A19C, 0x33F0164, 0xA2DE368};
+    memberNameRva, memberFxEligibilityRva, 0x5F65390, 0x516BC24, 0x341A19C, 0x33F0164, 0xA2DE368,
+    listUpdateRva, encodingRva, encodeRva, rankParamRva, labelRva};
 
 std::atomic<Request> requested[2]{};
 std::atomic<Request> applied[2]{};
@@ -76,9 +82,10 @@ Refresh originalArcadeMp = nullptr, originalArcadeBr = nullptr, originalMemberUp
 MemberSetter originalMemberSetter = nullptr;
 NameSetter originalMemberName = nullptr;
 FxEligibility originalMemberFxEligibility = nullptr;
+Refresh originalListUpdate = nullptr;
 bool fullyInstalled = false;
 constexpr std::size_t coreHookCount = 18;
-std::array<bool, 24> installed{};
+std::array<bool, 25> installed{};
 
 Request EffectiveRequest(int mode) {
     if (mode < 0 || mode > 1) return 0;
@@ -538,7 +545,10 @@ struct LeaderboardPreview {
     }
 };
 
-LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, int points) {
+// The game numbers places from 1 and uses 0 for "not on leaderboard".
+bool Placed(std::uint32_t position) { return position && position != unknownPosition; }
+
+LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, std::uint64_t own, int points) {
     Address list = 0, items = 0;
     int category = 0, page = -1, count = 0, version = 0;
     std::uintptr_t capacity = 0;
@@ -566,12 +576,12 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
             !managed_read::Read(record, 0x24, rankId) || (rankId && rankId != category) ||
             !managed_read::Read(record, 0x68, rank) || rank == unknownPosition ||
             !managed_read::Read(record, 0xC0, score) ||
-            !managed_read::Read(record, 0xA8, player) || !player ||
+            !managed_read::Read(record, 0xA8, player) ||
             !managed_read::Read(record, self.mode == 1 ? 0xC8 : 0xB0, expiry))
             return {};
-        if (index == 0) startsAtTop = page == 0 && rank <= 1;
-        if (player == self.player) continue;
-        if (self.position != unknownPosition && self.position < rank) --rank;
+        if (index == 0) startsAtTop = rank <= 1;
+        if (own && player == own) continue;
+        if (Placed(self.position) && self.position < rank) --rank;
         if (havePrevious && (rank <= previousRank || score > previousScore))
             return {};
         havePrevious = true;
@@ -598,38 +608,41 @@ struct SelfStamp {
     SelfSource source;
     LeaderboardPreview preview;
     std::uint64_t profileKey = 0;
+    Address copied = 0;
+    bool realName = false;
+    static std::uint64_t ProfileKey() {
+        return profile_display::RoomRequested() ? profile_display::RoomRevision() : 0;
+    }
     bool Dirty(Address instance, Address record, Address config, Request key, const SelfSource& next,
-               const LeaderboardPreview& nextPreview) const {
-        return view.Dirty(instance, next.mode, key) || info != record || tab != config ||
+               const LeaderboardPreview& nextPreview, Address top) const {
+        return view.Dirty(instance, next.mode, key) || info != record || tab != config || copied != top ||
             source.rankId != next.rankId || source.level != next.level ||
             source.score != next.score || source.player != next.player ||
             source.effectExpiry != next.effectExpiry || source.position != next.position ||
             source.percent != next.percent || !(preview == nextPreview) ||
-            profileKey != (profile_display::RoomRequested() ? profile_display::RoomRevision() : 0);
+            profileKey != ProfileKey();
     }
 };
 thread_local SelfStamp selfStamp;
+thread_local bool selfListed = false;
 
-struct SelfContext;
-thread_local const SelfContext* selfContext = nullptr;
-struct SelfContext {
-    Address instance, info, protocol;
-    int rankId;
-    bool placementAllowed;
-    const SelfContext* previous;
-    SelfContext(Address view, Address record, int selected, Address owner, bool placed = false)
-        : instance(view), info(record), protocol(owner), rankId(selected), placementAllowed(placed),
-          previous(selfContext) { selfContext = this; }
-    ~SelfContext() { selfContext = previous; }
+struct LocalPlayer {
+    std::uint64_t id = 0;
+    Address name = 0, picture = 0;
+    int level = 0;
 };
-
-
-bool IsLocalPlayer(std::uint64_t player) {
+LocalPlayer ReadLocalPlayer() {
+    LocalPlayer self;
     const Address manager = CurrentManager();
-    const Address local = manager && originalLocalStore ? originalLocalStore(manager, nullptr) : 0;
-    std::uint64_t localId = 0;
-    return player && managed_read::Read(local, 0x78, localId) && player == localId;
+    const Address store = manager && originalLocalStore ? originalLocalStore(manager, nullptr) : 0;
+    Address levels = 0;
+    managed_read::Read(store, 0x78, self.id);
+    managed_read::Read(store, 0x68, self.name);
+    managed_read::Read(store, 0x1F0, self.picture);
+    if (managed_read::Read(store, 0x250, levels)) managed_read::Read(levels, 0x14, self.level);
+    return self;
 }
+bool IsLocalPlayer(std::uint64_t player) { return player && player == ReadLocalPlayer().id; }
 
 template<class T> bool WriteField(Address object, std::size_t offset, T value) {
     return object && managed_read::Copy(reinterpret_cast<Address>(&value),
@@ -653,11 +666,103 @@ Address PersonalizeRecord(Address info, bool copied = false) {
     return copy;
 }
 
+std::atomic<bool> copyTop{false};
+std::mutex topMutex;
+TopPlayer topPlayer;
+bool topKnown = false;
+
+bool Copying() {
+    return copyTop.load(std::memory_order_acquire) && ready.load(std::memory_order_acquire) &&
+        license::Allows(license::Capability::Features);
+}
+// No. 1 of the open server leaderboard, or 0 on the friends list and partial pages.
+Address TopRecord(Address protocol, int category) {
+    const Address manager = functions.rankManager ? functions.rankManager(0, nullptr) : 0;
+    Address list = 0, items = 0, record = 0;
+    int scope = 0, listed = 0, count = 0, rankId = 0;
+    std::uint32_t rank = 0;
+    if (!managed_read::Read(manager, 0x2C, scope) || scope != 1 || RankMode(category) < 0 ||
+        !managed_read::Read(protocol, 0x18, listed) || listed != category ||
+        !managed_read::Read(protocol, 0x40, list) || !managed_read::Read(list, 0x10, items) ||
+        !managed_read::Read(list, 0x18, count) || count < 1 ||
+        !managed_read::Read(items, 0x20, record) || !managed_read::Read(record, 0x24, rankId) ||
+        (rankId && rankId != category) || !managed_read::Read(record, 0x68, rank) || rank != 1) return 0;
+    return record;
+}
+void CaptureTop(Address record, int mode) {
+    std::uint32_t level = 0;
+    std::uint64_t score = 0;
+    Address name = 0, length = 0;
+    char bytes[64]{};
+    if (mode < 0 || !managed_read::Read(record, 0x60, level) || !managed_read::Read(record, 0xC0, score) ||
+        !managed_read::Read(record, 0x80, name) || !managed_read::Read(name, 0x18, length) || !length ||
+        !managed_read::Copy(name + 0x20, bytes, length < sizeof(bytes) ? length : sizeof(bytes) - 1)) return;
+    std::lock_guard<std::mutex> lock(topMutex);
+    topPlayer.points[mode] = score > static_cast<std::uint64_t>(profile_display::MaxPoints)
+        ? profile_display::MaxPoints : static_cast<int>(score);
+    topPlayer.level = static_cast<int>(level);
+    profile_visual::CopyName(topPlayer.name, bytes);
+    topKnown = true;
+}
+
+// What the own row should show instead of the game's record, or 0 to leave it alone. Accounts that are not
+// on the leaderboard get a blank record from the game, so it is completed from the local account first.
+Address OwnRecord(Address info, const SelfSource& source, const Projection& projection,
+                  const LeaderboardPreview& preview, const LocalPlayer& self, int category) {
+    const bool ranked = projection.enabled && projection.projected;
+    if (!functions.clone || (!ranked && (!source.player || !profile_display::RoomRequested()))) return 0;
+    const auto copy = functions.clone(info, nullptr);
+    if (!copy || copy == info) return 0;
+    if (!source.player) {
+        const auto name = functions.encode && self.name ? functions.encode(self.name, nullptr) : 0;
+        if (!WriteField(copy, 0x24, category) || !WriteField(copy, 0x60, static_cast<std::uint32_t>(self.level)) ||
+            !WriteField(copy, 0xA8, self.id) || !WriteReference(copy, 0x80, name) ||
+            !WriteReference(copy, 0xA0, self.picture)) return 0;
+    }
+    if (ranked) {
+        const bool br = projection.mode == 1;
+        if (!WriteField(copy, br ? 0x58 : 0x5C, static_cast<std::uint32_t>(projection.Rank())) ||
+            !WriteField(copy, 0xC0, static_cast<std::uint64_t>(Points(projection.key)))) return 0;
+        if (preview.position != unknownPosition &&
+            (!WriteField(copy, 0x68, preview.position) || !WriteField(copy, 0x64, 0u) ||
+             !WriteField(copy, br ? 0xC8 : 0xB0, preview.effectExpiry))) return 0;
+    }
+    return PersonalizeRecord(copy, true);
+}
+
+bool ShowsText(Address label, Address text) {
+    Address shown = 0;
+    int length = 0, shownLength = 0;
+    std::array<char16_t, 64> expected{}, actual{};
+    return managed_read::Read(label, 0x158, shown) && managed_read::Read(text, 0x10, length) &&
+        managed_read::Read(shown, 0x10, shownLength) && length == shownLength && length > 0 &&
+        length <= static_cast<int>(expected.size()) &&
+        managed_read::Copy(text + 0x14, expected.data(), length * sizeof(char16_t)) &&
+        managed_read::Copy(shown + 0x14, actual.data(), length * sizeof(char16_t)) && expected == actual;
+}
+bool ShowsRealName(Address view, const LocalPlayer& self) {
+    Address row = 0, label = 0;
+    return profile_display::RoomRequested() && managed_read::Read(view, 0x1B0, row) &&
+        managed_read::Read(row, 0x138, label) && ShowsText(label, self.name);
+}
+// The row widget may fill "my" row from the account instead of the record, so redo the parts that matter.
+void FinishRow(Address view, Address shown, bool ranked, const LocalPlayer& self) {
+    Address row = 0, label = 0;
+    if (!managed_read::Read(view, 0x1B0, row) || !row) return;
+    if (shown && ranked && functions.rankParam) functions.rankParam(row, shown, true, nullptr);
+    if (!functions.label || !ShowsRealName(view, self)) return;
+    if (managed_read::Read(row, 0x138, label))
+        functions.label(0, label, profile_display::RoomName(self.name), nullptr);
+    const auto level = profile_display::RoomLevelText(self.level);
+    if (level && managed_read::Read(row, 0x150, label) && label) functions.label(0, label, level, nullptr);
+}
+
 bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
-                     Projection& projection) {
+                     Projection& projection, const LocalPlayer& self, int category) {
     if (!projection.enabled || !projection.projected || !functions.clone || !functions.newArray ||
         !functions.setListData || !functions.writeBarrier) return false;
-    const auto preview = PreviewLeaderboard(protocol, source, Points(projection.key));
+    const auto own = source.player ? source.player : self.id;
+    const auto preview = PreviewLeaderboard(protocol, source, own, Points(projection.key));
     if (preview.position == unknownPosition) return false;
     Address easy = 0, model = 0, array = 0, arrayClass = 0, list = 0, items = 0;
     int count = 0, version = 0, userContext = 0;
@@ -674,13 +779,8 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
     if (!copy || !backing || !managed_read::Read(backing, 0x18, capacity) ||
         capacity < static_cast<Address>(count + 1) || !WriteReference(copy, 0x10, backing) ||
         !WriteField(copy, 0x18, 0) || !WriteField(copy, 0x1C, 0)) return false;
-    auto ownCopy = functions.clone(ownInfo, nullptr);
-    if (!ownCopy || !WriteField(ownCopy, source.mode == 1 ? 0x58 : 0x5C,
-            static_cast<unsigned>(projection.Rank())) ||
-        !WriteField(ownCopy, 0xC0, static_cast<std::uint64_t>(Points(projection.key))) ||
-        !WriteField(ownCopy, 0x68, preview.position) || !WriteField(ownCopy, 0x64, 0u) ||
-        !WriteField(ownCopy, source.mode == 1 ? 0xC8 : 0xB0, preview.effectExpiry)) return false;
-    ownCopy = PersonalizeRecord(ownCopy);
+    const auto ownCopy = OwnRecord(ownInfo, source, projection, preview, self, category);
+    if (!ownCopy) return false;
     bool inserted = false;
     int written = 0;
     const auto append = [&](Address record) {
@@ -694,8 +794,8 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         unsigned position = 0;
         if (!managed_read::Read(items, 0x20 + index * sizeof(Address), record) ||
             !managed_read::Read(record, 0xA8, player) || !managed_read::Read(record, 0x68, position)) return false;
-        if (player == source.player) continue;
-        if (source.position != unknownPosition && source.position < position) --position;
+        if (own && player == own) continue;
+        if (Placed(source.position) && source.position < position) --position;
         if (!inserted && position == preview.position) {
             if (!append(ownCopy)) return false;
             inserted = true;
@@ -706,7 +806,7 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
     }
     int latest = 0;
     if (!inserted || !managed_read::Read(list, 0x1C, latest) || latest != version ||
-        !IsLocalPlayer(source.player) || !WriteField(copy, 0x18, written) ||
+        !WriteField(copy, 0x18, written) ||
         !WriteField(copy, 0x1C, 1)) return false;
     functions.setListData(easy, copy, userContext, false, false, nullptr);
     return true;
@@ -725,7 +825,6 @@ struct MemberStamp {
 };
 thread_local MemberStamp memberStamp;
 thread_local unsigned memberDepth = 0;
-thread_local int lobbyType = 0;
 thread_local const Projection* drawingMember = nullptr;
 thread_local Address drawingMemberItem = 0;
 struct MemberRender {
@@ -783,26 +882,44 @@ void SetMember(Address instance, Address info, int type, Address handler, int po
         info, handler, player, position, context, type, dynamic, profileKey};
 }
 
+// Item -> name controller -> lobby window, confirmed by the lobby's link back to the controller.
+Address LobbyOf(Address item) {
+    Address names = 0, lobby = 0, linked = 0;
+    return managed_read::Read(item, 0x218, names) && managed_read::Read(names, 0x48, lobby) &&
+        managed_read::Read(lobby, 0x1F0, linked) && names && linked == names ? lobby : 0;
+}
+
 // A nameplate drawn before the hooks were installed never passed through SetMember; redraw it once.
 void AdoptMember(Address instance) {
-    if (!lobbyType || (!Desired(lobbyType - 1) && !profile_display::RoomRequested())) return;
     Address info = 0, handler = 0;
     std::uint64_t player = 0;
     int context = 0;
     bool dynamic = false;
-    if (!managed_read::Read(instance, 0x210, info) || !info ||
+    if ((!AnyEnabled() && !profile_display::RoomRequested()) ||
+        !managed_read::Read(instance, 0x210, info) || !info ||
         !managed_read::Read(instance, 0x218, handler) ||
         !managed_read::Read(instance, 0x224, context) ||
         !managed_read::Read(instance, 0x318, dynamic) ||
         !managed_read::Read(info, 0x1B0, player) || !IsLocalPlayer(player)) return;
-    SetMember(instance, info, lobbyType, handler, 0, dynamic, context, nullptr);
+    const Address lobby = LobbyOf(instance);
+    if (lobby && functions.ladderType)
+        SetMember(instance, info, functions.ladderType(lobby, nullptr), handler, 0, dynamic, context, nullptr);
 }
+
+void RefreshLobby(Address room);
 
 void MemberUpdate(Address instance, Method method) {
     if (originalMemberUpdate) originalMemberUpdate(instance, method);
     if (memberDepth) return;
     if (!memberStamp.view.instance) AdoptMember(instance);
     if (memberStamp.view.instance != instance) return;
+    // The lobby's own refresh timer fires once, so follow setting changes from the visible nameplate.
+    thread_local Request followed[2]{};
+    if (followed[0] != Desired(0) || followed[1] != Desired(1)) {
+        followed[0] = Desired(0);
+        followed[1] = Desired(1);
+        RefreshLobby(LobbyOf(instance));
+    }
     Address info = 0, handler = 0;
     std::uint64_t player = 0;
     int context = 0;
@@ -821,51 +938,51 @@ void MemberUpdate(Address instance, Method method) {
             memberStamp.dynamic, memberStamp.context, nullptr);
 }
 
+Address CurrentProtocol() {
+    const Address manager = functions.rankManager ? functions.rankManager(0, nullptr) : 0;
+    Address protocol = 0;
+    return managed_read::Read(manager, 0x18, protocol) ? protocol : 0;
+}
+
+// The game only calls this for the local player's row, so a blank player ID still means "me".
 void SetSelf(Address instance, Address info, Address tab, Method method) {
     EffectCall call(selfDepth);
-    const auto profileKey = profile_display::RoomRequested() ? profile_display::RoomRevision() : 0;
-    const int contextId = selfContext && selfContext->instance == instance && selfContext->info == info
-        ? selfContext->rankId : 0;
+    const auto profileKey = SelfStamp::ProfileKey();
+    const int category = functions.rankId ? functions.rankId(0, nullptr) : 0;
     SelfSource source;
-    if (!ReadSelfSource(info, source, contextId)) {
+    if (!ReadSelfSource(info, source, category)) {
         if (originalSelfSetter) originalSelfSetter(instance, info, tab, method);
         selfStamp = {};
         return;
     }
-    if (source.mode >= 0 && tab && functions.rankId &&
-        functions.rankId(0, nullptr) == (source.rankId ? source.rankId : contextId) && IsLocalPlayer(source.player)) {
-        Projection projection(source.mode, true);
-        PrepareLobby(projection);
-        if (projection.enabled && projection.projected && functions.clone) {
-            const int points = Points(projection.key);
-            const auto preview = contextId && selfContext->placementAllowed
-                ? PreviewLeaderboard(selfContext->protocol, source, points) : LeaderboardPreview{};
-            const auto shownExpiry = preview.position == unknownPosition
-                ? source.effectExpiry : preview.effectExpiry;
-            const auto copy = functions.clone(info, nullptr);
-            const bool changed = copy && copy != info &&
-                WriteField(copy, source.mode == 1 ? 0x58 : 0x5C,
-                    static_cast<std::uint32_t>(projection.Rank())) &&
-                WriteField(copy, 0xC0, static_cast<std::uint64_t>(points)) &&
-                WriteField(copy, source.mode == 1 ? 0xC8 : 0xB0, shownExpiry) &&
-                (preview.position == unknownPosition ||
-                 (WriteField(copy, 0x68, preview.position) && WriteField(copy, 0x64, 0u)));
-            if (changed) {
-                if (originalSelfSetter) originalSelfSetter(instance, PersonalizeRecord(copy, true), tab, method);
-                selfStamp = {{instance, projection.key, source.mode}, info, tab, source, preview, profileKey};
-                return;
-            }
-        }
-        projection.projected = false;
+    const auto self = ReadLocalPlayer();
+    const auto own = source.player ? source.player : self.id;
+    const bool mine = !self.id || own == self.id;
+    const bool ladder = mine && source.mode >= 0 && tab && (!source.rankId || source.rankId == category);
+    const Address protocol = CurrentProtocol();
+    const Address top = ladder && Copying() ? TopRecord(protocol, category) : 0;
+    Projection projection(ladder ? source.mode : -1, true);
+    PrepareLobby(projection);
+    const bool ranked = projection.enabled && projection.projected;
+    LeaderboardPreview preview;
+    Address shown = 0;
+    if (top) {
+        shown = functions.clone ? functions.clone(top, nullptr) : 0;
+        if (shown == top) shown = 0;
+    } else if (mine) {
+        if (ranked) preview = PreviewLeaderboard(protocol, source, own, Points(projection.key));
+        shown = OwnRecord(info, source, projection, preview, self, category);
     }
-    const auto shown = source.mode >= 0 && IsLocalPlayer(source.player) ? PersonalizeRecord(info) : info;
-    if (originalSelfSetter) originalSelfSetter(instance, shown, tab, method);
-    selfStamp = {{instance, 0, source.mode}, info, tab, source, {}, profileKey};
+    if (!shown) projection.projected = false;
+    if (originalSelfSetter) originalSelfSetter(instance, shown ? shown : info, tab, method);
+    if (mine) FinishRow(instance, shown, ranked || top, self);
+    selfStamp = {{instance, shown && ranked ? projection.key : 0, source.mode}, info, tab, source, preview,
+        profileKey, top, ShowsRealName(instance, self)};
 }
 
 void ShowSelfList(Address controller, Method method) {
     EffectCall drawing(listDepth);
-    const auto profileKey = profile_display::RoomRequested() ? profile_display::RoomRevision() : 0;
+    const auto profileKey = SelfStamp::ProfileKey();
     Address view = 0, protocol = 0, info = 0;
     int protocolId = 0, recordId = 0;
     const bool valid = managed_read::Read(controller, 0x90, view) && view &&
@@ -874,22 +991,26 @@ void ShowSelfList(Address controller, Method method) {
         functions.rankId(0, nullptr) == protocolId &&
         managed_read::Read(protocol, 0x28, info) &&
         managed_read::Read(info, 0x24, recordId) && (!recordId || recordId == protocolId);
-    SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0, valid ? protocol : 0);
     if (originalSelfList) originalSelfList(controller, method);
     if (selfStamp.view.instance == view && selfStamp.info == info) selfStamp.profileKey = profileKey;
+    if (listDepth != 1) return;
+    selfListed = false;
     SelfSource source;
-    if (!valid || listDepth != 1 || !ReadSelfSource(info, source, protocolId) || !IsLocalPlayer(source.player)) return;
+    const auto self = ReadLocalPlayer();
+    if (!valid || !ReadSelfSource(info, source, protocolId) ||
+        (source.player && self.id && source.player != self.id)) return;
+    if (const Address top = TopRecord(protocol, protocolId)) {
+        std::uint64_t player = 0;
+        if (managed_read::Read(top, 0xA8, player) && player != self.id) CaptureTop(top, source.mode);
+        if (Copying()) return;
+    }
     Projection projection(source.mode, true);
     PrepareLobby(projection);
-    if (SortVisibleList(controller, protocol, info, source, projection)) {
-        SelfContext placed(view, info, protocolId, protocol, true);
-        SetSelf(view, info, selfStamp.tab, nullptr);
-        selfStamp.profileKey = profileKey;
-    }
+    selfListed = SortVisibleList(controller, protocol, info, source, projection, self, protocolId);
 }
 
 void RefreshSelf(Address detail) {
-    if (selfDepth || listDepth || (!AnyEnabled() && !selfStamp.view.key &&
+    if (selfDepth || listDepth || (!AnyEnabled() && !Copying() && !selfStamp.view.key && !selfStamp.copied &&
         !profile_display::RoomRequested() && !selfStamp.profileKey)) return;
     Address controller = 0, view = 0, model = 0, protocol = 0, info = 0;
     int protocolId = 0;
@@ -908,11 +1029,29 @@ void RefreshSelf(Address detail) {
         !managed_read::Read(manager, 0x34, tabIndex) || !functions.rankTab) return;
     const Address tab = functions.rankTab(model, mode, tabIndex, nullptr);
     if (!view || !tab) return;
-    const Request desired = IsLocalPlayer(source.player) ? Desired(source.mode) : 0;
-    const auto preview = desired ? PreviewLeaderboard(protocol, source, Points(desired)) : LeaderboardPreview{};
-    if (selfStamp.Dirty(view, info, tab, desired, source, preview)) {
-        ShowSelfList(controller, nullptr);
-    }
+    const auto self = ReadLocalPlayer();
+    const auto own = source.player ? source.player : self.id;
+    const bool mine = !self.id || own == self.id;
+    const Request desired = mine ? Desired(source.mode) : 0;
+    const Address top = mine && Copying() ? TopRecord(protocol, protocolId) : 0;
+    const auto preview = desired && !top
+        ? PreviewLeaderboard(protocol, source, own, Points(desired)) : LeaderboardPreview{};
+    const bool overwritten = mine && !selfStamp.realName && ShowsRealName(view, self);
+    if (!overwritten && !selfStamp.Dirty(view, info, tab, desired, source, preview, top)) return;
+    // Rebuilding the list scrolls it back to the top, so only do that when the list itself changes.
+    if (selfListed || preview.position != unknownPosition) ShowSelfList(controller, nullptr);
+    else SetSelf(view, info, tab, nullptr);
+}
+
+// The rank window's own timer fires once, so follow the open leaderboard from its list instead.
+void ListUpdate(Address instance, Method method) {
+    if (originalListUpdate) originalListUpdate(instance, method);
+    Address owner = 0, node = 0, board = 0, list = 0, window = 0, open = 0;
+    if (!managed_read::Read(instance, 0x40, owner) || !managed_read::Read(owner, 0x40, node) || node != instance ||
+        !managed_read::Read(owner, 0x48, board) || !managed_read::Read(board, 0xA8, list) || list != owner ||
+        !managed_read::Read(board, 0x48, window) || !managed_read::Read(window, 0x118, open) || open != board) return;
+    thread_local unsigned frames = 0;
+    if (++frames % refreshFrames == 0) RefreshSelf(window);
 }
 
 void Detail(Address instance, Method method, int mode, Refresh original) {
@@ -932,15 +1071,16 @@ void DetailBr(Address instance, Method method) { Detail(instance, method, 1, ori
 
 void RoomRefresh(Address instance, Method method) {
     if (originalRoomRefresh) originalRoomRefresh(instance, method);
-    const bool active = AnyEnabled() || lobbyStamp.key || lobbyEffects.view.key || arcadeStamp.key;
-    if (!active && !profile_display::RoomRequested()) return;
+    RefreshLobby(instance);
+}
+
+void RefreshLobby(Address room) {
+    if (!AnyEnabled() && !lobbyStamp.key && !lobbyEffects.view.key && !arcadeStamp.key) return;
     Address view = 0;
-    if (!managed_read::Read(instance, 0x98, view) || !view) return;
+    if (!managed_read::Read(room, 0x98, view) || !view) return;
     const auto entrance = functions.lobbyEntrance ? functions.lobbyEntrance(view, nullptr) : 0;
     int type = 0;
-    if (managed_read::Read(entrance, 0xB0, type) && (type == 1 || type == 2)) lobbyType = type;
-    if (!active) return;
-    if (type == 1 || type == 2) {
+    if (managed_read::Read(entrance, 0xB0, type) && (type == 1 || type == 2)) {
         const int mode = type - 1;
         const auto desired = Desired(mode);
         if (lobbyStamp.Dirty(entrance, mode, desired) ||
@@ -997,6 +1137,19 @@ Address LiveManager(Address, Method) {
     return reinterpret_cast<Getter>(verifiedBase + 0xD616708)(
         0, reinterpret_cast<Method>(metadata));
 }
+Address LiveEncode(Address text, Method) {
+    const auto encoding = reinterpret_cast<Getter>(verifiedBase + encodingRva)(0, nullptr);
+    return encoding ? reinterpret_cast<Address(*)(Address, Address, Method)>(verifiedBase + encodeRva)(
+        encoding, text, nullptr) : 0;
+}
+// Virtual slot 86, GetLadderType: every lobby class overrides it (1 MP, 2 BR, 3 DMZ).
+int LiveLadderType(Address lobby, Method) {
+    Address type = 0, method = 0, metadata = 0;
+    if (!managed_read::Read(lobby, 0, type) || !managed_read::Read(type, 0x630, method) ||
+        !managed_read::Read(type, 0x638, metadata) || method < verifiedBase + codeBegin ||
+        method >= verifiedBase + codeEnd) return 0;
+    return reinterpret_cast<int(*)(Address, Method)>(method)(lobby, reinterpret_cast<Method>(metadata));
+}
 
 Functions Resolve(Address base) {
     return {reinterpret_cast<Getter>(base + 0x62EC7D4), reinterpret_cast<Getter>(base + 0x62EC85C),
@@ -1015,7 +1168,9 @@ Functions Resolve(Address base) {
         reinterpret_cast<Getter>(base + 0x516BC24),
         reinterpret_cast<Address(*)(Address, int)>(base + 0x341A19C),
         reinterpret_cast<void(*)(Address)>(base + 0x33F0164),
-        reinterpret_cast<void(*)(Address, Address, int, bool, bool, Method)>(base + 0xA2DE368)};
+        reinterpret_cast<void(*)(Address, Address, int, bool, bool, Method)>(base + 0xA2DE368), LiveLadderType,
+        reinterpret_cast<void(*)(Address, Address, bool, Method)>(base + rankParamRva),
+        reinterpret_cast<void(*)(Address, Address, Address, Method)>(base + labelRva), LiveEncode};
 }
 }
 
@@ -1036,6 +1191,20 @@ void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept {
 bool Requested() noexcept {
     return (requested[0].load(std::memory_order_acquire) |
             requested[1].load(std::memory_order_acquire)) & 1u;
+}
+void PublishCopyTop(bool enabled) noexcept { copyTop.store(enabled, std::memory_order_release); }
+bool CopyTopRequested() noexcept { return copyTop.load(std::memory_order_acquire); }
+bool ReadCopiedTop(TopPlayer& top) noexcept {
+    if (!CopyTopRequested()) return false;
+    std::lock_guard<std::mutex> lock(topMutex);
+    if (topKnown) top = topPlayer;
+    return topKnown;
+}
+const char* CopyStatusText() noexcept {
+    TopPlayer top;
+    if (!CopyTopRequested()) return "";
+    return ReadCopiedTop(top) ? "Showing No. 1 as you, on this phone only."
+                              : "Open the leaderboard's Server tab once to load No. 1.";
 }
 bool ReadInviteSelection(std::uint64_t player, InviteSelection& selection) noexcept {
     selection = {};
@@ -1075,7 +1244,8 @@ const char* StatusText() noexcept {
 bool Install(Address base, const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installationMutex);
     if (fullyInstalled) return base == verifiedBase;
-    if (!base || (!Requested() && !profile_display::RoomRequested()) || (verifiedBase && verifiedBase != base)) return false;
+    if (!base || (!Requested() && !CopyTopRequested() && !profile_display::RoomRequested()) ||
+        (verifiedBase && verifiedBase != base)) return false;
     if (!verifiedBase) {
         const char* failure = nullptr;
         if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base, entrypoints,
@@ -1117,7 +1287,8 @@ bool Install(Address base, const Functions* bindings) noexcept {
         {memberSetterRva, reinterpret_cast<void*>(&SetMember), reinterpret_cast<void**>(&originalMemberSetter)},
         {memberUpdateRva, reinterpret_cast<void*>(&MemberUpdate), reinterpret_cast<void**>(&originalMemberUpdate)},
         {memberNameRva, reinterpret_cast<void*>(&MemberName), reinterpret_cast<void**>(&originalMemberName)},
-        {memberFxEligibilityRva, reinterpret_cast<void*>(&MemberFxEligibility), reinterpret_cast<void**>(&originalMemberFxEligibility)}
+        {memberFxEligibilityRva, reinterpret_cast<void*>(&MemberFxEligibility), reinterpret_cast<void**>(&originalMemberFxEligibility)},
+        {listUpdateRva, reinterpret_cast<void*>(&ListUpdate), reinterpret_cast<void**>(&originalListUpdate)}
     };
     bool complete = true, coreComplete = true;
     for (std::size_t i = 0; i < installed.size(); ++i) {
