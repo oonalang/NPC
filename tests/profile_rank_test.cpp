@@ -178,7 +178,8 @@ Address Lookup(int score, int season, Method method, bool isBr) {
 }
 Address MpLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, false); }
 Address BrLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, true); }
-Address LiveManager(Address unused, Method method) { assert(!unused && !method); return At(manager); }
+bool managerLookupFails = false;
+Address LiveManager(Address unused, Method method) { assert(!unused && !method); return managerLookupFails ? 0 : At(manager); }
 Address LobbyEntrance(Address object, Method method) {
     assert(!method); return Get<Address>(object, 0x2E8);
 }
@@ -1184,6 +1185,17 @@ int main(int argc,char** argv) {
     Publish(true, 1, 24000);
     UiHook(memberUpdateRva)(At(member), metadata);
     assert(memberCalls == beforeStaleMember && groupInfo == nativeGroup);
+
+    // Nameplate drawn before the hooks, on a build where the metadata manager lookup fails.
+    managerLookupFails = true;
+    profile_rank::Publish(true, 19000, true, 24000);
+    Put(At(member), 0x210, At(groupInfo));
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember + 1 && groupInfo == nativeGroup);
+    assert(lastMemberType == 1 ? Get<int>(At(shownGroup), 0x70) == 19000 : Get<int>(At(shownGroup), 0x28) == 24000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember + 1);
+    managerLookupFails = false;
     AssertNativeStores();
     std::puts("Room alternate entrance and local nameplate: cached reads, MP/BR isolation, native argument forwarding, live edits, disable, access/identity loss, stale owner guards and scoped restoration passed");
 
