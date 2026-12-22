@@ -752,6 +752,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             if (red_wallhack::status.load() != red_wallhack::Status::Ready)
                                 ImGui::TextDisabled("%s", red_wallhack::StatusText());
                         }
+                        lite_widgets::Checkbox("ESP Items",&Config.ESPMenu.WeaponItem);
+                        if (Config.ESPMenu.WeaponItem)
+                            lite_widgets::SliderFloat("Item range",&Config.ESPMenu.WeaponItemDistance,0.f,500.f,"%.0f");
+                        lite_widgets::Checkbox("Airdrop ESP",&Config.ESPMenu.Airdrop);
+                        lite_widgets::Checkbox("Arsenal ESP",&Config.ESPMenu.Arsenal);
+                        lite_widgets::Checkbox("Chest ESP",&Config.ESPMenu.Chest);
+                        lite_widgets::Checkbox("Hide Closed",&Config.ESPMenu.HideClosed);
                     });
                     break;
                 case Tab::Aim:
@@ -764,6 +771,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         Config.Aim.SilentAimWeaponFilter=static_cast<ESilentAimWeapon>(silentWeapon);
                         if (Config.Aim.AimSilent && Config.Aim.SilentAimWeaponFilter != SilentAimShotgunsOnly)
                             lite_widgets::Checkbox("Launcher Prediction",&Config.Aim.LauncherPrediction);
+                        lite_widgets::Checkbox("Jackal Silent Aim",&Config.Aim.JackalSilentAim);
                         lite_widgets::SliderFloat("Aim Assist Size",&Config.Aim.AimAssistSize,0,100,"%.0f");
                         lite_widgets::Checkbox("Show FOV",&Config.ESPMenu.ShowFov);
                     });
@@ -944,6 +952,7 @@ inline bool EspEnabled() {
     const auto& value=Config.ESPMenu;
     return value.isPlayerLine||value.Box||value.Skeleton||value.Health||value.Name||value.Distance||value.Count||
         value.Alert||value.BRClass||value.Aimline||value.ShowFov||value.Armor||value.GrenadeWarn||value.Vehicle||value.Crosshair||
+        value.WeaponItem||value.Airdrop||value.Arsenal||value.Chest||
         value.EspStyle!=EspStyleTarget::EspStyleNone;
 }
 }

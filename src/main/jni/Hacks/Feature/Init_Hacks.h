@@ -111,6 +111,7 @@ struct sWeaponAim {
         bool AimSilent;
         ESilentAimWeapon SilentAimWeaponFilter;
         bool LauncherPrediction = true;
+        bool JackalSilentAim = true;
         EAimTarget Target;
         EAimTrigger Trigger;
         EAim By;
@@ -156,6 +157,12 @@ struct sWeaponAim {
         bool ShowFov;
         bool Crosshair;
         bool Aimline;
+        bool WeaponItem;
+        float WeaponItemDistance = 150.0f;
+        bool Airdrop;
+        bool Arsenal;
+        bool Chest;
+        bool HideClosed = true;
     };
     sESPMenu ESPMenu{0};
     
@@ -235,8 +242,14 @@ sColorsESPBOT sColorsESPBOT{0};
         float HitboxScale = 1.f;
         bool Rpd;
         bool Parachute;
-		bool WallHack;
+		        bool WallHack;
 		bool Kinetic;
+        bool WallShot;
+        bool GhostMode = false;
+        float GhostSpeed = 10.0f;
+        bool Spinbot = false;
+        float SpinbotSpeed = 720.0f;
+        bool TPB = false;
         bool CamoTest;
         int CamoTestMode;
     };

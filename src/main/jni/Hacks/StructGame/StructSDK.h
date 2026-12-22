@@ -25,6 +25,13 @@ public:
         return _Transform__get_position(this);
     }
 
+    void set_position(Vector3 position) {
+        auto _Transform__set_position = (void (*)(Transform *, Vector3)) (Class_Transform_set_position);
+        if (_Transform__set_position) {
+            _Transform__set_position(this, position);
+        }
+    }
+
 	//-- Vehicle Size
     void set_localScale(Vector3 scale) {
         auto _Transform__set_localScale = (void (*)(Transform *, Vector3)) (Class_Transform_set_localScale);
@@ -135,6 +142,18 @@ public:
         return _Pawn__get_HeadPosition(this);
     }
 
+    Quaternion get_AimRotation() {
+        auto _Pawn__get_AimRotation = (Quaternion (*)(Pawn *)) (Class_Pawn_get_AimRotation);
+        return _Pawn__get_AimRotation ? _Pawn__get_AimRotation(this) : Quaternion::Identity();
+    }
+
+    void SetCurrentMeshRotation(Quaternion rotation) {
+        auto _Pawn__SetCurrentMeshRotation = (void (*)(Pawn *, Quaternion)) (Class_Pawn_SetCurrentMeshRotation);
+        if (_Pawn__SetCurrentMeshRotation) {
+            _Pawn__SetCurrentMeshRotation(this, rotation);
+        }
+    }
+
     bool m_IsBot() {
         return *(bool *) ((uintptr_t) this + Class_Pawn_m_IsBot);
     }
@@ -217,10 +236,40 @@ public:
     }
 };
 
+class OpenWorldDroppedPickUpBox : public Component {
+public:
+    int mBRBoxState() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpBox_mBRBoxState);
+    }
+    bool mIsBoxOpen() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpBox_mIsBoxOpen);
+    }
+};
+
 class BRDroppedPickUpMgr {
 public:
     Il2CppDictionary<int, BRDroppedPickUpNormal *> *mNormalItemEntityDic() {
         return *(Il2CppDictionary<int, BRDroppedPickUpNormal *> **)((uintptr_t)this + Class_BRDroppedPickUpMgr_mNormalItemEntityDic);
+    }
+    Il2CppDictionary<int, OpenWorldDroppedPickUpBox *> *mBoxItemEntityDic() {
+        return *(Il2CppDictionary<int, OpenWorldDroppedPickUpBox *> **)((uintptr_t)this + Class_BRDroppedPickUpMgr_mBoxItemEntityDic);
+    }
+};
+
+class BRAirDrop : public Component {
+public:
+    int mDropType() {
+        return *(int *)((uintptr_t)this + Class_BRAirDrop_mDropType);
+    }
+    bool mOpened() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDrop_mOpened);
+    }
+};
+
+class BRAirDropMgr {
+public:
+    Il2CppDictionary<uint32_t, BRAirDrop *> *mAirDropDic() {
+        return *(Il2CppDictionary<uint32_t, BRAirDrop *> **)((uintptr_t)this + Class_BRAirDropMgr_mAirDropDic);
     }
 };
 
@@ -229,6 +278,9 @@ public:
     BRDroppedPickUpMgr *get_DroppedPickUpMgr() {
         auto _MatchGame__get_DroppedPickUpMgr = (BRDroppedPickUpMgr *(*)(MatchGame *))(Class_MatchGame_get_DroppedPickUpMgr);
         return _MatchGame__get_DroppedPickUpMgr(this);
+    }
+    BRAirDropMgr *get_AirDropMgr() {
+        return *(BRAirDropMgr **)((uintptr_t)this + Class_MatchGame_AirDropMgr);
     }
 }; //--
 
@@ -254,6 +306,11 @@ public:
  float get_Health() {
         auto _PhysicsVehicle_get_Health = (float (*)(PhysicsVehicle *))(Class_PhysicsVehicle_get_Health);
         return _PhysicsVehicle_get_Health(this);
+    }
+
+    Vector3 GetLinearVelocity() {
+        auto _PhysicsActor_GetLinearVelocity = (Vector3 (*)(PhysicsVehicle *))(Class_PhysicsActor_GetLinearVelocity);
+        return _PhysicsActor_GetLinearVelocity ? _PhysicsActor_GetLinearVelocity(this) : Vector3::zero();
     }
 };
 

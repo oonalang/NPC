@@ -28,7 +28,7 @@ bool Allows(Capability) { return allowed; }
 }
 struct Counters {
     int matches = 0, locals = 0, positions = 0, heads = 0, cameras = 0, projections = 0;
-    int aimLines = 0, vehicles = 0, boxes = 0, restores = 0;
+    int aimLines = 0, vehicles = 0, boxes = 0, restores = 0, items = 0, containers = 0;
 } calls;
 int totalBots = 0, totalEnemies = 0;
 constexpr std::uintptr_t Class_Pawn_m_HeadBone = 8, Class_Pawn_m_Mesh = 16;
@@ -91,6 +91,8 @@ void DrawTextWithBorder1(ImDrawList*, const std::string&, Vector2, ImU32, ImU32,
 #include "System/Hooks/ThrowableAlert.h"
 void DrawAimLine(ImDrawList*, int, int) { ++calls.aimLines; Camera::get_main(); }
 void DrawVehicleESP(ImDrawList*, int, int) { ++calls.vehicles; Camera::get_main(); }
+void DrawWeaponItemESP(ImDrawList*, int, int) { ++calls.items; }
+void DrawContainerESP(ImDrawList*, int, int) { ++calls.containers; }
 int get_width() { return 1280; }
 int get_height() { return 720; }
 ImU32 ToColor(float*) { return IM_COL32_WHITE; }
@@ -157,6 +159,10 @@ int main() {
         assert(vertices == fovVertices && vertices > 0);
         assert(calls.aimLines == 1 && calls.vehicles == 1 && calls.cameras == 1);
     }
+    Config = {};
+    Config.ESPMenu.WeaponItem = Config.ESPMenu.Airdrop = true;
+    Frame();
+    assert(calls.items == 1 && calls.containers == 1);
     Config = {};
     Config.ESPMenu.Box = true;
     for (auto& bytes : storage) {

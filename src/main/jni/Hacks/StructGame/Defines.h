@@ -126,6 +126,13 @@ void UpdateAllOffset(){
 #define Class_Gameplay_get_MatchGame (m_unity + api11)
 #define Class_Gameplay_get_LocalPawn (m_unity + api12)
 #define Class_Pawn_get_IsFiring (m_unity + api13)
+// Dump 1.6.59: Pawn view type and mesh spin helpers.
+// m_ViewType 0x624: 0 = first person, 1 = third person.
+// get_IsFirstPersonView 0x538C3E8, get_IsThirdPersonView 0x538C400,
+// get_AimRotation 0x5385F80, SetCurrentMeshRotation 0x538B544.
+#define Class_Pawn_m_ViewType (0x624)
+#define Class_Pawn_get_AimRotation (m_unity + 0x5385F80)
+#define Class_Pawn_SetCurrentMeshRotation (m_unity + 0x538B544)
 #define Class_Pawn_set_AimRotation (m_unity + api14)
 #define Class_Pawn_IsAiming (m_unity + api15)
 #define Class_Pawn_get_LocalOrViewTargetPlayerInfo (m_unity + api16)
@@ -157,9 +164,16 @@ void UpdateAllOffset(){
 #define Weapon_GetWeaponId (m_unity + api23)
 
 #define Class_Transform_set_localScale (m_unity + 0x534EF70)
-#define Class_PhysicsVehicle__vehicleType (0x164)
+// Dump 1.6.59: PhysicsVehicle.m_vehicleType is 0x188 (0x164 is inside
+// syncParameters), Pawn.m_CurrentVehicle is 0x348,
+// AttackableTargetInfo.m_Camp is 0x58.
+#define Class_PhysicsVehicle__vehicleType (0x188)
+#define Class_Pawn_m_CurrentVehicle (0x348)
+#define Class_AttackableTargetInfo_m_Camp (0x58)
 #define Class_BaseGame__m_AllVehicles (0x1A0)
 #define Class_PhysicsVehicle_get_Health (m_unity + 0x670D60C)
+// Dump 1.6.59: PhysicsActor.GetLinearVelocity Slot 148 RVA 0x66EECF8.
+#define Class_PhysicsActor_GetLinearVelocity (m_unity + 0x66EECF8)
 
 #define Class_Transform_set_position (m_unity + 0x52D22E4)
 #define Class_Transform_set_localPosition (m_unity + 0x532CAA8)
@@ -177,6 +191,14 @@ void UpdateAllOffset(){
 #define Class_WeaponFireComponent_InstantSpread_CalcWeaponBulletFire (m_unity + 0xD5472C4)
 #define Class_WeaponFireComponent_RocketWeapon_CalcRealStartPos (m_unity + 0xD560B94)
 #define Class_WeaponFireComponent_RocketWeapon_CalcInitVelocity (m_unity + 0xD560BF0)
+// Dump 1.6.59: vehicle weapon fire components (Jackal cannon, vehicle heavy
+// gun, vehicle RPG) override CalcInitVelocity outside the RocketWeapon chain.
+#define Class_WeaponFireComponent_VehicleCannon_CalcInitVelocity (m_unity + 0xCCF4CA8)
+#define Class_WeaponFireComponent_VehicleCannon_CalcRealStartPos (m_unity + 0xCCF47DC)
+#define Class_WeaponFireComponent_VehicleHeavyGun_CalcInitVelocity (m_unity + 0xCCF7AF8)
+#define Class_WeaponFireComponent_VehicleHeavyGun_GetStartPos (m_unity + 0xCCF7D60)
+#define Class_WeaponFireComponent_VehicleRPG_CalcInitVelocity (m_unity + 0xCCF95F8)
+#define Class_WeaponFireComponent_VehicleRPG_CalcRealStartPos (m_unity + 0xCCF8D24)
 
 #define Class_BaseGame_EnemyPawns (0x178)
 
@@ -195,7 +217,9 @@ void UpdateAllOffset(){
 //-- ESP Items
 // #define Class_MatchGame_get_DroppedPickUpMgr (m_unity + 0x59B4C80)
 // #define Weapon_GetWeaponId (m_unity + 0x54A25F8)
-#define Class_BRDroppedPickUpNormal_ItemConfigType (0xB0)
+// Dump 1.6.59: OpenWorldDroppedPickUpNormal.<ItemConfigType>k__BackingField is
+// 0xA0 (0xB0 is Param1); get_ItemConfigType RVA 0x64FAB34 reads [x0+0xA0].
+#define Class_BRDroppedPickUpNormal_ItemConfigType (0xA0)
 #define Class_BRDroppedPickUpNormal_mThrowConf (0xE8)
 #define Class_BRDroppedPickUpNormal_mWeaponConf (0xE0)
 #define Class_BRDroppedPickUpNormal_mDroppedPickUpConfig (0xD8)
@@ -204,6 +228,14 @@ void UpdateAllOffset(){
 #define Class_WeaponConfConfig_LOCID_Name (0x68)
 #define Class_LethalAndTacticalConfConfig_LOCID_Name (0x68)
 #define Class_LethalAndTacticalConfConfig_MarkOfName (0x50)
+// Dump 1.6.59: airdrop, Arsenal (loadout) airdrop and chest ESP.
+#define Class_MatchGame_AirDropMgr (0x348)
+#define Class_BRAirDropMgr_mAirDropDic (0x58)
+#define Class_BRAirDrop_mDropType (0x60)
+#define Class_BRAirDrop_mOpened (0x70)
+#define Class_BRDroppedPickUpMgr_mBoxItemEntityDic (0x120)
+#define Class_OpenWorldDroppedPickUpBox_mBRBoxState (0xD8)
+#define Class_OpenWorldDroppedPickUpBox_mIsBoxOpen (0xDC)
 
 }
 

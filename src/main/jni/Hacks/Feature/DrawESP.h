@@ -38,6 +38,9 @@ void (*oWeaponFireComponent_Instant_CreateBulletProjectile)(void* thiz, Vector3 
 // CreateBulletLine/CreateBulletProjectile hooks above.
 bool (*oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire)(void* thiz, Vector3 startPos, Vector3 dir, void** impactList, float checkRange, bool resetThroughParams) = nullptr;
 Vector3 (*oWeaponFireComponent_RocketWeapon_CalcInitVelocity)(void* thiz) = nullptr;
+Vector3 (*oWeaponFireComponent_VehicleCannon_CalcInitVelocity)(void* thiz) = nullptr;
+Vector3 (*oWeaponFireComponent_VehicleHeavyGun_CalcInitVelocity)(void* thiz) = nullptr;
+Vector3 (*oWeaponFireComponent_VehicleRPG_CalcInitVelocity)(void* thiz) = nullptr;
 
 void DrawText1(ImDrawList *draw, const std::string &text, const Vector2 &position, ImU32 color, float fontSize) {
     draw->AddText(NULL, fontSize, {position.x, position.y}, color, text.c_str());
@@ -59,6 +62,8 @@ void DrawTextWithBorder1(ImDrawList *draw, const std::string &text, const Vector
 #include "System/Hooks/ArmorEsp.h"
 #include "BRClassEsp.h"
 #include "NoGravity.h"
+#include "ESPItems.h"
+#include "ContainerESP.h"
 
 void RotateTriangle(std::array<Vector3, 3> & points, float rotation) {
     const auto points_center = (points.at(0) + points.at(1) + points.at(2)) / 3;
@@ -121,8 +126,78 @@ static inline void ApplySpeedhack() {
     lastAppliedScale = targetScale;
 }
 
-uintptr_t GetClosestTarget() {
-    uintptr_t result = 0;
+struct AimTargetRef {
+    uintptr_t ptr = 0;
+    bool vehicle = false;
+};
+
+static constexpr float kVehicleAimHeight = 0.8f;
+
+// Dump 1.6.59: AttackableTarget.m_AttackableInfo is 0x78 and
+// AttackableTargetInfo.m_Camp is 0x58. Reading the field avoids calling the
+// LBP-encoded get_Camp method.
+static int TargetCamp(uintptr_t target) {
+    if (!target) return 0;
+    const auto info = *(uintptr_t *)(target + Class_AttackableTarget_m_AttackableInfo);
+    if (!Tools::IsPtrValid((void *)info)) return 0;
+    return *(int *)(info + Class_AttackableTargetInfo_m_Camp);
+}
+
+static uintptr_t LocalPawnVehicle(uintptr_t localPawn) {
+    if (!localPawn) return 0;
+    const auto vehicle = *(uintptr_t *)(localPawn + Class_Pawn_m_CurrentVehicle);
+    return Tools::IsPtrValid((void *)vehicle) ? vehicle : 0;
+}
+
+static bool LocalPawnInJackal(uintptr_t localPawn) {
+    const auto vehicle = LocalPawnVehicle(localPawn);
+    return vehicle && ((PhysicsVehicle *)vehicle)->vehicleType() == eVehicleType_JetFighter;
+}
+
+static bool IsEnemyVehicle(PhysicsVehicle *vehicle, int localCamp) {
+    if (!localCamp || !Tools::IsPtrValid(vehicle)) return false;
+    const float health = vehicle->get_Health();
+    if (!std::isfinite(health) || health <= 0.0f) return false;
+    const int camp = TargetCamp((uintptr_t)vehicle);
+    return camp != 0 && camp != localCamp;
+}
+
+static bool VehicleAimPoint(PhysicsVehicle *vehicle, Vector3 &point) {
+    auto transform = vehicle ? vehicle->get_transform() : nullptr;
+    if (!transform) return false;
+    point = transform->get_position();
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) return false;
+    point.y += kVehicleAimHeight;
+    return true;
+}
+
+// Same bounds checks as DrawVehicleESP.
+template <typename Fn>
+static void ForEachVehicle(BaseGame *game, Fn &&fn) {
+    auto listPtr = reinterpret_cast<List<PhysicsVehicle *> **>((uintptr_t)game + Class_BaseGame__m_AllVehicles);
+    if (!Tools::IsPtrValid(listPtr)) return;
+    List<PhysicsVehicle *> *list = *listPtr;
+    if (!Tools::IsPtrValid(list)) return;
+    const int count = list->getSize();
+    if (count <= 0 || count > 1024 || !Tools::IsPtrValid(list->items)) return;
+    if (list->items->getLength() < count) return;
+    PhysicsVehicle **vehicles = (PhysicsVehicle **)list->getItems();
+    if (!Tools::IsPtrValid(vehicles)) return;
+    for (int i = 0; i < count; ++i) fn(vehicles[i]);
+}
+
+static bool AimPointForTarget(uintptr_t target, bool vehicle, Vector3 &point) {
+    if (vehicle) return VehicleAimPoint((PhysicsVehicle *)target, point);
+    auto m_HeadBone = *(Transform **)(target + Class_Pawn_m_HeadBone);
+    if (!m_HeadBone) return false;
+    point = m_HeadBone->get_position();
+    if (Config.Aim.Target == EAimTarget::Chests) point.y -= 0.2f;
+    else if (Config.Aim.Target == EAimTarget::Body) point.y -= 0.4f;
+    return true;
+}
+
+AimTargetRef GetClosestTarget() {
+    AimTargetRef result{};
     float MaxDist = std::numeric_limits<float>::infinity();
     auto Gameplay_get_MatchGame = (uintptr_t (*)()) (Class_Gameplay_get_MatchGame);
     auto get_MatchGame = Gameplay_get_MatchGame();
@@ -150,13 +225,27 @@ uintptr_t GetClosestTarget() {
                             auto RootPos = m_Mesh->get_position();
                             float Distance = Vector3::Distance(MyPos, RootPos);
                             if (Distance < MaxDist) {
-                                result = Pawn;
+                                result.ptr = Pawn;
+                                result.vehicle = false;
                                 MaxDist = Distance;
                             }
                         }
                     }
                 }
             }
+            const int localCamp = TargetCamp(LocalPawn);
+            const uintptr_t localVehicle = LocalPawnVehicle(LocalPawn);
+            ForEachVehicle((BaseGame *)get_MatchGame, [&](PhysicsVehicle *vehicle) {
+                if ((uintptr_t)vehicle == localVehicle || !IsEnemyVehicle(vehicle, localCamp)) return;
+                Vector3 vehiclePos;
+                if (!VehicleAimPoint(vehicle, vehiclePos)) return;
+                const float Distance = Vector3::Distance(MyPos, vehiclePos);
+                if (Distance < MaxDist) {
+                    result.ptr = (uintptr_t)vehicle;
+                    result.vehicle = true;
+                    MaxDist = Distance;
+                }
+            });
         }
     }
     return result;
@@ -177,8 +266,8 @@ bool isInsideFOV(int x, int y) {
     return dx * dx + dy * dy <= rad * rad;
 }
 
-uintptr_t GetInsideFOVTarget() {
-    uintptr_t result = 0;
+AimTargetRef GetInsideFOVTarget() {
+    AimTargetRef result{};
     float MaxDist = std::numeric_limits<float>::infinity();
     auto Gameplay_get_MatchGame = (uintptr_t (*)()) (Class_Gameplay_get_MatchGame);
     auto get_MatchGame = Gameplay_get_MatchGame();
@@ -210,7 +299,8 @@ uintptr_t GetInsideFOVTarget() {
                             if (isInsideFOV((int) HeadSc.x, (int) HeadSc.y)) {
                                 float Distance = Vector2::Distance(v2Middle, v2Loc);
                                 if (Distance < MaxDist) {
-                                    result = Pawn;
+                                    result.ptr = Pawn;
+                                    result.vehicle = false;
                                     MaxDist = Distance;
                                 }
                             }
@@ -218,31 +308,40 @@ uintptr_t GetInsideFOVTarget() {
                     }
                 }
             }
+            const int localCamp = TargetCamp(LocalPawn);
+            const uintptr_t localVehicle = LocalPawnVehicle(LocalPawn);
+            Camera *mainCamera = Camera::get_main();
+            ForEachVehicle((BaseGame *)get_MatchGame, [&](PhysicsVehicle *vehicle) {
+                if (!mainCamera || (uintptr_t)vehicle == localVehicle || !IsEnemyVehicle(vehicle, localCamp)) return;
+                Vector3 vehiclePos;
+                if (!VehicleAimPoint(vehicle, vehiclePos)) return;
+                const Vector3 vehicleScreen = mainCamera->WorldToScreenPoint(vehiclePos);
+                if (!std::isfinite(vehicleScreen.x) || !std::isfinite(vehicleScreen.y) || vehicleScreen.z <= 0) return;
+                if (!isInsideFOV((int)vehicleScreen.x, (int)vehicleScreen.y)) return;
+                Vector2 v2Middle((float) (get_width() / 2), (float) (get_height() / 2));
+                Vector2 v2Loc = Vector2(vehicleScreen.x, vehicleScreen.y);
+                const float Distance = Vector2::Distance(v2Middle, v2Loc);
+                if (Distance < MaxDist) {
+                    result.ptr = (uintptr_t)vehicle;
+                    result.vehicle = true;
+                    MaxDist = Distance;
+                }
+            });
         }
     }
     return result;
 }
 
 void DrawAimLine(ImDrawList* draw, int sWidth, int sHeight) {
-    uintptr_t Target = 0;
+    AimTargetRef Target{};
     if (Config.Aim.By == EAim::Distance) {
         Target = GetClosestTarget();
     } else if (Config.Aim.By == EAim::Crosshair) {
         Target = GetInsideFOVTarget();
     }
-    if (Target) {
+    if (Target.ptr) {
         Vector3 targetPos;
-        auto m_HeadBone = *(Transform**)(Target + Class_Pawn_m_HeadBone);
-        if (!m_HeadBone) return;
-        if (Config.Aim.Target == EAimTarget::Heads) {
-            targetPos = m_HeadBone->get_position();
-        } else if (Config.Aim.Target == EAimTarget::Chests) {
-            targetPos = m_HeadBone->get_position();
-            targetPos.y -= 0.2f;
-        } else if (Config.Aim.Target == EAimTarget::Body) {
-            targetPos = m_HeadBone->get_position();
-            targetPos.y -= 0.4f;
-        }
+        if (!AimPointForTarget(Target.ptr, Target.vehicle, targetPos)) return;
         auto HeadSc = Camera::get_main()->WorldToScreenPoint(targetPos);
         if (HeadSc.z > 0) {
             ImVec2 center(sWidth / 2, sHeight / 2);
@@ -723,15 +822,6 @@ static bool AimTriggerReady(uintptr_t localPawn) {
     return isAiming && isAiming(localPawn);
 }
 
-static bool AimPointForTarget(uintptr_t target, Vector3& point) {
-    auto m_HeadBone = *(Transform**)(target + Class_Pawn_m_HeadBone);
-    if (!m_HeadBone) return false;
-    point = m_HeadBone->get_position();
-    if (Config.Aim.Target == EAimTarget::Chests) point.y -= 0.2f;
-    else if (Config.Aim.Target == EAimTarget::Body) point.y -= 0.4f;
-    return true;
-}
-
 static bool AimTurnTo(uintptr_t localPawn, const Vector3& point) {
     auto setAimRotation = (void (*)(uintptr_t, Quaternion))(Class_Pawn_set_AimRotation);
     if (!setAimRotation) return false;
@@ -755,31 +845,40 @@ static bool SilentAimAllowsCategory(AimWeaponCategory category) {
     }
 }
 
-static bool ResolveAimTarget(uintptr_t& localPawn, uintptr_t& target, Vector3& targetPos) {
+static bool ResolveAimTarget(uintptr_t& localPawn, uintptr_t& target, Vector3& targetPos,
+                             bool* targetIsVehicle = nullptr, bool requireTrigger = true) {
     auto get_MatchGame = ((uintptr_t(*)())(Class_Gameplay_get_MatchGame))();
     if (!Tools::IsPtrValid((void*)get_MatchGame)) return false;
 
     localPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
     if (!localPawn) return false;
 
-    if (!AimTriggerReady(localPawn)) return false;
+    if (requireTrigger && !AimTriggerReady(localPawn)) return false;
 
-    target = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
-    if (!target) return false;
-
-    return AimPointForTarget(target, targetPos);
+    const AimTargetRef ref = (Config.Aim.By == EAim::Distance) ? GetClosestTarget() : GetInsideFOVTarget();
+    if (!ref.ptr) return false;
+    if (!AimPointForTarget(ref.ptr, ref.vehicle, targetPos)) return false;
+    target = ref.ptr;
+    if (targetIsVehicle) *targetIsVehicle = ref.vehicle;
+    return true;
 }
 
+// Jackal Silent Aim: bends the Jackal fighter jet's weapons while the local
+// pawn pilots it. It works without Silent Aim, ignores the Silent Aim weapon
+// filter, and skips the Pawn firing/scoping trigger because vehicle guns do
+// not set the Pawn firing state.
 template<typename ThisType, typename... Args>
 void WeaponHandlerByAstral(ThisType thiz, Vector3 startPos, Vector3& dir, AimWeaponCategory category, Args... args) {
-    const bool bend = Config.Aim.AimSilent && SilentAimAllowsCategory(category);
+    const uintptr_t currentLocalPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
+    const bool jackal = Config.Aim.JackalSilentAim && LocalPawnInJackal(currentLocalPawn);
+    const bool bend = (Config.Aim.AimSilent && SilentAimAllowsCategory(category)) || jackal;
     const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return;
 
     uintptr_t LocalPawn = 0;
     uintptr_t target = 0;
     Vector3 targetPos;
-    if (!ResolveAimTarget(LocalPawn, target, targetPos)) return;
+    if (!ResolveAimTarget(LocalPawn, target, targetPos, nullptr, !jackal)) return;
 
     auto main = Camera::get_main();
     if (!main) return;
@@ -803,7 +902,8 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
         Config.ESPMenu.BRClass || Config.ESPMenu.Armor || Config.ESPMenu.EspStyle != EspStyleTarget::EspStyleNone;
     const bool pawnOverlay = pawnDetails || Config.ESPMenu.Count;
     if (!pawnOverlay && !Config.ESPMenu.GrenadeWarn && !Config.ESPMenu.ShowFov &&
-        !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle) return;
+        !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle && !Config.ESPMenu.WeaponItem &&
+        !Config.ESPMenu.Airdrop && !Config.ESPMenu.Arsenal && !Config.ESPMenu.Chest) return;
 
     Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     npc_perf::FrameScope cameraFrame(Camera::FrameCache());
@@ -860,6 +960,9 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
     if (Config.ESPMenu.Aimline) DrawAimLine(draw, sWidth, sHeight);
     if (Config.ESPMenu.Vehicle) DrawVehicleESP(draw, sWidth, sHeight);
+    if (Config.ESPMenu.WeaponItem) DrawWeaponItemESP(draw, sWidth, sHeight);
+    if (Config.ESPMenu.Airdrop || Config.ESPMenu.Arsenal || Config.ESPMenu.Chest)
+        DrawContainerESP(draw, sWidth, sHeight);
 
     if (!pawnOverlay) return;
     List<Pawn *> *EnemyPawns = get_MatchGame->EnemyPawns();
@@ -1196,15 +1299,35 @@ bool WeaponFireComponent_InstantSpread_CalcWeaponBulletFire(void* thiz, Vector3 
 // A rocket is not hitscan: it leaves from the muzzle, drops under gravity
 // and needs flight time to reach a moving target. Predict the target point
 // (lead + drop) so the bent velocity still lands on the target.
-static bool AimLauncherPoint(uintptr_t target, const Vector3& base, const Vector3& origin,
-                             float speed, Vector3& point) {
+static launcher_prediction::ProjectileMotion ReadLauncherMotion(void* thiz, float launchSpeed) {
+    float accel = 0.0f, maxSpeed = 0.0f, gravityScale = 1.0f;
+    const auto base = reinterpret_cast<uintptr_t>(thiz);
+    if (base) {
+        managed_read::Read(base, launcher_prediction::kAccelSpeedOffset, accel);
+        managed_read::Read(base, launcher_prediction::kMaxSpeedOffset, maxSpeed);
+        if (!managed_read::Read(base, launcher_prediction::kGravityScaleOffset, gravityScale))
+            gravityScale = 1.0f;
+    }
+    return launcher_prediction::MakeMotion(launchSpeed, accel, maxSpeed, gravityScale);
+}
+
+static bool AimLauncherPoint(uintptr_t target, bool targetIsVehicle, const Vector3& base, const Vector3& origin,
+                             const launcher_prediction::ProjectileMotion& motion, Vector3& point) {
     Vector3 targetVelocity = Vector3::zero();
-    if (!managed_read::Read(target, NoGravityCfg::Velocity, targetVelocity) ||
-        !launcher_prediction::Finite(targetVelocity) ||
-        Vector3::SqrMagnitude(targetVelocity) > 625.0f) {
+    bool velocityRead = false;
+    if (targetIsVehicle) {
+        auto getLinearVelocity = reinterpret_cast<Vector3 (*)(void *)>(Class_PhysicsActor_GetLinearVelocity);
+        if (getLinearVelocity) {
+            targetVelocity = getLinearVelocity((void *)target);
+            velocityRead = true;
+        }
+    } else {
+        velocityRead = managed_read::Read(target, launcher_prediction::kPawnVelocityOffset, targetVelocity);
+    }
+    if (!velocityRead || !launcher_prediction::UsableTargetVelocity(targetVelocity, targetIsVehicle)) {
         targetVelocity = Vector3::zero();
     }
-    return launcher_prediction::InterceptPoint(origin, base, targetVelocity, speed, 9.81f, point);
+    return launcher_prediction::InterceptPoint(origin, base, targetVelocity, motion, point);
 }
 
 // SMRS/RPG/FHJ launchers are WeaponFireComponent_RocketWeapon ->
@@ -1214,15 +1337,18 @@ static bool AimLauncherPoint(uintptr_t target, const Vector3& base, const Vector
 // hooking the RocketWeapon implementation covers the whole family. The
 // bend keeps the weapon's own launch speed and only changes direction.
 Vector3 WeaponFireComponent_RocketWeapon_CalcInitVelocity(void* thiz) {
-    const bool bend = Config.Aim.AimSilent && SilentAimAllowsCategory(AimWeaponCategory::Launcher);
-    const bool turn = Config.Aim.Aimbot360;
     if (!oWeaponFireComponent_RocketWeapon_CalcInitVelocity) return Vector3::zero();
+    const uintptr_t currentLocalPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
+    const bool jackal = Config.Aim.JackalSilentAim && LocalPawnInJackal(currentLocalPawn);
+    const bool bend = (Config.Aim.AimSilent && SilentAimAllowsCategory(AimWeaponCategory::Launcher)) || jackal;
+    const bool turn = Config.Aim.Aimbot360;
     if (!bend && !turn) return oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);
 
     uintptr_t localPawn = 0;
     uintptr_t target = 0;
+    bool targetIsVehicle = false;
     Vector3 targetPos;
-    const bool resolved = ResolveAimTarget(localPawn, target, targetPos);
+    const bool resolved = ResolveAimTarget(localPawn, target, targetPos, &targetIsVehicle, !jackal);
     if (turn && resolved) AimTurnTo(localPawn, targetPos);
 
     Vector3 velocity = oWeaponFireComponent_RocketWeapon_CalcInitVelocity(thiz);
@@ -1236,10 +1362,61 @@ Vector3 WeaponFireComponent_RocketWeapon_CalcInitVelocity(void* thiz) {
     if (!std::isfinite(startPos.x) || !std::isfinite(startPos.y) || !std::isfinite(startPos.z)) return velocity;
 
     Vector3 point = targetPos;
-    if (Config.Aim.LauncherPrediction &&
-        !AimLauncherPoint(target, targetPos, startPos, speed, point)) return velocity;
+    if (Config.Aim.LauncherPrediction) {
+        const auto motion = ReadLauncherMotion(thiz, speed);
+        if (!AimLauncherPoint(target, targetIsVehicle, targetPos, startPos, motion, point)) point = targetPos;
+    }
     Vector3 delta = point - startPos;
     const float len = Vector3::Magnitude(delta);
     if (!std::isfinite(len) || len <= 0.001f) return velocity;
     return delta * (speed / len);
+}
+
+// Vehicle weapons (Jackal cannon, vehicle heavy guns, vehicle RPGs) override
+// CalcInitVelocity outside the RocketWeapon chain. When Jackal Silent Aim is
+// on and the local pawn pilots the Jackal, bend their launch velocity with
+// the same lead/drop prediction as SMRS.
+template <typename CalcStartPos>
+static Vector3 JackalVehicleLaunchVelocity(void *thiz, Vector3 (*original)(void *), CalcStartPos calcStartPos) {
+    Vector3 velocity = original(thiz);
+    if (!Config.Aim.JackalSilentAim || !thiz) return velocity;
+    uintptr_t localPawn = ((uintptr_t(*)())(Class_Gameplay_get_LocalPawn))();
+    if (!LocalPawnInJackal(localPawn)) return velocity;
+    const float speed = Vector3::Magnitude(velocity);
+    if (!std::isfinite(speed) || speed <= 2.0f) return velocity;
+
+    uintptr_t target = 0;
+    bool targetIsVehicle = false;
+    Vector3 targetPos;
+    if (!ResolveAimTarget(localPawn, target, targetPos, &targetIsVehicle, false)) return velocity;
+    const Vector3 startPos = calcStartPos ? calcStartPos(thiz) : Vector3::zero();
+    if (!std::isfinite(startPos.x) || !std::isfinite(startPos.y) || !std::isfinite(startPos.z)) return velocity;
+
+    Vector3 point = targetPos;
+    if (Config.Aim.LauncherPrediction) {
+        const auto motion = ReadLauncherMotion(thiz, speed);
+        if (!AimLauncherPoint(target, targetIsVehicle, targetPos, startPos, motion, point)) point = targetPos;
+    }
+    const Vector3 delta = point - startPos;
+    const float len = Vector3::Magnitude(delta);
+    if (!std::isfinite(len) || len <= 0.001f) return velocity;
+    return delta * (speed / len);
+}
+
+Vector3 WeaponFireComponent_VehicleCannon_CalcInitVelocity(void *thiz) {
+    if (!oWeaponFireComponent_VehicleCannon_CalcInitVelocity) return Vector3::zero();
+    return JackalVehicleLaunchVelocity(thiz, oWeaponFireComponent_VehicleCannon_CalcInitVelocity,
+        reinterpret_cast<Vector3 (*)(void *)>(Class_WeaponFireComponent_VehicleCannon_CalcRealStartPos));
+}
+
+Vector3 WeaponFireComponent_VehicleHeavyGun_CalcInitVelocity(void *thiz) {
+    if (!oWeaponFireComponent_VehicleHeavyGun_CalcInitVelocity) return Vector3::zero();
+    return JackalVehicleLaunchVelocity(thiz, oWeaponFireComponent_VehicleHeavyGun_CalcInitVelocity,
+        reinterpret_cast<Vector3 (*)(void *)>(Class_WeaponFireComponent_VehicleHeavyGun_GetStartPos));
+}
+
+Vector3 WeaponFireComponent_VehicleRPG_CalcInitVelocity(void *thiz) {
+    if (!oWeaponFireComponent_VehicleRPG_CalcInitVelocity) return Vector3::zero();
+    return JackalVehicleLaunchVelocity(thiz, oWeaponFireComponent_VehicleRPG_CalcInitVelocity,
+        reinterpret_cast<Vector3 (*)(void *)>(Class_WeaponFireComponent_VehicleRPG_CalcRealStartPos));
 }
