@@ -246,7 +246,7 @@ public final class SpotifyWindow {
             cookies.setAcceptCookie(true);
             cookies.setAcceptThirdPartyCookies(web, false);
             web.setBackgroundColor(Color.rgb(18, 18, 18));
-            web.setWebViewClient(new WebViewClient() {
+            class Client extends WebViewClient {
                 private boolean navigate(String url, boolean gesture) {
                     if (released) return true;
                     if (SpotifyNavigation.mayEmbed(url)) return false;
@@ -288,6 +288,9 @@ public final class SpotifyWindow {
                     pageError = true;
                     message = "Spotify's secure connection failed. Check the phone's time and network.";
                 }
+            }
+            // RenderProcessGoneDetail only exists on API 26+, so keep it in a class older devices never load.
+            class RenderAwareClient extends Client {
                 @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                     if (!released) {
                         dismiss();
@@ -295,7 +298,8 @@ public final class SpotifyWindow {
                     }
                     return true;
                 }
-            });
+            }
+            web.setWebViewClient(Build.VERSION.SDK_INT >= 26 ? new RenderAwareClient() : new Client());
             web.setWebChromeClient(new WebChromeClient() {
                 @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
                                                          android.os.Message result) {
