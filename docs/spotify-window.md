@@ -31,10 +31,14 @@ loads Spotify using the retained site storage.
 This feature needs a **full APK rebuild**, including the three Java files
 `SpotifyWindow`, `SpotifyNavigation`, and `MusicWindowInitProvider`, plus the
 non-exported provider entry in `AndroidManifest.xml`. A native-library-only
-update cannot supply the web window. When merging manually into another APK,
+update cannot supply the web window; in that case **Open window** and
+**Open Spotify** both hand `https://open.spotify.com/` to the Spotify app or a
+browser through an Android `VIEW` intent. When merging manually into another APK,
 retain that APK's existing application and activity declarations. The provider
 authority must be unique to the host application; Gradle substitutes
-`${applicationId}` in this project's manifest.
+`${applicationId}` in this project's manifest. `res/xml/backup_rules.xml`
+excludes the WebView storage (`app_webview/`) from Android backups so a saved
+Spotify login is not restored onto another device.
 
 The native bridge resolves the APK class loader on demand. It never changes
 `Main.cpp`, game entry points or browser credentials. No JavaScript bridge or
@@ -42,7 +46,7 @@ login request interception is installed. File/content access, mixed content,
 camera, microphone and geolocation are disabled; certificate errors cancel.
 Only Spotify HTTPS pages remain in the window, with the current host visible.
 
-The Java window uses anonymous listener classes and Java 7-compatible source
+The Java window uses anonymous and local classes with Java 7-compatible source
 syntax for AIDE. Lambda expressions and method references are intentionally
 avoided because older AIDE parsers can report dozens of cascading syntax
 errors for them even when Gradle's Java 8 compilation succeeds.
