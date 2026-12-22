@@ -7,6 +7,7 @@
 #include "StartupView.h"
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
+#include "../System/Audio/SpotifyWindow.h"
 #include "ProfileVisual.h"
 #include "../System/Hooks/CurrencyDisplay.h"
 #include "../System/Hooks/FrameRate.h"
@@ -554,6 +555,7 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    spotify_window::Observe(state.music);
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
     lite_widgets::scale = layout.scale;
@@ -708,7 +710,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         ImGui::Dummy({0.f, 8.f * scale});
                         lite_widgets::Checkbox("Music player",&state.music);
                         if (state.music && view.music) view.music();
-                        else ImGui::TextWrapped("Enable to browse local or Cloud songs.");
+                        else ImGui::TextWrapped("Enable to browse Local, Cloud or Spotify.");
                     });
                     break;
                 }
