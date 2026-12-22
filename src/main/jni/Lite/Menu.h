@@ -821,8 +821,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                 case Tab::Skins:
                     if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
-                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
-                        Combo("Skin category",state.skinCategory,categories,7);
+                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
+                        Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
