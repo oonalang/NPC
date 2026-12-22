@@ -105,6 +105,7 @@ using namespace std;
 
 #include <Substrate/SubstrateHook.h>
 #include <Substrate/CydiaSubstrate.h>
+#include "System/Hooks/ProfileInvite.h"
 
 ImFont* F50 = nullptr;
 ImFont* F107 = nullptr;
@@ -341,6 +342,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.uptime=static_cast<std::uint64_t>(std::chrono::duration<double>(now-appStartTime).count());
     view.error=err.c_str();view.expiry=expiry;
     view.profileStatus=profile_display::StatusText();
+    view.inviteStatus=profile_invite::StatusText();
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};

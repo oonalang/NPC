@@ -30,6 +30,7 @@ SetLimit originalLimit = nullptr;
 Functions functions;
 Address verifiedBase = 0;
 std::atomic<bool> ready{false};
+std::atomic<const char*> installStatus{""};
 std::mutex installMutex;
 std::array<bool,4> installed{};
 thread_local bool applying = false;
@@ -186,6 +187,7 @@ Functions Resolve(Address base) {
         reinterpret_cast<void(*)(Address,Method)>(base+0xCF35930)};
 }
 }
+const char* StatusText() noexcept { return installStatus.load(std::memory_order_acquire); }
 bool Ready() noexcept { return ready.load(std::memory_order_acquire); }
 bool Install(Address base, const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installMutex);
@@ -194,7 +196,10 @@ bool Install(Address base, const Functions* bindings) noexcept {
         (verifiedBase && verifiedBase!=base)) return false;
     if (!verifiedBase) {
         const char* failure=nullptr;
-        if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base,entrypoints,std::size(entrypoints),failure)) return false;
+        if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base,entrypoints,std::size(entrypoints),failure)) {
+            installStatus.store("Invite cards: this game build is not supported.",std::memory_order_release);
+            return false;
+        }
         const auto selected=bindings?*bindings:Resolve(base);
         if (!selected.selection || !selected.season || !selected.byPoints || !selected.byLevel ||
             !selected.assist || !selected.limits || !selected.rankName || !selected.spriteName ||
@@ -221,6 +226,7 @@ bool Install(Address base, const Functions* bindings) noexcept {
         }
         complete=complete&&installed[i];
     }
+    installStatus.store(complete?"":"Invite cards: game hook failed.",std::memory_order_release);
     ready.store(complete,std::memory_order_release);
     return complete;
 }

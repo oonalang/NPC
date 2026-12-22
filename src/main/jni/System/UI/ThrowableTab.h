@@ -6,6 +6,7 @@ inline void RenderThrowableSkinChoices(const std::string& search) {
     bool enabled=throwable_skins::Enabled();
     if(custom::Checkbox("Throwable skins",&enabled)) throwable_skins::SetEnabled(enabled);
     if(ImGui::Button("Clear throwable selections")) throwable_skins::Clear();
+    if(const char* status=throwable_skins::StatusText();*status) {ImGui::TextWrapped("%s",status);return;}
     const auto catalog=throwable_skins::Catalog();
     if(catalog->empty()) {ImGui::TextUnformatted("Open the game's throwable loadout to load its catalog.");return;}
     struct Label {std::uintptr_t object=0,klass=0;std::string text,lower;unsigned retry=0;};

@@ -1,4 +1,4 @@
-#include "../src/main/jni/Skin/ThrowableSkins.h"
+#include "../src/main/jni/Skin/ThrowableConfig.h"
 #include "../src/main/jni/Trigger/NativeProfile.h"
 #include "license_gate_stub.h"
 #include <array>
@@ -52,10 +52,13 @@ extern "C" int DobbyHook(void* address,void* replacement,void** original) {
 int main() {
     const Functions functions{Name};
     assert(!Install(module,&functions)&&hookCalls==0);
+    assert(std::strstr(StatusText(),"not supported"));
     verified=true;
     assert(!Install(module,&functions)&&hookCalls==2);
+    assert(std::strstr(StatusText(),"hook failed"));
     failLoad=false;
     assert(Install(module,&functions)&&hookCalls==3);
+    assert(!*StatusText());
     assert(!Install(module+4096,&functions));
     rows[At(vanilla)]={6010001,111,0};rows[At(frag)]={6010002,111,4711};rows[At(smoke)]={6020001,222,5722};
     const Method metadata=&functions;unsigned char* cursor=nullptr;
@@ -103,5 +106,29 @@ int main() {
     for(unsigned i=1;i<=64;++i) assert(Select(i,i+100));
     assert(!Select(65,165)&&Select(1,555)&&Selections().size()==64);
     Clear();SetEnabled(false);Refresh();
+
+    std::vector<std::array<unsigned char,0x70>> discarded(4200);
+    for(auto& object:discarded) reinterpret_cast<void(*)(Address,Method)>(hooks.at(ctorRva))(At(object),metadata);
+    for(auto& object:discarded) Put(At(object),0,Address{0});
+    std::array<unsigned char,0x70> afterLimit{};
+    rows[At(afterLimit)]={6010009,111,99};
+    ConstructAndLoad(At(afterLimit),metadata,&cursor);NextRefresh();
+    bool listed=false;
+    for(const auto& choice:*Catalog()) listed|=choice.id==6010009;
+    assert(listed);
+
+    auto config=nlohmann::json::parse(R"({"ThrowableSkins":{"Enabled":"yes","Selections":[5,{"Base":"x","Config":1},{"Base":-1,"Config":1},{"Base":1.5,"Config":1}]}})");
+    auto parsed=ReadJson(config);
+    assert(!parsed.enabled&&parsed.selections.empty());
+    auto& entries=config["ThrowableSkins"]["Selections"];
+    for(unsigned i=0;i<70;++i) entries.push_back(nullptr);
+    for(unsigned i=1;i<=70;++i) entries.push_back({{"Base",i},{"Config",i+100}});
+    config["ThrowableSkins"]["Enabled"]=true;
+    parsed=ReadJson(config);
+    assert(parsed.enabled&&parsed.selections.size()==64&&parsed.selections.front().second==101);
+    assert(ReadJson(nlohmann::json::array()).selections.empty());
+    assert(Selections().empty()&&!Enabled());
+    Apply(parsed);assert(Selections().size()==64&&Enabled()&&Selection(64)==164);
+    Apply({});assert(Selections().empty()&&!Enabled());
     std::puts("Throwable skins: current-dump capture, separate catalog/appearance IDs, zero defaults, late skins, per-family choices, byte-exact restoration, native updates/reused objects and access loss passed");
 }

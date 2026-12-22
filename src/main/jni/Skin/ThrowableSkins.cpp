@@ -22,6 +22,7 @@ Deserialize originalDeserialize=nullptr;
 Functions functions;
 Address verifiedBase=0;
 std::atomic<bool> ready{false},enabled{false};
+std::atomic<const char*> installStatus{"Waiting for the game to load."};
 std::array<bool,2> installed{};
 std::mutex installMutex,captureMutex,settingsMutex;
 std::recursive_mutex modelMutex;
@@ -37,6 +38,8 @@ struct Snapshot {
 };
 std::shared_ptr<const Snapshot> snapshot=std::make_shared<Snapshot>();
 std::chrono::steady_clock::time_point nextRefresh;
+constexpr std::size_t captureLimit=4096;
+void Prune();
 bool Read(Live live,Choice& choice) {
     Address klass=0;int appearance=0;std::uint32_t id=0,base=0;unsigned char rarity=0;
     if(!managed_read::Read(live.object,0,klass) || !klass || klass!=live.klass ||
@@ -51,7 +54,8 @@ void Capture(Address object) {
     if(!managed_read::Read(object,0,klass) || !klass) return;
     std::lock_guard<std::mutex> lock(captureMutex);
     for(auto& live:captured) if(live.object==object) {live.klass=klass;return;}
-    if(captured.size()<4096) captured.push_back({object,klass});
+    if(captured.size()>=captureLimit) Prune();
+    if(captured.size()<captureLimit) captured.push_back({object,klass});
 }
 void Construct(Address object,Method method) {
     std::lock_guard<std::recursive_mutex> lock(modelMutex);
@@ -89,6 +93,15 @@ std::string NativeText(Address value) {
     }
     return text;
 }
+// Drops freed or reused objects; when full, also drops ones that never loaded a config.
+void Prune() {
+    const bool full=captured.size()>=captureLimit;
+    captured.erase(std::remove_if(captured.begin(),captured.end(),[full](const Live& live) {
+        Address klass=0;Choice choice;
+        if(managed_read::Read(live.object,0,klass) && klass==live.klass && (!full || Read(live,choice))) return false;
+        observations.erase(live.object);return true;
+    }),captured.end());
+}
 bool WriteAppearance(Address object,std::uint32_t value) {
     return managed_read::Copy(reinterpret_cast<Address>(&value),reinterpret_cast<void*>(object+0x28),sizeof(value));
 }
@@ -117,19 +130,19 @@ void Clear() {
     std::lock_guard<std::mutex> lock(settingsMutex);
     if(!selected.empty()) {selected.clear();revision.fetch_add(1,std::memory_order_release);}
 }
-void Refresh() {
-    if(!ready.load(std::memory_order_acquire)) return;
+static bool RefreshPass() {
+    if(!ready.load(std::memory_order_acquire)) return true;
     std::lock_guard<std::recursive_mutex> refreshLock(modelMutex);
     const auto now=std::chrono::steady_clock::now();
     static std::uint64_t seen=UINT64_MAX;
     static bool wasAllowed=false;
     const auto key=revision.load(std::memory_order_acquire);
     const bool allowed=Enabled() && license::Allows(license::Capability::Features);
-    if(now<nextRefresh && seen==key && wasAllowed==allowed) return;
+    if(now<nextRefresh && seen==key && wasAllowed==allowed) return true;
     seen=key;wasAllowed=allowed;
     nextRefresh=now+std::chrono::milliseconds(500);
     std::vector<Live> live;
-    {std::lock_guard<std::mutex> lock(captureMutex);live=captured;}
+    {std::lock_guard<std::mutex> lock(captureMutex);Prune();live=captured;}
     std::unordered_map<std::uint32_t,std::uint32_t> targets;
     {std::lock_guard<std::mutex> lock(settingsMutex);targets=selected;}
     auto next=std::make_shared<Snapshot>();
@@ -163,12 +176,18 @@ void Refresh() {
         if(!Read({source.object,source.klass},current) || !Same(source,current) || current.appearance!=expected) {
             observations.erase(source.object);continue;
         }
+        if(revision.load(std::memory_order_acquire)!=key) return false;
         if(desired!=current.appearance && !WriteAppearance(source.object,desired)) continue;
         if(desired==source.appearance) observations.erase(source.object);
         else observations[source.object]={source,source.appearance,desired};
     }
     std::shared_ptr<const Snapshot> published=next;
     std::atomic_store_explicit(&snapshot,std::move(published),std::memory_order_release);
+    return revision.load(std::memory_order_acquire)==key;
+}
+// Settings changed mid-pass: redo it now instead of leaving a stale choice until the next poll.
+void Refresh() {
+    for(int attempt=0;attempt<4 && !RefreshPass();++attempt) {}
 }
 std::shared_ptr<const std::vector<Choice>> Catalog() {
     const auto current=std::atomic_load_explicit(&snapshot,std::memory_order_acquire);
@@ -181,13 +200,16 @@ std::string Label(const Choice& choice) {
         return NativeText(functions.name(choice.object,nullptr));
     return {};
 }
+const char* StatusText() noexcept {return installStatus.load(std::memory_order_acquire);}
 bool Install(Address base,const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installMutex);
     if(ready.load(std::memory_order_acquire)) return base==verifiedBase;
     if(!base || (verifiedBase && verifiedBase!=base)) return false;
     if(!verifiedBase) {
         const char* failure=nullptr;
-        if(!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base,entrypoints,std::size(entrypoints),failure)) return false;
+        if(!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base,entrypoints,std::size(entrypoints),failure)) {
+            installStatus.store("This game build is not supported.",std::memory_order_release);return false;
+        }
         functions=bindings?*bindings:Functions{reinterpret_cast<Address(*)(Address,Method)>(base+nameRva)};
         if(!functions.name) return false;
         verifiedBase=base;
@@ -202,6 +224,7 @@ bool Install(Address base,const Functions* bindings) noexcept {
             hooks[i].original)==0 && *hooks[i].original;
         complete=complete&&installed[i];
     }
+    installStatus.store(complete?"":"Throwable skin hook failed.",std::memory_order_release);
     ready.store(complete,std::memory_order_release);return complete;
 }
 }
