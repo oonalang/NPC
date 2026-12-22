@@ -19,6 +19,7 @@
 #include "../Skin/Fields.h"
 #include "../Skin/Thread.h"
 #include "../Skin/Camo.h"
+#include "ThrowableTab.h"
 
 extern float menu[4];
 extern char searchQuery[256];
@@ -459,7 +460,7 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
         const float tabSpacing = 8.0f * c::scale;
         const float tabHeight = 34.0f * c::scale;
         // Pinalitan ang / 5.0f ng / 6.0f para magkasya ang 6 na sub-tabs sa isang linya
-        const float tabWidth = ImMax(32.0f, (ImGui::GetContentRegionAvail().x - tabSpacing * 6.0f) / 7.0f);
+        const float tabWidth = ImMax(32.0f, (ImGui::GetContentRegionAvail().x - tabSpacing * 7.0f) / 8.0f);
         ImFont* subTabFont = font::inter_semibold ? font::inter_semibold : F50;
         
         if (subTabFont) ImGui::PushFont(subTabFont);
@@ -478,6 +479,8 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
         if (custom::Page(skinSubTab == 5, "Camo", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 5;
         ImGui::SameLine();
         if (custom::Page(skinSubTab == 6, "Snowboard", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 6;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 7, "Throwables", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 7;
         ImGui::PopStyleVar();
         if (subTabFont) ImGui::PopFont();
     }
@@ -567,6 +570,10 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
     case 6:
         itemCount = snowboardData.size();
         itemType = "Snowboards";
+        break;
+    case 7:
+        itemCount = static_cast<int>(throwable_skins::Catalog()->size());
+        itemType = "Throwable skins";
         break;
     }
     if (skinSubTab == 0 && !g_targetCharacters.empty()) {
@@ -1094,6 +1101,7 @@ case 3:
         }
         break;
     }
+    if (skinSubTab==7) RenderThrowableSkinChoices(searchLower);
     if (showKeyboard) {
         if (activeInputID == "##SearchCustomChar") {
             RenderVirtualKeyboard("##VirtualKeyboard", charSearchQuery, IM_ARRAYSIZE(charSearchQuery), &showKeyboard);
