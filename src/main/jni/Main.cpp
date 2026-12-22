@@ -319,6 +319,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (ready && features && lite_ui::EspEnabled())
         DrawESP(ImGui::GetBackgroundDrawList(),g_GlWidth,g_GlHeight,get_dpi());
     else { ApplySpeedhack(); ApplyNoGravityRuntime(); }
+    ApplyMovementRuntime();
     if (ready) PhantomTrigger::DrawCrosshair(ImGui::GetBackgroundDrawList(),screenWidth,screenHeight);
     if(features&&Config.ExtraMenu.WallHack) Patches.A1.Modify();else Patches.A1.Restore();
     if(features&&Config.ExtraMenu.NoCrouch) Patches.NoCrouch.Modify();else Patches.NoCrouch.Restore();
@@ -472,6 +473,32 @@ static void RequestLicensedFeatures() {
         DobbyHook((void*)getAbsoluteAddress("libunity.so",0xD560BF0),
             reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_RocketWeapon_CalcInitVelocity,&oWeaponFireComponent_RocketWeapon_CalcInitVelocity>::Invoke),
             reinterpret_cast<void**>(&oWeaponFireComponent_RocketWeapon_CalcInitVelocity));
+        // Dump 1.6.59: vehicle weapon fire components (Jackal cannon/missiles)
+        // override CalcInitVelocity outside the RocketWeapon chain.
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",0xCCF4CA8),
+            reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_VehicleCannon_CalcInitVelocity,&oWeaponFireComponent_VehicleCannon_CalcInitVelocity>::Invoke),
+            reinterpret_cast<void**>(&oWeaponFireComponent_VehicleCannon_CalcInitVelocity));
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",0xCCF7AF8),
+            reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_VehicleHeavyGun_CalcInitVelocity,&oWeaponFireComponent_VehicleHeavyGun_CalcInitVelocity>::Invoke),
+            reinterpret_cast<void**>(&oWeaponFireComponent_VehicleHeavyGun_CalcInitVelocity));
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",0xCCF95F8),
+            reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_VehicleRPG_CalcInitVelocity,&oWeaponFireComponent_VehicleRPG_CalcInitVelocity>::Invoke),
+            reinterpret_cast<void**>(&oWeaponFireComponent_VehicleRPG_CalcInitVelocity));
+        // Dump 1.6.59: WeaponFireComponent_Instant wall penetration
+        // (get_MaxThroughWall 0xD529DDC, IsPenetrate 0xD52D448).
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kGetMaxThroughWallRva),
+            reinterpret_cast<void*>(&license::Guard<&WallShot::GetMaxThroughWallHook,&WallShot::OriginalGetMaxThroughWall>::Invoke),
+            reinterpret_cast<void**>(&WallShot::OriginalGetMaxThroughWall));
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kIsPenetrateRva),
+            reinterpret_cast<void*>(&license::Guard<&WallShot::IsPenetrateHook,&WallShot::OriginalIsPenetrate>::Invoke),
+            reinterpret_cast<void**>(&WallShot::OriginalIsPenetrate));
+        // Dump 1.6.59: Spinbot forces third-person view on the local pawn.
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsThirdPersonViewRva),
+            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsThirdPersonViewHook,&Spinbot::OriginalGetIsThirdPersonView>::Invoke),
+            reinterpret_cast<void**>(&Spinbot::OriginalGetIsThirdPersonView));
+        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsFirstPersonViewRva),
+            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsFirstPersonViewHook,&Spinbot::OriginalGetIsFirstPersonView>::Invoke),
+            reinterpret_cast<void**>(&Spinbot::OriginalGetIsFirstPersonView));
         g_LiteSetupProgress.store(2,std::memory_order_release);
         InstallBRClassEspConfigHook();InitializeAllHooks();BlueprintEquipment::Install();
         Init_Thread2();RequestTriggerInitialization();

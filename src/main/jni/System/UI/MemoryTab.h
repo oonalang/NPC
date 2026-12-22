@@ -46,6 +46,11 @@ inline void Movement() {
     custom::Checkbox("No Parachute",&Config.ExtraMenu.Parachute);
     custom::Checkbox("Fast Dive",&Config.ExtraMenu.Diving);
     custom::Checkbox("Unlimited Fly",&Config.ExtraMenu.UnlimitedFly);
+    custom::Checkbox("Ghost Mode",&Config.ExtraMenu.GhostMode);
+    if(Config.ExtraMenu.GhostMode) custom::SliderFloat("Ghost Speed",&Config.ExtraMenu.GhostSpeed,1.f,50.f,"%.0f");
+    custom::Checkbox("Spinbot",&Config.ExtraMenu.Spinbot);
+    if(Config.ExtraMenu.Spinbot) custom::SliderFloat("Spin Speed",&Config.ExtraMenu.SpinbotSpeed,90.f,1440.f,"%.0f");
+    custom::Checkbox("TPB",&Config.ExtraMenu.TPB);
     ImGui::Spacing();
     ImGui::TextColored(c::accent,"PICKUP");
     ImGui::Separator();
@@ -80,6 +85,7 @@ inline void WeaponControl() {
     custom::Checkbox("No Overheat",&Config.ExtraMenu.Rpd);
     custom::Checkbox("Fire Rate",&Config.ExtraMenu.Fire);
     custom::Checkbox("Unlimited Ammo",&Config.ExtraMenu.UnliAmmo);
+    custom::Checkbox("Wall Shot",&Config.ExtraMenu.WallShot);
 }
 inline void WeaponHandling() {
     custom::Checkbox("Smart Reload",&Config.ExtraMenu.SmartReload);

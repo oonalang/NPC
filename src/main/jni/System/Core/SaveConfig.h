@@ -45,12 +45,19 @@ bool SaveConfiguration(const std::string& filename) {
     config["ESPMenu"]["HealthPosition"] = static_cast<int>(Config.ESPMenu.HealthPosition);
     config["ESPMenu"]["CrosshairType"] = static_cast<int>(Config.ESPMenu.CrosshairType);
     config["ESPMenu"]["EspStyle"] = static_cast<int>(Config.ESPMenu.EspStyle);
+    config["ESPMenu"]["WeaponItem"] = Config.ESPMenu.WeaponItem;
+    config["ESPMenu"]["WeaponItemDistance"] = Config.ESPMenu.WeaponItemDistance;
+    config["ESPMenu"]["Airdrop"] = Config.ESPMenu.Airdrop;
+    config["ESPMenu"]["Arsenal"] = Config.ESPMenu.Arsenal;
+    config["ESPMenu"]["Chest"] = Config.ESPMenu.Chest;
+    config["ESPMenu"]["HideClosed"] = Config.ESPMenu.HideClosed;
     
     config["Aim"]["Aimbot360"] = Config.Aim.Aimbot360;
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
     config["Aim"]["AimAssistSize"] = Config.Aim.AimAssistSize;
     config["Aim"]["SilentWeaponFilter"] = static_cast<int>(Config.Aim.SilentAimWeaponFilter);
     config["Aim"]["LauncherPrediction"] = Config.Aim.LauncherPrediction;
+    config["Aim"]["JackalSilentAim"] = Config.Aim.JackalSilentAim;
     config["Aim"]["Target"] = static_cast<int>(Config.Aim.Target);
     config["Aim"]["Trigger"] = static_cast<int>(Config.Aim.Trigger);
     config["Aim"]["By"] = static_cast<int>(Config.Aim.By);
@@ -93,6 +100,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["ExtraMenu"]["KineticArmor"] = Config.ExtraMenu.Kinetic;
     config["ExtraMenu"]["Blueprints"] = Config.ExtraMenu.Blueprints;
     config["ExtraMenu"]["BlueprintTiers"] = BlueprintTierFilter::GetMask();
+    config["ExtraMenu"]["WallShot"] = Config.ExtraMenu.WallShot;
+    config["ExtraMenu"]["GhostMode"] = Config.ExtraMenu.GhostMode;
+    config["ExtraMenu"]["GhostSpeed"] = Config.ExtraMenu.GhostSpeed;
+    config["ExtraMenu"]["Spinbot"] = Config.ExtraMenu.Spinbot;
+    config["ExtraMenu"]["SpinbotSpeed"] = Config.ExtraMenu.SpinbotSpeed;
+    config["ExtraMenu"]["TPB"] = Config.ExtraMenu.TPB;
     auto& dotStyle = TriggerDotStyle::appearance;
     TriggerDotStyle::Normalize(dotStyle);
     config["TriggerDot"]["Radius"] = dotStyle.radius;
@@ -156,12 +169,19 @@ bool LoadConfiguration(const std::string& filename) {
             if (config["ESPMenu"].contains("HealthPosition")) Config.ESPMenu.HealthPosition = static_cast<EspHealthPosition>(config["ESPMenu"]["HealthPosition"].get<int>());
             if (config["ESPMenu"].contains("CrosshairType")) Config.ESPMenu.CrosshairType = static_cast<CrosshairTarget>(config["ESPMenu"]["CrosshairType"].get<int>());
             if (config["ESPMenu"].contains("EspStyle")) Config.ESPMenu.EspStyle = static_cast<EspStyleTarget>(config["ESPMenu"]["EspStyle"].get<int>());
+            Config.ESPMenu.WeaponItem = config["ESPMenu"].value("WeaponItem", false);
+            Config.ESPMenu.WeaponItemDistance = std::clamp(config["ESPMenu"].value("WeaponItemDistance", 150.0f), 0.0f, 500.0f);
+            Config.ESPMenu.Airdrop = config["ESPMenu"].value("Airdrop", false);
+            Config.ESPMenu.Arsenal = config["ESPMenu"].value("Arsenal", false);
+            Config.ESPMenu.Chest = config["ESPMenu"].value("Chest", false);
+            Config.ESPMenu.HideClosed = config["ESPMenu"].value("HideClosed", true);
         }
 
         if (config.contains("Aim")) {
             Config.Aim.Aimbot360 = config["Aim"]["Aimbot360"].get<bool>();
             Config.Aim.AimSilent = config["Aim"]["AimSilent"].get<bool>();
             Config.Aim.LauncherPrediction = config["Aim"].value("LauncherPrediction", true);
+            Config.Aim.JackalSilentAim = config["Aim"].value("JackalSilentAim", true);
             Config.Aim.AimAssistSize = config["Aim"]["AimAssistSize"].get<float>();
             Config.Aim.Target = static_cast<EAimTarget>(config["Aim"]["Target"].get<int>());
             Config.Aim.Trigger = static_cast<EAimTrigger>(config["Aim"]["Trigger"].get<int>());
@@ -227,6 +247,12 @@ bool LoadConfiguration(const std::string& filename) {
                 Config.ExtraMenu.Blueprints = config["ExtraMenu"]["Blueprints"].get<bool>();
             if (config["ExtraMenu"].contains("BlueprintTiers"))
                 BlueprintTierFilter::SetMask(config["ExtraMenu"]["BlueprintTiers"].get<uint32_t>());
+            Config.ExtraMenu.WallShot = config["ExtraMenu"].value("WallShot", false);
+            Config.ExtraMenu.GhostMode = config["ExtraMenu"].value("GhostMode", false);
+            Config.ExtraMenu.GhostSpeed = std::clamp(config["ExtraMenu"].value("GhostSpeed", 10.0f), 0.0f, 50.0f);
+            Config.ExtraMenu.Spinbot = config["ExtraMenu"].value("Spinbot", false);
+            Config.ExtraMenu.SpinbotSpeed = std::clamp(config["ExtraMenu"].value("SpinbotSpeed", 720.0f), 0.0f, 1440.0f);
+            Config.ExtraMenu.TPB = config["ExtraMenu"].value("TPB", false);
         }
 
         if (config.contains("TriggerDot") && config["TriggerDot"].is_object()) {

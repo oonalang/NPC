@@ -7,8 +7,9 @@ struct MemoryTestConfig {
         bool Hit=false,Recoil=false,Spread=false,Shake=false,Rpd=false,Fire=false,UnliAmmo=false;
         float HitboxScale=1.f;
         bool SmartReload=false,Reload=false,Scope=false,Switch=false,AutoJumpFire=false,FastArmorPlate=false,Kinetic=false;
-        bool Flash=false,NoSmoke=false,ClearTerrain=false,CameraPov=true,Blueprints=false;
-        float FlySpeed=1.f,CameraPovSize=90.f;
+        bool Flash=false,NoSmoke=false,ClearTerrain=false,CameraPov=true,Blueprints=false,WallShot=false;
+        bool GhostMode=false,Spinbot=false,TPB=false;
+        float FlySpeed=1.f,CameraPovSize=90.f,GhostSpeed=10.f,SpinbotSpeed=720.f;
     } ExtraMenu;
 };
 inline MemoryTestConfig Config;

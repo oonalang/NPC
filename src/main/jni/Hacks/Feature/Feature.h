@@ -1,4 +1,9 @@
 #pragma once
 #include <stdio.h>
 #include "Init_Hacks.h"
+#include "WallShot.h"
 #include "DrawESP.h"
+#include "GhostMode.h"
+#include "Spinbot.h"
+#include "TeleportBack.h"
+#include "MovementRuntime.h"

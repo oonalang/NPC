@@ -59,12 +59,19 @@ void LoadConfig() {
         else if (key == "ESPMenu.HealthPosition") Config.ESPMenu.HealthPosition = static_cast<EspHealthPosition>(std::stoi(valueStr));
         else if (key == "ESPMenu.CrosshairType") Config.ESPMenu.CrosshairType = static_cast<CrosshairTarget>(std::stoi(valueStr));
         else if (key == "ESPMenu.EspStyle") Config.ESPMenu.EspStyle = static_cast<EspStyleTarget>(std::stoi(valueStr));
+        else if (key == "ESPMenu.WeaponItem") Config.ESPMenu.WeaponItem = (valueStr == "1");
+        else if (key == "ESPMenu.WeaponItemDistance") Config.ESPMenu.WeaponItemDistance = std::stof(valueStr);
+        else if (key == "ESPMenu.Airdrop") Config.ESPMenu.Airdrop = (valueStr == "1");
+        else if (key == "ESPMenu.Arsenal") Config.ESPMenu.Arsenal = (valueStr == "1");
+        else if (key == "ESPMenu.Chest") Config.ESPMenu.Chest = (valueStr == "1");
+        else if (key == "ESPMenu.HideClosed") Config.ESPMenu.HideClosed = (valueStr == "1");
         else if (key == "Aim.Size" || key == "Aim.size") { Config.Aim.size = std::stof(valueStr); Config.Aim.Cross = Config.Aim.size; }
         else if (key == "Aim.Cross") { Config.Aim.Cross = std::stof(valueStr); Config.Aim.size = Config.Aim.Cross; }
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
         else if (key == "Aim.Aimbot360") Config.Aim.Aimbot360 = (valueStr == "1");
         else if (key == "Aim.AimSilent") Config.Aim.AimSilent = (valueStr == "1");
         else if (key == "Aim.LauncherPrediction") Config.Aim.LauncherPrediction = (valueStr == "1");
+        else if (key == "Aim.JackalSilentAim") Config.Aim.JackalSilentAim = (valueStr == "1");
         else if (key == "Aim.SilentWeaponFilter") {
             const int filter = std::stoi(valueStr);
             Config.Aim.SilentAimWeaponFilter = (filter >= SilentAimAllWeapons && filter <= SilentAimLaunchersOnly)
@@ -107,6 +114,12 @@ void LoadConfig() {
         else if (key == "ExtraMenu.WallHack") Config.ExtraMenu.WallHack = (valueStr == "1");
         else if (key == "ExtraMenu.RedWallhack") Config.ExtraMenu.RedWallhack = (valueStr == "1");
         else if (key == "ExtraMenu.RedWallhackRange") Config.ExtraMenu.RedWallhackRange = std::stof(valueStr);
+        else if (key == "ExtraMenu.WallShot") Config.ExtraMenu.WallShot = (valueStr == "1");
+        else if (key == "ExtraMenu.GhostMode") Config.ExtraMenu.GhostMode = (valueStr == "1");
+        else if (key == "ExtraMenu.GhostSpeed") Config.ExtraMenu.GhostSpeed = std::stof(valueStr);
+        else if (key == "ExtraMenu.Spinbot") Config.ExtraMenu.Spinbot = (valueStr == "1");
+        else if (key == "ExtraMenu.SpinbotSpeed") Config.ExtraMenu.SpinbotSpeed = std::stof(valueStr);
+        else if (key == "ExtraMenu.TPB") Config.ExtraMenu.TPB = (valueStr == "1");
         else if (key == "ExtraMenu.Blueprints") Config.ExtraMenu.Blueprints = (valueStr == "1");
         else if (key == "ExtraMenu.BlueprintTiers") BlueprintTierFilter::SetMask(static_cast<uint32_t>(std::stoul(valueStr)));
         else if(key.compare(0,11,"TriggerDot.")==0) {
@@ -148,6 +161,12 @@ void LoadConfig() {
     if (!(Config.Aim.Cross >= 0.0f)) Config.Aim.Cross = 0.0f;
     if (Config.Aim.Cross > kMaxAimFovSize) Config.Aim.Cross = kMaxAimFovSize;
     Config.Aim.size = Config.Aim.Cross;
+    if (!(Config.ESPMenu.WeaponItemDistance >= 0.0f)) Config.ESPMenu.WeaponItemDistance = 0.0f;
+    if (Config.ESPMenu.WeaponItemDistance > 500.0f) Config.ESPMenu.WeaponItemDistance = 500.0f;
+    if (!(Config.ExtraMenu.GhostSpeed >= 0.0f)) Config.ExtraMenu.GhostSpeed = 0.0f;
+    if (Config.ExtraMenu.GhostSpeed > 50.0f) Config.ExtraMenu.GhostSpeed = 50.0f;
+    if (!(Config.ExtraMenu.SpinbotSpeed >= 0.0f)) Config.ExtraMenu.SpinbotSpeed = 0.0f;
+    if (Config.ExtraMenu.SpinbotSpeed > 1440.0f) Config.ExtraMenu.SpinbotSpeed = 1440.0f;
     hitbox::Publish(Config.ExtraMenu.Hit,Config.ExtraMenu.HitboxScale);
 }
 
@@ -172,12 +191,19 @@ void SaveConfig() {
     file << "ESPMenu.HealthPosition " << Config.ESPMenu.HealthPosition << "\n";
     file << "ESPMenu.CrosshairType " << Config.ESPMenu.CrosshairType << "\n";
     file << "ESPMenu.EspStyle " << Config.ESPMenu.EspStyle << "\n";
+    file << "ESPMenu.WeaponItem " << Config.ESPMenu.WeaponItem << "\n";
+    file << "ESPMenu.WeaponItemDistance " << Config.ESPMenu.WeaponItemDistance << "\n";
+    file << "ESPMenu.Airdrop " << Config.ESPMenu.Airdrop << "\n";
+    file << "ESPMenu.Arsenal " << Config.ESPMenu.Arsenal << "\n";
+    file << "ESPMenu.Chest " << Config.ESPMenu.Chest << "\n";
+    file << "ESPMenu.HideClosed " << Config.ESPMenu.HideClosed << "\n";
     file << "Aim.size " << Config.Aim.Cross << "\n";
     file << "Aim.Cross " << Config.Aim.Cross << "\n";
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";
     file << "Aim.Aimbot360 " << Config.Aim.Aimbot360 << "\n";
     file << "Aim.AimSilent " << Config.Aim.AimSilent << "\n";
     file << "Aim.LauncherPrediction " << Config.Aim.LauncherPrediction << "\n";
+    file << "Aim.JackalSilentAim " << Config.Aim.JackalSilentAim << "\n";
     file << "Aim.SilentWeaponFilter " << static_cast<int>(Config.Aim.SilentAimWeaponFilter) << "\n";
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
@@ -214,6 +240,12 @@ void SaveConfig() {
     file << "ExtraMenu.WallHack " << Config.ExtraMenu.WallHack << "\n";
     file << "ExtraMenu.RedWallhack " << Config.ExtraMenu.RedWallhack << "\n";
     file << "ExtraMenu.RedWallhackRange " << Config.ExtraMenu.RedWallhackRange << "\n";
+    file << "ExtraMenu.WallShot " << Config.ExtraMenu.WallShot << "\n";
+    file << "ExtraMenu.GhostMode " << Config.ExtraMenu.GhostMode << "\n";
+    file << "ExtraMenu.GhostSpeed " << Config.ExtraMenu.GhostSpeed << "\n";
+    file << "ExtraMenu.Spinbot " << Config.ExtraMenu.Spinbot << "\n";
+    file << "ExtraMenu.SpinbotSpeed " << Config.ExtraMenu.SpinbotSpeed << "\n";
+    file << "ExtraMenu.TPB " << Config.ExtraMenu.TPB << "\n";
     file << "ExtraMenu.Blueprints " << Config.ExtraMenu.Blueprints << "\n";
     file << "ExtraMenu.BlueprintTiers " << BlueprintTierFilter::GetMask() << "\n";
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
