@@ -66,6 +66,42 @@ inline std::string EquipPartDisplayName(void *conf, int configID) {
     return name;
 }
 
+// Death boxes (lootboxes) live in mNormalItemEntityDic too. They are spawned
+// with mDeadBoxEffect set (0x158); before that effect is created they still
+// carry a box colour and no drop-out flag. Returns true for a lootbox only.
+inline bool IsLootboxPickup(BRDroppedPickUpNormal *item, OpenWorldDroppedPickUpData *data) {
+    if (!Tools::IsPtrValid(item)) return false;
+    if (*(void **)((uintptr_t)item + Class_OpenWorldDroppedPickUpNormal_mDeadBoxEffect) != nullptr)
+        return true;
+    if (!Tools::IsPtrValid(data)) return false;
+    const int itemConfigType =
+        *(int *)((uintptr_t)item + Class_BRDroppedPickUpNormal_ItemConfigType);
+    if (itemConfigType >= 1 && itemConfigType <= 6) return false;
+    return !data->HasDropOut() && data->BoxColor() != 0;
+}
+
+// EBRDroppedPickUpType display names for items outside config types 1..6.
+inline const char *GenericPickupName(OpenWorldDroppedPickUpData *data) {
+    if (!Tools::IsPtrValid(data)) return "Loot";
+    switch (data->PickUpType()) {
+        case 5: return "Medicine";
+        case 7: return "Skill";
+        case 8: return "Perk";
+        case 10: return "Event Item";
+        case 11: return "Collection";
+        case 12: return "Consumable";
+        case 13: return "Tank Part";
+        case 14: return "Tank Blueprint";
+        case 15: return "Skill Item";
+        case 16:
+        case 17: return "Turret";
+        case 18: return "Trump Card";
+        case 20: return "Scorestreak";
+        case 21: return "Armor Plate";
+        default: return "Loot";
+    }
+}
+
 inline void DrawWeaponItemESP(ImDrawList *draw, int sWidth, int sHeight) {
     if (!Config.ESPMenu.WeaponItem) return;
 
@@ -108,7 +144,8 @@ inline void DrawWeaponItemESP(ImDrawList *draw, int sWidth, int sHeight) {
 
         const int itemConfigType =
             *(int *)((uintptr_t)item + Class_BRDroppedPickUpNormal_ItemConfigType);
-        if (itemConfigType < 1 || itemConfigType > 6) continue;
+        OpenWorldDroppedPickUpData *itemData = item->get_ItemData();
+        if (IsLootboxPickup(item, itemData)) continue;
 
         Transform *itemTransform = item->get_transform();
         if (!Tools::IsPtrValid(itemTransform)) continue;
@@ -195,9 +232,12 @@ inline void DrawWeaponItemESP(ImDrawList *draw, int sWidth, int sHeight) {
                 itemName = "Armor";
             }
             itemColor = IM_COL32(135, 206, 250, 255);
-        } else {
+        } else if (itemConfigType == 6) {
             itemName = "Bag";
             itemColor = IM_COL32(186, 85, 211, 255);
+        } else {
+            itemName = GenericPickupName(itemData);
+            itemColor = IM_COL32(220, 220, 220, 255);
         }
 
         const std::string displayText =

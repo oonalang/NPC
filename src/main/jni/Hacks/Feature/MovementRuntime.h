@@ -1,20 +1,34 @@
 #pragma once
 
-#include <chrono>
+#include <atomic>
 #include "GhostMode.h"
 #include "Spinbot.h"
 #include "TeleportBack.h"
 
-inline void ApplyMovementRuntime() {
-    using clock = std::chrono::steady_clock;
-    static clock::time_point last = clock::now();
-    const clock::time_point now = clock::now();
-    float dt = std::chrono::duration<float>(now - last).count();
-    last = now;
-    if (!(dt > 0.0f)) dt = 0.0f;
-    if (dt > 0.1f) dt = 0.1f;
+namespace MovementRuntime {
 
-    GhostMode::Apply(dt);
-    Spinbot::Apply(dt);
+constexpr uintptr_t kPlayerCameraLateUpdateRva = 0x66988B0;
+
+using LateUpdateFn = void (*)(void *);
+inline LateUpdateFn OriginalPlayerCameraLateUpdate = nullptr;
+inline std::atomic<bool> GameLateUpdateHooked{false};
+
+// Runs once per game frame before PlayerCamera.LateUpdate reads the pawn.
+inline void LateUpdateHook(void *instance) {
+    GhostMode::Apply();
+    Spinbot::ApplySpin();
     TeleportBack::Apply();
+    if (OriginalPlayerCameraLateUpdate)
+        OriginalPlayerCameraLateUpdate(instance);
+}
+
+} // namespace MovementRuntime
+
+inline void ApplyMovementRuntime() {
+    Spinbot::ApplyView();
+    if (!MovementRuntime::GameLateUpdateHooked.load(std::memory_order_acquire)) {
+        GhostMode::Apply();
+        Spinbot::ApplySpin();
+        TeleportBack::Apply();
+    }
 }

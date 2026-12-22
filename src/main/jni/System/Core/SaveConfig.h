@@ -51,7 +51,8 @@ bool SaveConfiguration(const std::string& filename) {
     config["ESPMenu"]["Airdrop"] = Config.ESPMenu.Airdrop;
     config["ESPMenu"]["Arsenal"] = Config.ESPMenu.Arsenal;
     config["ESPMenu"]["Chest"] = Config.ESPMenu.Chest;
-    config["ESPMenu"]["HideClosed"] = Config.ESPMenu.HideClosed;
+    config["ESPMenu"]["Lootbox"] = Config.ESPMenu.Lootbox;
+    config["ESPMenu"]["HideOpened"] = Config.ESPMenu.HideOpened;
     
     config["Aim"]["Aimbot360"] = Config.Aim.Aimbot360;
     config["Aim"]["AimSilent"] = Config.Aim.AimSilent;
@@ -180,7 +181,12 @@ bool LoadConfiguration(const std::string& filename) {
             Config.ESPMenu.Airdrop = config["ESPMenu"].value("Airdrop", false);
             Config.ESPMenu.Arsenal = config["ESPMenu"].value("Arsenal", false);
             Config.ESPMenu.Chest = config["ESPMenu"].value("Chest", false);
-            Config.ESPMenu.HideClosed = config["ESPMenu"].value("HideClosed", true);
+            Config.ESPMenu.Lootbox = config["ESPMenu"].value("Lootbox", false);
+            {
+                const auto& esp = config["ESPMenu"];
+                Config.ESPMenu.HideOpened = esp.contains("HideOpened")
+                    ? esp.value("HideOpened", true) : esp.value("HideClosed", true);
+            }
         }
 
         if (config.contains("Aim")) {

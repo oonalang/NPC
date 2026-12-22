@@ -32,6 +32,18 @@ public:
         }
     }
 
+    Quaternion get_rotation() {
+        auto _Transform__get_rotation = (Quaternion (*)(Transform *)) (Class_Transform_get_rotation);
+        return _Transform__get_rotation ? _Transform__get_rotation(this) : Quaternion::Identity();
+    }
+
+    void set_rotation(Quaternion rotation) {
+        auto _Transform__set_rotation = (void (*)(Transform *, Quaternion)) (Class_Transform_set_rotation);
+        if (_Transform__set_rotation) {
+            _Transform__set_rotation(this, rotation);
+        }
+    }
+
 	//-- Vehicle Size
     void set_localScale(Vector3 scale) {
         auto _Transform__set_localScale = (void (*)(Transform *, Vector3)) (Class_Transform_set_localScale);
@@ -229,15 +241,65 @@ public:
     }
 };
 
+class OpenWorldDroppedPickUpData {
+public:
+    int ItemType() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_ItemType);
+    }
+    int PickUpType() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_PickUpType);
+    }
+    int ItemID() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_ItemID);
+    }
+    int Count() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_Count);
+    }
+    bool IsInBox() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_IsInBox);
+    }
+    bool BoxIsOpen() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_BoxIsOpen);
+    }
+    bool BoxHasItem() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_BoxHasItem);
+    }
+    int BoxColor() {
+        return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_BoxColor);
+    }
+    bool HasDropOut() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_HasDropOut);
+    }
+    bool IsOutOfRelevant() {
+        return *(bool *)((uintptr_t)this + Class_OpenWorldDroppedPickUpData_IsOutOfRelevant);
+    }
+};
+
 class BRDroppedPickUpNormal : public Component {
 public:
+    OpenWorldDroppedPickUpData *get_ItemData() {
+        return *(OpenWorldDroppedPickUpData **)((uintptr_t)this + Class_OpenWorldDroppedPickUpBase_ItemData);
+    }
     LethalAndTacticalConfConfig *mThrowConf() {
         return *(LethalAndTacticalConfConfig **)((uintptr_t)this + Class_BRDroppedPickUpNormal_mThrowConf);
     }
 };
 
+class BRBoxConfig {
+public:
+    String *Name() {
+        return *(String **)((uintptr_t)this + Class_BRBoxConfig_Name);
+    }
+};
+
 class OpenWorldDroppedPickUpBox : public Component {
 public:
+    OpenWorldDroppedPickUpData *get_ItemData() {
+        return *(OpenWorldDroppedPickUpData **)((uintptr_t)this + Class_OpenWorldDroppedPickUpBase_ItemData);
+    }
+    BRBoxConfig *mBoxConfig() {
+        return *(BRBoxConfig **)((uintptr_t)this + Class_OpenWorldDroppedPickUpBox_mBoxConfig);
+    }
     int mBRBoxState() {
         return *(int *)((uintptr_t)this + Class_OpenWorldDroppedPickUpBox_mBRBoxState);
     }
@@ -256,20 +318,105 @@ public:
     }
 };
 
+class BRAirDropData {
+public:
+    uint32_t ActorId() {
+        return *(uint32_t *)((uintptr_t)this + Class_BRAirDropData_ActorId);
+    }
+    int DropType() {
+        return *(int *)((uintptr_t)this + Class_BRAirDropData_DropType);
+    }
+    int DropState() {
+        return *(int *)((uintptr_t)this + Class_BRAirDropData_DropState);
+    }
+    Vector3 Position() {
+        return *(Vector3 *)((uintptr_t)this + Class_BRAirDropData_Position);
+    }
+    Vector3 Velocity() {
+        return *(Vector3 *)((uintptr_t)this + Class_BRAirDropData_Velocity);
+    }
+    bool IsOpen() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDropData_IsOpen);
+    }
+    bool IsSpawn() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDropData_IsSpawn);
+    }
+};
+
 class BRAirDrop : public Component {
 public:
+    BRAirDropData *mData() {
+        return *(BRAirDropData **)((uintptr_t)this + Class_BRAirDrop_mData);
+    }
     int mDropType() {
         return *(int *)((uintptr_t)this + Class_BRAirDrop_mDropType);
     }
     bool mOpened() {
         return *(bool *)((uintptr_t)this + Class_BRAirDrop_mOpened);
     }
+    bool mIsMoving() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDrop_mIsMoving);
+    }
+    bool mIsLandGround() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDrop_mIsLandGround);
+    }
+    Vector3 mVelocity() {
+        return *(Vector3 *)((uintptr_t)this + Class_BRAirDrop_mVelocity);
+    }
+    bool mHasLandPos() {
+        return *(bool *)((uintptr_t)this + Class_BRAirDrop_mHasLandPos);
+    }
+    Vector3 mLandPos() {
+        return *(Vector3 *)((uintptr_t)this + Class_BRAirDrop_mLandPos);
+    }
 };
 
 class BRAirDropMgr {
 public:
+    Il2CppDictionary<uint32_t, BRAirDropData *> *mAirDropDataDic() {
+        return *(Il2CppDictionary<uint32_t, BRAirDropData *> **)((uintptr_t)this + Class_BRAirDropMgr_mAirDropDataDic);
+    }
     Il2CppDictionary<uint32_t, BRAirDrop *> *mAirDropDic() {
         return *(Il2CppDictionary<uint32_t, BRAirDrop *> **)((uintptr_t)this + Class_BRAirDropMgr_mAirDropDic);
+    }
+};
+
+class AirDropPlaneMovement {
+public:
+    bool FallingDown() {
+        return *(bool *)((uintptr_t)this + Class_AirDropPlaneMovement_FallingDown);
+    }
+    bool m_IsMoving() {
+        return *(bool *)((uintptr_t)this + Class_AirDropPlaneMovement_m_IsMoving);
+    }
+    Vector3 m_Velocity() {
+        return *(Vector3 *)((uintptr_t)this + Class_AirDropPlaneMovement_m_Velocity);
+    }
+};
+
+class AirDropPlane : public Component {
+public:
+    int DropType() {
+        return *(int *)((uintptr_t)this + Class_AirDropPlane_mDropType);
+    }
+    AirDropPlaneMovement *movement() {
+        return *(AirDropPlaneMovement **)((uintptr_t)this + Class_AirDropPlane_mPawnMovement);
+    }
+    Vector3 EndPosition() {
+        return *(Vector3 *)((uintptr_t)this + Class_AirDropPlane_mEndPosition);
+    }
+    Transform *m_Transform() {
+        return *(Transform **)((uintptr_t)this + Class_AirDropPlane_mTransform);
+    }
+    bool IsFallingDown() {
+        return *(bool *)((uintptr_t)this + Class_AirDropPlane_mIsFallingDown);
+    }
+};
+
+class AirDropPlaneManager {
+public:
+    Il2CppDictionary<uint32_t, AirDropPlane *> *m_PlanePawnMap() {
+        return *(Il2CppDictionary<uint32_t, AirDropPlane *> **)((uintptr_t)this + Class_AirDropPlaneManager_m_PlanePawnMap);
     }
 };
 
@@ -281,6 +428,9 @@ public:
     }
     BRAirDropMgr *get_AirDropMgr() {
         return *(BRAirDropMgr **)((uintptr_t)this + Class_MatchGame_AirDropMgr);
+    }
+    AirDropPlaneManager *get_AirDropPlaneMgr() {
+        return *(AirDropPlaneManager **)((uintptr_t)this + Class_MatchGame_AirDropPlaneMgr);
     }
 }; //--
 

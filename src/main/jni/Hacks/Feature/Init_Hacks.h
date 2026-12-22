@@ -162,7 +162,8 @@ struct sWeaponAim {
         bool Airdrop;
         bool Arsenal;
         bool Chest;
-        bool HideClosed = true;
+        bool Lootbox;
+        bool HideOpened = true;
     };
     sESPMenu ESPMenu{0};
     

@@ -66,7 +66,8 @@ void LoadConfig() {
         else if (key == "ESPMenu.Airdrop") Config.ESPMenu.Airdrop = (valueStr == "1");
         else if (key == "ESPMenu.Arsenal") Config.ESPMenu.Arsenal = (valueStr == "1");
         else if (key == "ESPMenu.Chest") Config.ESPMenu.Chest = (valueStr == "1");
-        else if (key == "ESPMenu.HideClosed") Config.ESPMenu.HideClosed = (valueStr == "1");
+        else if (key == "ESPMenu.Lootbox") Config.ESPMenu.Lootbox = (valueStr == "1");
+        else if (key == "ESPMenu.HideOpened" || key == "ESPMenu.HideClosed") Config.ESPMenu.HideOpened = (valueStr == "1");
         else if (key == "Aim.Size" || key == "Aim.size") { Config.Aim.size = std::stof(valueStr); Config.Aim.Cross = Config.Aim.size; }
         else if (key == "Aim.Cross") { Config.Aim.Cross = std::stof(valueStr); Config.Aim.size = Config.Aim.Cross; }
         else if (key == "Aim.AimAssistSize") Config.Aim.AimAssistSize = std::stof(valueStr);
@@ -205,7 +206,8 @@ void SaveConfig() {
     file << "ESPMenu.Airdrop " << Config.ESPMenu.Airdrop << "\n";
     file << "ESPMenu.Arsenal " << Config.ESPMenu.Arsenal << "\n";
     file << "ESPMenu.Chest " << Config.ESPMenu.Chest << "\n";
-    file << "ESPMenu.HideClosed " << Config.ESPMenu.HideClosed << "\n";
+    file << "ESPMenu.Lootbox " << Config.ESPMenu.Lootbox << "\n";
+    file << "ESPMenu.HideOpened " << Config.ESPMenu.HideOpened << "\n";
     file << "Aim.size " << Config.Aim.Cross << "\n";
     file << "Aim.Cross " << Config.Aim.Cross << "\n";
     file << "Aim.AimAssistSize " << Config.Aim.AimAssistSize << "\n";

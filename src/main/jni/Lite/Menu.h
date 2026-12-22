@@ -762,7 +762,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("Airdrop ESP",&Config.ESPMenu.Airdrop);
                         lite_widgets::Checkbox("Arsenal ESP",&Config.ESPMenu.Arsenal);
                         lite_widgets::Checkbox("Chest ESP",&Config.ESPMenu.Chest);
-                        lite_widgets::Checkbox("Hide Closed",&Config.ESPMenu.HideClosed);
+                        lite_widgets::Checkbox("Lootbox ESP",&Config.ESPMenu.Lootbox);
+                        lite_widgets::Checkbox("Hide Opened",&Config.ESPMenu.HideOpened);
                     });
                     break;
                 case Tab::Aim:
@@ -961,7 +962,7 @@ inline bool EspEnabled() {
     const auto& value=Config.ESPMenu;
     return value.isPlayerLine||value.Box||value.Skeleton||value.Health||value.Name||value.Distance||value.Count||
         value.Alert||value.BRClass||value.Aimline||value.ShowFov||value.Armor||value.GrenadeWarn||value.Vehicle||value.Crosshair||
-        value.WeaponItem||value.Airdrop||value.Arsenal||value.Chest||
+        value.WeaponItem||value.Airdrop||value.Arsenal||value.Chest||value.Lootbox||
         value.EspStyle!=EspStyleTarget::EspStyleNone;
 }
 }

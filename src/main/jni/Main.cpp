@@ -504,6 +504,15 @@ static void RequestLicensedFeatures() {
         DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsFirstPersonViewRva),
             reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsFirstPersonViewHook,&Spinbot::OriginalGetIsFirstPersonView>::Invoke),
             reinterpret_cast<void**>(&Spinbot::OriginalGetIsFirstPersonView));
+        // Dump 1.6.59: PlayerCamera.LateUpdate 0x66988B0 runs on the game thread
+        // after pawn logic and before the camera update. Spinbot and TPB apply
+        // there so the game does not overwrite them before the frame renders.
+        const bool movementHooked = DobbyHook(
+            (void*)getAbsoluteAddress("libunity.so", MovementRuntime::kPlayerCameraLateUpdateRva),
+            reinterpret_cast<void*>(&MovementRuntime::LateUpdateHook),
+            reinterpret_cast<void**>(&MovementRuntime::OriginalPlayerCameraLateUpdate)) == 0 &&
+            MovementRuntime::OriginalPlayerCameraLateUpdate != nullptr;
+        MovementRuntime::GameLateUpdateHooked.store(movementHooked, std::memory_order_release);
         g_LiteSetupProgress.store(2,std::memory_order_release);
         InstallBRClassEspConfigHook();InitializeAllHooks();BlueprintEquipment::Install();
         Init_Thread2();RequestTriggerInitialization();

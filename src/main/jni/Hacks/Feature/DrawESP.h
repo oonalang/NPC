@@ -939,7 +939,8 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     const bool pawnOverlay = pawnDetails || Config.ESPMenu.Count;
     if (!pawnOverlay && !Config.ESPMenu.GrenadeWarn && !Config.ESPMenu.ShowFov &&
         !Config.ESPMenu.Aimline && !Config.ESPMenu.Vehicle && !Config.ESPMenu.WeaponItem &&
-        !Config.ESPMenu.Airdrop && !Config.ESPMenu.Arsenal && !Config.ESPMenu.Chest) return;
+        !Config.ESPMenu.Airdrop && !Config.ESPMenu.Arsenal && !Config.ESPMenu.Chest &&
+        !Config.ESPMenu.Lootbox) return;
 
     Tools::PointerReadFrame pointerFrame(Tools::pointerPages);
     npc_perf::FrameScope cameraFrame(Camera::FrameCache());
@@ -997,7 +998,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     if (Config.ESPMenu.Aimline) DrawAimLine(draw, sWidth, sHeight);
     if (Config.ESPMenu.Vehicle) DrawVehicleESP(draw, sWidth, sHeight);
     if (Config.ESPMenu.WeaponItem) DrawWeaponItemESP(draw, sWidth, sHeight);
-    if (Config.ESPMenu.Airdrop || Config.ESPMenu.Arsenal || Config.ESPMenu.Chest)
+    if (Config.ESPMenu.Airdrop || Config.ESPMenu.Arsenal || Config.ESPMenu.Chest || Config.ESPMenu.Lootbox)
         DrawContainerESP(draw, sWidth, sHeight);
 
     if (!pawnOverlay) return;
