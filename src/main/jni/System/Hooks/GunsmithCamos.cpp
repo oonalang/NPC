@@ -11,16 +11,14 @@
 namespace gunsmith_camos {
 namespace {
 using StateFn=int(*)(Address,Address,unsigned,unsigned,unsigned,int,Method);
-using RowFn=void(*)(Address,Address,Method);
 using ButtonFn=void(*)(Address,Method);
 using EquippedFn=unsigned(*)(Address,Address,Method);
-constexpr Address stateRva=0x7FB6A98,operationRva=0x7FBFF94;
+constexpr Address stateRva=0x7FB6A98;
 constexpr Address equipRva=0x7FBACF0,unequipRva=0x7FBB454,equippedRva=0x7FB62B0;
-constexpr Address entries[]{stateRva,operationRva,equipRva,unequipRva,equippedRva,
-    0x516BC24,0x33F0164,0x7FA505C,0x7FA58A4,0x8CD17EC};
-[[maybe_unused]] constexpr std::array<std::array<unsigned char,16>,5> prefixes{{
+constexpr Address entries[]{stateRva,equipRva,unequipRva,equippedRva,
+    0x7FA505C,0x7FA58A4,0x8CD17EC};
+[[maybe_unused]] constexpr std::array<std::array<unsigned char,16>,4> prefixes{{
     {{0xfe,0x67,0xbc,0xa9,0xf8,0x5f,0x1,0xa9,0xf6,0x57,0x2,0xa9,0xf4,0x4f,0x3,0xa9}},
-    {{0x13,0xa8,0x55,0x61,0xb3,0x19,0x59,0x2f,0x10,0x9c,0x59,0xa0,0x70,0x19,0x19,0x2c}},
     {{0xfe,0x4f,0xbf,0xa9,0xf3,0x3,0x0,0xaa,0x0,0xc9,0x8a,0x52,0x20,0x0,0xa0,0x72}},
     {{0xfe,0x4f,0xbf,0xa9,0xf3,0x3,0x0,0xaa,0x60,0xc9,0x8a,0x52,0x20,0x0,0xa0,0x72}},
     {{0xff,0x43,0x2,0xd1,0xfe,0x57,0x7,0xa9,0xf4,0x4f,0x8,0xa9,0xd5,0xa7,0x3,0xb0}}
@@ -31,15 +29,11 @@ std::map<unsigned,Choice> choices;
 std::mutex selectionMutex,installationMutex;
 Functions functions;
 StateFn originalState=nullptr;
-RowFn originalOperation=nullptr;
 ButtonFn originalEquip=nullptr,originalUnequip=nullptr;
 EquippedFn originalEquipped=nullptr;
 Address verifiedBase=0;
-std::array<bool,5> installed{};
+std::array<bool,4> installed{};
 
-template<class T> bool Write(Address object,std::size_t offset,T value) {
-    return object && managed_read::Copy(reinterpret_cast<Address>(&value),reinterpret_cast<void*>(object+offset),sizeof(value));
-}
 bool ReadChoice(Address controller,Choice& choice) {
     Address param=0,row=0,data=0,config=0;
     unsigned state=0;
@@ -66,24 +60,6 @@ int State(Address controller,Address data,unsigned equipped,unsigned weapon,unsi
         if(found!=choices.end()) shownEquipped=found->second.camo;
     }
     return (native&~7) | (id==shownEquipped?4:2);
-}
-void Operation(Address controller,Address row,Method method) {
-    Address shown=row;
-    if(Enabled() && Ready() && functions.clone && functions.barrier) {
-        unsigned state=0,id=0;
-        Address data=0;
-        if(managed_read::Read(row,0x24,state) && managed_read::Read(row,0x28,data) &&
-            managed_read::Read(data,0x18,id) && id) {
-            const auto copy=functions.clone(row,nullptr);
-            const auto item=functions.clone(data,nullptr);
-            if(copy && copy!=row && item && item!=data && Write(item,0x14,true) &&
-                Write(copy,0x24,(state&~7u)|((state&6u)?(state&6u):2u)) && Write(copy,0x28,item)) {
-                functions.barrier(copy+0x28);
-                shown=copy;
-            }
-        }
-    }
-    if(originalOperation) originalOperation(controller,shown,method);
 }
 void Equip(Address controller,Method method) {
     if(!Enabled() || !Ready()) {
@@ -188,18 +164,15 @@ bool Install(Address base,const Functions* bindings) noexcept {
         const char* failure=nullptr;
         if(!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base,entries,std::size(entries),failure)) return false;
         functions=bindings?*bindings:Functions{
-            reinterpret_cast<Address(*)(Address,Method)>(base+0x516BC24),
-            reinterpret_cast<void(*)(Address)>(base+0x33F0164),
             reinterpret_cast<void(*)(Address,unsigned*,unsigned*,Method)>(base+0x7FA505C),
             reinterpret_cast<bool(*)(Address,Method)>(base+0x7FA58A4),
             reinterpret_cast<void(*)(Address,Method)>(base+0x8CD17EC)};
-        if(!functions.clone || !functions.barrier || !functions.weaponIds || !functions.usesCamoId || !functions.refresh) return false;
+        if(!functions.weaponIds || !functions.usesCamoId || !functions.refresh) return false;
         verifiedBase=base;
     }
     struct Hook{Address rva;void* replacement;void** original;};
     const Hook hooks[]{
         {stateRva,reinterpret_cast<void*>(State),reinterpret_cast<void**>(&originalState)},
-        {operationRva,reinterpret_cast<void*>(Operation),reinterpret_cast<void**>(&originalOperation)},
         {equipRva,reinterpret_cast<void*>(Equip),reinterpret_cast<void**>(&originalEquip)},
         {unequipRva,reinterpret_cast<void*>(Unequip),reinterpret_cast<void**>(&originalUnequip)},
         {equippedRva,reinterpret_cast<void*>(Equipped),reinterpret_cast<void**>(&originalEquipped)}};

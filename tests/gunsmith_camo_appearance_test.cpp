@@ -22,15 +22,13 @@ namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(std::uintptr_t,const std::uintptr_t*,std::size_t,const char*& failure) noexcept {failure=nullptr;return true;}
 }
 extern "C" int DobbyHook(void*,void*,void** original) {*original=reinterpret_cast<void*>(0x1234);return 0;}
-Address Clone(Address,Method){return 0;}
-void Barrier(Address){}
 void Ids(Address,unsigned*,unsigned*,Method){}
 bool Used(Address,Method){return true;}
 void Refresh(Address,Method){}
 template<class T> void Put(std::array<unsigned char,256>& object,std::size_t offset,T value){std::memcpy(object.data()+offset,&value,sizeof(value));}
 template<class T> T Get(const std::array<unsigned char,256>& object,std::size_t offset){T result;std::memcpy(&result,object.data()+offset,sizeof(result));return result;}
 int main(){
-    Functions functions{Clone,Barrier,Ids,Used,Refresh};
+    Functions functions{Ids,Used,Refresh};
     Enable(true);assert(Install(0x100000,&functions));
     std::array<unsigned char,256> base{},blueprint{},peer{},source{},skin{},peerSkin{},camo{};
     WeaponConfFields fields{};fields.ID=100;fields.DefWeaponSkinID=5;Put(base,0x20,fields);

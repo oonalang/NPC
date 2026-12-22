@@ -9,8 +9,6 @@ struct Choice {
     bool active=false;
 };
 struct Functions {
-    Address (*clone)(Address,Method)=nullptr;
-    void (*barrier)(Address)=nullptr;
     void (*weaponIds)(Address,std::uint32_t*,std::uint32_t*,Method)=nullptr;
     bool (*usesCamoId)(Address,Method)=nullptr;
     void (*refresh)(Address,Method)=nullptr;

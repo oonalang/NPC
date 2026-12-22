@@ -6,8 +6,7 @@ that weapon's local choice. Existing named configs save the toggle and separate
 choices for each base weapon, including automatic startup restoration.
 
 The card state changes only its low display flags. Other native availability
-flags remain intact. The operation-button renderer receives cloned UI data and
-a cloned camo item. Actual inventory, progression and original item records
+flags remain intact. Actual inventory, progression and original camo item records
 are unchanged. Equip and Unequip are handled locally while this feature is
 active. Their native request callbacks are skipped. Disabling the feature
 restores its appearance fields and native callbacks. Reopening the camo page
@@ -29,7 +28,7 @@ ownership getter. New callbacks target longer functions and require the
 matching game library and exact instruction prefixes.
 
 Host tests cover partial installation, disabled behavior, retained native
-availability flags, source record isolation, clone failures, local Equip and
+availability flags, source record isolation, local Equip and
 Unequip without invoking native request callbacks, per-weapon effects,
 restoration and preservation of external updates. Android ARM64 compilation
 and instruction prefix checks use the available 1.6.59 library. Real Gunsmith
