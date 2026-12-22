@@ -20,6 +20,7 @@
 #include "ConfigState.h"
 #include "ConfigStorage.h"
 #include "CosmeticPreferences.h"
+#include "../Hooks/GunsmithCamos.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -37,6 +38,10 @@ bool SaveConfiguration(const std::string& filename) {
     if(filename=="_startup") return false;
     nlohmann::json config;
     config["State"] = config_state::Save();
+    config["GunsmithCamos"]["Enabled"]=gunsmith_camos::Requested();
+    config["GunsmithCamos"]["Choices"]=nlohmann::json::array();
+    for(const auto& choice:gunsmith_camos::Choices())
+        config["GunsmithCamos"]["Choices"].push_back({{"Base",choice.base},{"Weapon",choice.weapon},{"Camo",choice.camo},{"Active",choice.active}});
     const auto trigger=PhantomTrigger::GetSettings();
     config["TriggerSettings"]={{"Enabled",trigger.enabled},{"Mode",static_cast<int>(trigger.mode)},
         {"ShowDot",trigger.showDot},{"DelayMode",static_cast<int>(trigger.delayMode)},
@@ -186,6 +191,21 @@ bool LoadConfiguration(const std::string& filename) {
             trigger.showDot=stored.at("ShowDot").get<bool>();
             trigger.delayMinMs=stored.at("Min").get<int>();trigger.delayMaxMs=stored.at("Max").get<int>();
             PhantomTrigger::NormalizeDelay(trigger);
+        }
+        std::vector<gunsmith_camos::Choice> camoChoices;
+        bool camosEnabled=false;
+        if(config.contains("GunsmithCamos")) {
+            const auto& stored=config.at("GunsmithCamos");
+            camosEnabled=stored.at("Enabled").get<bool>();
+            const auto& values=stored.at("Choices");
+            if(!values.is_array() || values.size()>1000) return false;
+            std::map<unsigned,bool> bases;
+            for(const auto& value:values) {
+                gunsmith_camos::Choice choice{value.at("Base").get<unsigned>(),value.at("Weapon").get<unsigned>(),
+                    value.at("Camo").get<unsigned>(),value.at("Active").get<bool>()};
+                if(!choice.base || !choice.weapon || !choice.camo || choice.base>0x7FFFFFFFu || choice.weapon>0x7FFFFFFFu || choice.camo>0x7FFFFFFFu || (!choice.active && (choice.camo==choice.base || choice.camo==choice.weapon)) || !bases.emplace(choice.base,true).second) return false;
+                camoChoices.push_back(choice);
+            }
         }
         auto selections=sBool;
         auto weaponSelections=savedWeaponSelections;
@@ -366,6 +386,7 @@ bool LoadConfiguration(const std::string& filename) {
         if(config.contains("State")) config_state::Load(config["State"]);
         frame_rate::Publish(frame_rate::Configured(Config.Aim.FpsLevel,Config.Aim.FpsLevel1,Config.Aim.FpsLevelUltra,Config.Aim.FpsLevelUltra1));
         throwable_skins::Apply(throwables);
+        gunsmith_camos::Restore(camoChoices);gunsmith_camos::Enable(camosEnabled);
         if(config.contains("TriggerSettings")) PhantomTrigger::SetSettings(trigger);
         clearRestoredCamo=savedCamoSelection!=0 && camo==0;
         sBool=std::move(selections);savedWeaponSelections=std::move(weaponSelections);

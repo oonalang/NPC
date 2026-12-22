@@ -21,6 +21,7 @@
 #include "../Skin/Camo.h"
 #include "ThrowableTab.h"
 #include "../Core/CosmeticPreferences.h"
+#include "../Hooks/GunsmithCamos.h"
 
 extern float menu[4];
 extern char searchQuery[256];
@@ -888,10 +889,11 @@ inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = fals
         itemCount = itemData.size();
         itemType = "Weapons";
         break;
-    case 5:
+    case 5: {
         itemCount = itemData.size();
         itemType = "Camo";
         break;
+    }
     case 6:
         itemCount = snowboardData.size();
         itemType = "Snowboards";
@@ -1066,8 +1068,11 @@ case 3:
         }
         break;
 
-    case 5:
+    case 5: {
         // --- Camo Manager Tab Content ---
+        bool equippableCamos=gunsmith_camos::Requested();
+        if(custom::Checkbox("Unlock Camos",&equippableCamos)) gunsmith_camos::Enable(equippableCamos);
+        ImGui::TextUnformatted("This is client sided / pure visuals only.");
         ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "Inject Camo to Mythic/Legendary Skins");
         ImGui::Dummy(ImVec2(0, 10));
 
@@ -1089,6 +1094,7 @@ case 3:
 
         if (custom::Checkbox("Glacial Ripple Camo", &camoGlacialRipple)) { savedCamoSelection=camoGlacialRipple?7:0; RestoreCamoSelection(savedCamoSelection); }
     break;
+    }
     case 6:
         if (!snowboardData.empty()) {
             // Selected (ON) first

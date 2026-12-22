@@ -33,6 +33,7 @@
 
 #include "MainFeatureIncludes.h"
 #include "BlueprintEquipment.h"
+#include "Skin/GunsmithCamoAppearance.h"
 #include "Trigger/NativeProfile.h"
 #include "Trigger/TriggerRuntime.h"
 #include "Trigger/TriggerOverlay.h"
@@ -381,7 +382,8 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     profile_display::PublishWinStreak(Config.ProfileVisual.winStreakEnabled,
         profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount));
     if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
-        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting)) Init_Thread2();
+        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting) ||
+        (gunsmith_camos::Enabled() && !gunsmith_camos::Ready())) Init_Thread2();
     lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
@@ -417,6 +419,9 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     BlueprintEquipment::ApplyPending();
     KillDecorations::Tick();
     UpdateCamoOverride();
+    gunsmith_camo_appearance::Tick(static_cast<std::uint64_t>(savedCamoSelection) |
+        (static_cast<std::uint64_t>(Config.ExtraMenu.CamoTestMode)<<8) |
+        (static_cast<std::uint64_t>(Config.ExtraMenu.CamoTest)<<16));
     ApplyWorldVisualsRuntime();
     InstallBRClassEspConfigHook();
     ImGui::Render();
@@ -452,10 +457,11 @@ void Init_Thread2()
             if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
             const bool cpReady=!currency_display::requested.load(std::memory_order_acquire) ||
                 currency_display::Install(base);
+            const bool camosReady=!gunsmith_camos::Enabled() || gunsmith_camos::Install(base);
             const bool profileReady=!profile_display::NeedsInstall() || profile_display::Install(base);
             if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
                 (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
-                !red_wallhack::NeedsProbe() && cpReady && profileReady) break;
+                !red_wallhack::NeedsProbe() && cpReady && profileReady && camosReady) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;
