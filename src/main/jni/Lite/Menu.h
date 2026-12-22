@@ -54,6 +54,7 @@ struct View {
     const char* error = "";
     const char* profileStatus = "";
     const char* inviteStatus = "";
+    const char* copyStatus = "";
     const char* expiry = "";
     const char* plan = "";
     ImFont* titleFont = nullptr;
@@ -826,6 +827,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");
+                        lite_widgets::Checkbox("Copy No. 1",&Config.ProfileVisual.topRankEnabled);
+                        if (Config.ProfileVisual.topRankEnabled && view.copyStatus && *view.copyStatus)
+                            ImGui::TextWrapped("%s",view.copyStatus);
                         lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
                         if (Config.ProfileVisual.nameEnabled)
                             Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
