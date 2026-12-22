@@ -16,6 +16,7 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
+#include "../../Skin/ThrowableSkins.h"
 
 // Externals defined in Main.cpp
 extern float menu[4];
@@ -64,6 +65,10 @@ bool SaveConfiguration(const std::string& filename) {
     config["Aim"]["Cross"] = Config.Aim.Cross;
     config["Aim"]["size"] = Config.Aim.Cross;
 
+    config["ThrowableSkins"]["Enabled"] = throwable_skins::Enabled();
+    config["ThrowableSkins"]["Selections"] = nlohmann::json::array();
+    for(const auto& selection:throwable_skins::Selections())
+        config["ThrowableSkins"]["Selections"].push_back({{"Base",selection.first},{"Config",selection.second}});
     config["ProfileVisual"]["WinStreakEnabled"] = Config.ProfileVisual.winStreakEnabled;
     config["ProfileVisual"]["WinStreakCount"] = profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount);
     config["ProfileVisual"]["BrRankEnabled"] = Config.ProfileVisual.brRankEnabled;
@@ -158,6 +163,23 @@ bool LoadConfiguration(const std::string& filename) {
 
         nlohmann::json config;
         file >> config;
+        throwable_skins::Clear();
+        throwable_skins::SetEnabled(false);
+        if(config.contains("ThrowableSkins") && config["ThrowableSkins"].is_object()) {
+            const auto& skins=config["ThrowableSkins"];
+            throwable_skins::SetEnabled(skins.value("Enabled",false));
+            if(skins.contains("Selections") && skins["Selections"].is_array()) {
+                unsigned count=0;
+                for(const auto& entry:skins["Selections"]) {
+                    if(count++>=64) break;
+                    if(!entry.is_object()) continue;
+                    const auto base=entry.value("Base",std::int64_t{0}),id=entry.value("Config",std::int64_t{0});
+                    if(base>0 && base<=UINT32_MAX && id>0 && id<=UINT32_MAX)
+                        throwable_skins::Select(static_cast<std::uint32_t>(base),static_cast<std::uint32_t>(id));
+                }
+            }
+        }
+
 
         if (config.contains("ESPMenu")) {
             Config.ESPMenu.Box = config["ESPMenu"]["Box"].get<bool>();
