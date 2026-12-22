@@ -1,9 +1,11 @@
 # Local Gunsmith camos
 
-Enable Unlock Camos in Skins > Camo and reopen the game's Gunsmith camo page.
+Enable Equippable Camos in Skins > Blueprints or Skins > Category and reopen the game's Gunsmith camo page.
 Select a supported camo card and press the game's Equip button. Unequip removes
 that weapon's local choice. Existing named configs save the toggle and separate
 choices for each base weapon, including automatic startup restoration.
+
+The same toggle is also available in the Camo skin-library page.
 
 The card state changes only its low display flags. Other native availability
 flags remain intact. Actual inventory, progression and original camo item records

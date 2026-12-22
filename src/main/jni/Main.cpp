@@ -355,6 +355,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         savedConfigs=config_storage::List();configsChecked=now;
     }
     lite_ui::View view;
+    view.equippableCamos=gunsmith_camos::Requested();
     view.configs=&savedConfigs;
     view.authorized=authorized;view.pending=g_LoginPending;view.ready=ready;
     view.interactive=presentation.interactive;view.startup=presentation;
@@ -369,6 +370,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
+    if(actions.camosChanged) gunsmith_camos::Enable(actions.camosValue);
     std::uint64_t cpValue=0;
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);

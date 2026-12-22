@@ -47,6 +47,7 @@ struct State {
 };
 struct View {
     bool authorized = false, pending = false, ready = false, interactive = true;
+    bool equippableCamos = false;
     ImTextureID sidebarTexture = nullptr;
     ImVec2 sidebarUv0{0,1},sidebarUv1{1,0};
     lite_startup::Frame startup;
@@ -68,6 +69,7 @@ struct Actions {
     bool submit = false, paste = false, loadKey = false;
     bool saveConfig = false, loadConfig = false, retryTrigger = false;
     bool saveStartup = false;
+    bool camosChanged = false, camosValue = false;
 };
 struct Layout {
     ImVec2 size;
@@ -560,6 +562,12 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    const auto camoToggle=[&] {
+        bool enabled=view.equippableCamos;
+        if(lite_widgets::Checkbox("Equippable Camos",&enabled)) {
+            actions.camosChanged=true;actions.camosValue=enabled;
+        }
+    };
     spotify_window::Observe(state.music);
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
@@ -824,9 +832,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     else Panel("world", "World", fit(330), [] { memory_tab::Protection(); memory_tab::Camera(); });
                     break;
                 case Tab::Skins:
-                    if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
+                    if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [&] {
+                        camoToggle();
+                        memory_tab::Blueprints();
+                    });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
+                        camoToggle();
                         Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");

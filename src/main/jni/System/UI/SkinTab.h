@@ -1071,7 +1071,7 @@ case 3:
     case 5: {
         // --- Camo Manager Tab Content ---
         bool equippableCamos=gunsmith_camos::Requested();
-        if(custom::Checkbox("Unlock Camos",&equippableCamos)) gunsmith_camos::Enable(equippableCamos);
+        if(custom::Checkbox("Equippable Camos",&equippableCamos)) gunsmith_camos::Enable(equippableCamos);
         ImGui::TextUnformatted("This is client sided / pure visuals only.");
         ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "Inject Camo to Mythic/Legendary Skins");
         ImGui::Dummy(ImVec2(0, 10));
