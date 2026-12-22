@@ -22,9 +22,23 @@ inline void Music() {
     }
     const auto snapshot = music_player::GetSnapshot();
     const auto& player = *snapshot;
-    static const char* sources[]{"Local","Cloud"};
+    static const char* sources[]{"Local","Cloud","Spotify"};
     ImGui::TextUnformatted("Source");
-    if (custom::Combo("##source",&source,sources,2)) music_player::SetDriveMode(source==1);
+    if (custom::Combo("##source",&source,sources,3)) {
+        music_player::Stop();
+        spotify_window::Close();
+        if (source < 2) music_player::SetDriveMode(source==1);
+    }
+    if (source == 2) {
+        const float half = (ImGui::GetContentRegionAvail().x-4.f)*.5f;
+        if (lite_widgets::Button("Open window",{half,28.f*lite_widgets::scale})) spotify_window::Open();
+        ImGui::SameLine(0,4);
+        if (lite_widgets::Button("Close window",{half,28.f*lite_widgets::scale})) spotify_window::Close();
+        if (lite_widgets::Button("Open Spotify",{0,28.f*lite_widgets::scale})) spotify_window::OpenExternal();
+        ImGui::TextWrapped("%s",spotify_window::Status().c_str());
+        ImGui::TextWrapped("Login stays on this device. Spotify controls playback availability.");
+        return;
+    }
     lite_ui::Input(source ? "Cloud folder" : "Music folder", source ? cloud : folder, sizeof(folder));
     const float half = (ImGui::GetContentRegionAvail().x-4.f)*.5f;
     if (lite_widgets::Button("Paste",{half,28.f*lite_widgets::scale})) {
