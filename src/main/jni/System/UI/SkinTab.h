@@ -39,13 +39,20 @@ static std::string activeInputID = "";
 inline void ApplyWeaponSkin(const itemInfo& getitem) {
     savedWeaponSelections[std::to_string(getitem.WeaponConf[0])]=getitem.itemName;
 
+                const auto weaponConfs = SnapshotInstances(weaponConfInstance);
+                const auto itemInvs = SnapshotInstances(itemInventoryInstance);
+                const auto weaponExtras = SnapshotInstances(weaponExtraInstance);
+                const auto weaponAssets = SnapshotInstances(weaponAssetGroupInstance);
+                const auto itemResources = SnapshotInstances(itemResourceConfigInstance);
+                const auto weaponFires = SnapshotInstances(weaponFireEffectInstance);
+
                 int baseID = getitem.WeaponConf[0];
                 int extraID = getitem.WeaponExtra[0];
                 int skinID = getitem.WeaponConf[2];
                 int itemID = getitem.Item2Inventory[0];
                 int lootID = getitem.Item2Inventory[3];
                 void* selectedName=nullptr;
-                for(auto* conf:weaponConfInstance) {
+                for(auto* conf:weaponConfs) {
                     if(!conf) continue;
                     const auto* fields=reinterpret_cast<const WeaponConfFields*>(static_cast<const unsigned char*>(conf)+0x20);
                     if(fields->ID==static_cast<uint32_t>(skinID)) {selectedName=fields->LOCID_Name;break;}
@@ -54,7 +61,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                     {baseID, extraID, skinID, itemID, lootID},
                     getitem.mythicAttach);
                 InstallMythicAttachmentRuntimeFresh(m_unity);
-                for (auto item : itemInventoryInstance)
+                for (auto item : itemInvs)
                 {
                     if (!item)
                         continue;
@@ -65,7 +72,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         item2Fields->WeaponIconID = getitem.Item2Inventory[2];
                     }
                 }
-                for (auto conf : weaponConfInstance)
+                for (auto conf : weaponConfs)
                 {
                     if (!conf)
                         continue;
@@ -107,7 +114,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                     activeKillEffects[itemID] = getitem.WeaponExtra[4];
                     activeKillEffects[lootID] = getitem.WeaponExtra[4];
                 }
-                for (auto extra : weaponExtraInstance)
+                for (auto extra : weaponExtras)
                 {
                     if (!extra)
                         continue;
@@ -130,7 +137,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         weaponextraFields->DefaultKillEffectId = getitem.WeaponExtra[4];
                     }
                 }
-                for (auto asset : weaponAssetGroupInstance)
+                for (auto asset : weaponAssets)
                 {
                     if (!asset)
                         continue;
@@ -143,7 +150,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                         }
                     }
                 }
-                for (auto itemResource : itemResourceConfigInstance)
+                for (auto itemResource : itemResources)
                 {
                     if (!itemResource)
                         continue;
@@ -207,7 +214,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
                 }
 
                 int fireEffectID = 0;
-                for (auto asset : weaponAssetGroupInstance)
+                for (auto asset : weaponAssets)
                 {
                     if (!asset)
                         continue;
@@ -221,7 +228,7 @@ inline void ApplyWeaponSkin(const itemInfo& getitem) {
 
                 if (fireEffectID > 0)
                 {
-                    for (auto fireConf : weaponFireEffectInstance)
+                    for (auto fireConf : weaponFires)
                     {
                         if (!fireConf)
                             continue;
@@ -441,10 +448,14 @@ inline void RestoreCharacterSelection(const charInfo& getchar) {
                         pair.second = false;
                 }
 
-                if (!CharacterModelConfigInstance.empty() &&
-                    !itemResourceConfigInstance.empty() &&
-                    !RoleConfConfigInstance.empty() &&
-                    !RolePackConfConfigInstance.empty()) {
+                const auto charModels = SnapshotInstances(CharacterModelConfigInstance);
+                const auto charItems = SnapshotInstances(itemResourceConfigInstance);
+                const auto charRoles = SnapshotInstances(RoleConfConfigInstance);
+                const auto charPacks = SnapshotInstances(RolePackConfConfigInstance);
+                if (!charModels.empty() &&
+                    !charItems.empty() &&
+                    !charRoles.empty() &&
+                    !charPacks.empty()) {
 
                     const auto* target = SelectedTargetCharacter();
                     if (!target) return;
@@ -455,7 +466,7 @@ inline void RestoreCharacterSelection(const charInfo& getchar) {
                     int selRoleID = target->roleID;
                     int selPackID = target->rolepackID;
 
-                    for (auto charModel : CharacterModelConfigInstance) {
+                    for (auto charModel : charModels) {
 
                         if (!charModel)
                             continue;
@@ -481,7 +492,7 @@ inline void RestoreCharacterSelection(const charInfo& getchar) {
                     }
 
                     // ITEM RESOURCE
-                    for (auto itemRes : itemResourceConfigInstance) {
+                    for (auto itemRes : charItems) {
 
                         if (!itemRes)
                             continue;
@@ -501,7 +512,7 @@ inline void RestoreCharacterSelection(const charInfo& getchar) {
                         }
                     }
 
-                    for (auto roles : RoleConfConfigInstance) {
+                    for (auto roles : charRoles) {
 
                         if (!roles)
                             continue;
@@ -522,7 +533,7 @@ inline void RestoreCharacterSelection(const charInfo& getchar) {
                         }
                     }
 
-                    for (auto pack : RolePackConfConfigInstance) {
+                    for (auto pack : charPacks) {
 
                         if (!pack)
                             continue;
@@ -551,7 +562,11 @@ inline void RestoreWatchSelection(const watcher& w) {
                        ? 710001101
                        : target->traitor1p;
 
-            for (auto m : CharacterModelConfigInstance) {
+            const auto charModels = SnapshotInstances(CharacterModelConfigInstance);
+            for (auto m : charModels) {
+
+                if (!m)
+                    continue;
 
                 auto* cf = (CharacterModelFields*)((uintptr_t)m + 0x10);
 
@@ -564,7 +579,11 @@ inline void RestoreWatchSelection(const watcher& w) {
         }
 inline void RestoreDeadboxSelection(const deadbox& d) {
 
-            for (auto db : BRDeadboxSkinConfigInstance) {
+            const auto deadboxes = SnapshotInstances(BRDeadboxSkinConfigInstance);
+            for (auto db : deadboxes) {
+
+                if (!db)
+                    continue;
 
                 auto* df = (BRDeadboxSkinFields*)((uintptr_t)db + 0x10);
 
@@ -581,7 +600,11 @@ inline void RestoreDeadboxSelection(const deadbox& d) {
         }
 inline void RestorePlaneSelection(const planeID& p) {
 
-            for (auto pl : BRDropPlaneSkinConfigInstance) {
+            const auto planes = SnapshotInstances(BRDropPlaneSkinConfigInstance);
+            for (auto pl : planes) {
+
+                if (!pl)
+                    continue;
 
                 auto* dpf = (BRDropPlaneSkinFields*)((uintptr_t)pl + 0x10);
 
@@ -605,7 +628,9 @@ inline void RestorePlaneSelection(const planeID& p) {
     #define ID_AETHER_CRYSTAL 0x1D37F77D
     #define ID_GLACIAL_RIPPLE 0x1D37F77F
 
-inline void RestoreCamoSelection(int selection) { switch(selection) {
+inline void RestoreCamoSelection(int selection) {
+    const auto weaponConfs = SnapshotInstances(weaponConfInstance);
+    switch(selection) {
 case 0: {
 
 
@@ -615,7 +640,7 @@ case 0: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) weaponconfFields->DefWeaponSkinID = 0;
@@ -627,7 +652,7 @@ case 1: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -641,7 +666,7 @@ case 2: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -655,7 +680,7 @@ case 3: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -669,7 +694,7 @@ case 4: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -683,7 +708,7 @@ case 5: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -697,7 +722,7 @@ case 6: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -711,7 +736,7 @@ case 7: {
 
                 for (const auto& getitem : itemData) {
                     if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
+                        for (auto conf : weaponConfs) {
                             if (!conf) continue;
                             weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
                             if (weaponconfFields->ID == getitem.WeaponConf[2]) {
@@ -758,6 +783,7 @@ inline void RestoreCosmeticPreferences() {
 }
 
 inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = false) {
+    std::lock_guard<std::mutex> catalogLock(cosmeticCatalogMutex);
 
     // --- Camo States ---
     bool camoOff = savedCamoSelection==0;

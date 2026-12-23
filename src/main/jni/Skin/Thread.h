@@ -169,6 +169,12 @@ VehicleItemConfCtor orig_VehicleItemConfCtor = nullptr;
 
 std::mutex g_dataMutex;
 
+template <typename T>
+inline std::vector<T> SnapshotInstances(const std::vector<T>& source) {
+    std::lock_guard<std::mutex> lock(g_dataMutex);
+    return source;
+}
+
 void my_Item2InventoryCtor(void* instance) {
     orig_Item2InventoryCtor(instance);
     if (instance) {
@@ -947,7 +953,7 @@ void LoadWeaponSkins() {
         if (!Tools::IsPtrValid(mythicsightFields)) continue;
         auto* equipArray = *(Array<int>**)((uintptr_t)sight + 0x38);
         if (equipArray && Tools::IsPtrValid(equipArray) && equipArray->getLength() > 0) {
-            int lastIndex = equipArray->getLength();
+            int lastIndex = equipArray->getLength() - 1;
             int weaponID = equipArray->m_Items[lastIndex];
             int sightID = *(int*)((uintptr_t)sight + 0x14);
             mythicSightByWeapon[weaponID] = sightID;
@@ -960,11 +966,11 @@ void LoadWeaponSkins() {
         if (!Tools::IsPtrValid(killeffectFields)) continue;
         auto* equipArray = *(Array<int>**)((uintptr_t)kill + 0x90);
         if (equipArray && Tools::IsPtrValid(equipArray) && equipArray->getLength() > 0) {
-            int lastIndex = equipArray->getLength();
+            int lastIndex = equipArray->getLength() - 1;
             int weaponID = equipArray->m_Items[lastIndex];
             auto* realAssetIDs = *(Array<int>**)((uintptr_t)kill + 0x10);
             if (realAssetIDs && Tools::IsPtrValid(realAssetIDs) && realAssetIDs->getLength() > 0) {
-                int lastAssetIndex = realAssetIDs->getLength();
+                int lastAssetIndex = realAssetIDs->getLength() - 1;
                 int lastAssetID = realAssetIDs->m_Items[lastAssetIndex];
                 killEffectByWeapon[weaponID] = lastAssetID;
             }
@@ -1206,7 +1212,8 @@ inline void* FindVehicleSkinConfigById(int skinId) {
     auto exact = activeVehicleSkinConfs.find(skinId);
     if (exact != activeVehicleSkinConfs.end() && SkinPtr(exact->second))
         return exact->second;
-    for (void* skin : vehicleSkinConfigInstance) {
+    const auto vehicleSkins = SnapshotInstances(vehicleSkinConfigInstance);
+    for (void* skin : vehicleSkins) {
         if (!SkinPtr(skin)) continue;
         auto* fields = (VehicleSkinConfFields*)((uintptr_t)skin + 0x10);
         if (SkinPtr(fields) && (int)fields->ID == skinId)
