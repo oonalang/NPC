@@ -10,7 +10,6 @@
 #include "FileUtils.h"
 #include "Hacks/Hacks.h"
 #include "../../BlueprintTierFilter.h"
-#include "../../Lite/ProfileVisual.h"
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
@@ -27,18 +26,8 @@ void LoadConfig() {
     }
 
     throwable_skins::Settings throwables;
-    Config.ProfileVisual.winStreakEnabled=false;
-    std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
-    Config.ProfileVisual.copyMode=-1;
-    Config.ProfileVisual.copyPlayer=0;
-    Config.ProfileVisual.copyRank=0;
-    Config.ProfileVisual.copyLevel=0;
-    Config.ProfileVisual.copyPoints=0;
-    Config.ProfileVisual.copyName[0]=0;
     Config.ExtraMenu.CamoTest=false;
     Config.ExtraMenu.CamoTestMode=1;
-    bool splitRanks=false, mpEnabled=false, brEnabled=false;
-    int overlayMode=0, mpPoints=10000, brPoints=10000;
     std::string line;
     TriggerDotStyle::Appearance loadedCrosshair{};
     bool hasCrosshair=false,hasCrosshairToggle=false,crosshairToggle=false;
@@ -96,26 +85,6 @@ void LoadConfig() {
             if(throwable_skins::ParseId(key.substr(sizeof("ThrowableSkins.Selection.")-1),base) && throwable_skins::ParseId(valueStr,id))
                 throwables.selections.emplace_back(base,id);
         }
-        else if (key == "ProfileVisual.WinStreakEnabled") Config.ProfileVisual.winStreakEnabled=(valueStr=="1");
-        else if (key == "ProfileVisual.WinStreakCount")
-            std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
-                std::max(1,profile_visual::ParsePoints(valueStr.c_str())));
-        else if (key == "ProfileVisual.RankEnabled") mpEnabled = (valueStr == "1");
-        else if (key == "ProfileVisual.BrRankEnabled") {splitRanks=true; brEnabled=(valueStr=="1");}
-        else if (key == "ProfileVisual.BrRankPoints") brPoints=profile_visual::ParsePoints(valueStr.c_str());
-        else if (key == "ProfileVisual.LevelEnabled") Config.ProfileVisual.levelEnabled = (valueStr == "1");
-        else if (key == "ProfileVisual.RankTier") Config.ProfileVisual.rankTier = profile_visual::ClampTier(std::stoi(valueStr));
-        else if (key == "ProfileVisual.RankMode") overlayMode = profile_visual::ClampMode(std::stoi(valueStr));
-        else if (key == "ProfileVisual.Level") Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(std::stof(valueStr)));
-        else if (key == "ProfileVisual.NameEnabled") Config.ProfileVisual.nameEnabled = (valueStr == "1");
-        else if (key == "ProfileVisual.RankPoints") mpPoints=profile_visual::ParsePoints(valueStr.c_str());
-        else if (key == "ProfileVisual.DisplayNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.displayName);
-        else if (key == "ProfileVisual.CopyMode") Config.ProfileVisual.copyMode = std::stoi(valueStr);
-        else if (key == "ProfileVisual.CopyPlayer") Config.ProfileVisual.copyPlayer = static_cast<unsigned long long>(std::stoull(valueStr));
-        else if (key == "ProfileVisual.CopyRank") Config.ProfileVisual.copyRank = std::stoi(valueStr);
-        else if (key == "ProfileVisual.CopyLevel") Config.ProfileVisual.copyLevel = std::stoi(valueStr);
-        else if (key == "ProfileVisual.CopyPoints") Config.ProfileVisual.copyPoints = profile_visual::ParsePoints(valueStr.c_str());
-        else if (key == "ProfileVisual.CopyNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.copyName);
         else if (key == "ExtraMenu.Kinetic") Config.ExtraMenu.Kinetic = (valueStr == "1");
         else if (key == "ExtraMenu.Recoil") Config.ExtraMenu.Recoil = (valueStr == "1");
         else if (key == "ExtraMenu.Spread") Config.ExtraMenu.Spread = (valueStr == "1");
@@ -175,18 +144,6 @@ void LoadConfig() {
     }
     file.close();
     throwable_skins::Apply(throwables);
-    profile_visual::LoadRanks(Config.ProfileVisual,mpEnabled,overlayMode,mpPoints,splitRanks,brEnabled,brPoints);
-    if(Config.ProfileVisual.copyMode!=0 && Config.ProfileVisual.copyMode!=1) {
-        Config.ProfileVisual.copyMode=-1;
-        Config.ProfileVisual.copyPlayer=0;
-        Config.ProfileVisual.copyRank=0;
-        Config.ProfileVisual.copyLevel=0;
-        Config.ProfileVisual.copyPoints=0;
-        Config.ProfileVisual.copyName[0]=0;
-    }
-    Config.ProfileVisual.copyRank=std::clamp(Config.ProfileVisual.copyRank,0,100);
-    Config.ProfileVisual.copyLevel=profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel));
-    Config.ProfileVisual.copyPoints=profile_visual::ClampPoints(Config.ProfileVisual.copyPoints);
     Config.ExtraMenu.CamoTestMode=std::clamp(Config.ExtraMenu.CamoTestMode,1,10);
     if(hasCrosshair) TriggerDotStyle::appearance=loadedCrosshair;
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
@@ -247,24 +204,6 @@ void SaveConfig() {
     file << "ThrowableSkins.Enabled " << throwable_skins::Enabled() << "\n";
     for(const auto& selection:throwable_skins::Selections())
         file << "ThrowableSkins.Selection." << selection.first << " " << selection.second << "\n";
-    file << "ProfileVisual.WinStreakEnabled " << Config.ProfileVisual.winStreakEnabled << "\n";
-    file << "ProfileVisual.WinStreakCount " << profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount) << "\n";
-    file << "ProfileVisual.BrRankEnabled " << Config.ProfileVisual.brRankEnabled << "\n";
-    file << "ProfileVisual.BrRankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints) << "\n";
-    file << "ProfileVisual.RankEnabled " << Config.ProfileVisual.rankEnabled << "\n";
-    file << "ProfileVisual.LevelEnabled " << Config.ProfileVisual.levelEnabled << "\n";
-    file << "ProfileVisual.RankTier " << profile_visual::ClampTier(Config.ProfileVisual.rankTier) << "\n";
-    file << "ProfileVisual.RankMode " << profile_visual::ClampMode(Config.ProfileVisual.rankMode) << "\n";
-    file << "ProfileVisual.Level " << profile_visual::ClampLevel(Config.ProfileVisual.level) << "\n";
-    file << "ProfileVisual.NameEnabled " << Config.ProfileVisual.nameEnabled << "\n";
-    file << "ProfileVisual.RankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.rankPoints) << "\n";
-    file << "ProfileVisual.DisplayNameHex " << profile_visual::EncodeName(Config.ProfileVisual.displayName) << "\n";
-    file << "ProfileVisual.CopyMode " << Config.ProfileVisual.copyMode << "\n";
-    file << "ProfileVisual.CopyPlayer " << Config.ProfileVisual.copyPlayer << "\n";
-    file << "ProfileVisual.CopyRank " << std::clamp(Config.ProfileVisual.copyRank,0,100) << "\n";
-    file << "ProfileVisual.CopyLevel " << profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel)) << "\n";
-    file << "ProfileVisual.CopyPoints " << profile_visual::ClampPoints(Config.ProfileVisual.copyPoints) << "\n";
-    file << "ProfileVisual.CopyNameHex " << profile_visual::EncodeName(Config.ProfileVisual.copyName) << "\n";
     file << "ExtraMenu.Kinetic " << Config.ExtraMenu.Kinetic << "\n";
     file << "ExtraMenu.Recoil " << Config.ExtraMenu.Recoil << "\n";
     file << "ExtraMenu.Spread " << Config.ExtraMenu.Spread << "\n";

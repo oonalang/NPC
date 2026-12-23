@@ -454,17 +454,18 @@ void ValidateCamoToggleVisibility() {
     auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
     view.ready=view.authorized=view.interactive=true;view.startup={};
     io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
-    for(int section=0;section<2;++section) {
-        state={};state.tab=lite_ui::Tab::Skins;state.section=section;
-        view.equippableCamos=false;Frame();Frame();
-        auto* panel=Find(section==0?"/blueprints_":"/category_");assert(panel);
-        const auto position=panel->DC.CursorStartPos+ImVec2(50,50);
-        Tap(position);assert(view.equippableCamos);
-        Tap(position);assert(!view.equippableCamos);
-    }
+    state={};state.tab=lite_ui::Tab::Skins;state.section=0;
+    view.equippableCamos=false;Frame();Frame();
+    auto* panel=Find("/blueprints_");assert(panel);
+    const auto position=panel->DC.CursorStartPos+ImVec2(50,50);
+    Tap(position);assert(view.equippableCamos);
+    Tap(position);assert(!view.equippableCamos);
+    state={};state.tab=lite_ui::Tab::Skins;state.section=1;
+    Frame();Frame();
+    assert(Find("/category_"));assert(!view.equippableCamos);
     io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);
     state={};Frame();Frame();
-    std::puts("Equippable Camos is visible and toggles from both Skins Blueprints and Category pages");
+    std::puts("Equippable Camos toggles from Skins Blueprints; Category page keeps only the skin category dropdown");
 }
 void ValidateLogoVideo() {
     assert(lite_logo::Frame(0., false) == 0);

@@ -5,7 +5,6 @@
 ///--date 2026-11-06
 #pragma once
 #include "KillDecorations.h"
-#include "../System/Hooks/ProfileInvite.h"
 #include "ThrowableSkins.h"
 std::unordered_map<std::string, bool> sBool;
 std::unordered_map<int, int> activeKillEffects;
@@ -1438,7 +1437,6 @@ void Skins_Thread()
     
     while (true)
     {
-        profile_invite::Install(static_cast<std::uintptr_t>(m_unity));
         throwable_skins::Install(static_cast<std::uintptr_t>(m_unity));
         throwable_skins::Refresh();
         KillDecorations::InstallCollectors(m_unity);

@@ -8,9 +8,6 @@
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
 #include "../System/Audio/SpotifyWindow.h"
-#include "ProfileVisual.h"
-#include "../System/Hooks/ProfileCopy.h"
-#include "../System/Hooks/CurrencyDisplay.h"
 #include "../System/Hooks/FrameRate.h"
 #include "../System/Hooks/RedWallhack.h"
 #include "../Trigger/TriggerRuntime.h"
@@ -30,8 +27,6 @@ struct State {
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
     bool menuEffects = true;
-    bool copyOpen = false;
-    char copySearch[40]{};
     float zoom = 1.f;
     float resizeZoom = 1.f;
     ImVec2 resizeDisplay{};
@@ -58,8 +53,6 @@ struct View {
     std::uint64_t uptime = 0;
     const char* error = "";
     const std::vector<std::string>* configs=nullptr;
-    const char* profileStatus = "";
-    const char* inviteStatus = "";
     const char* expiry = "";
     const char* plan = "";
     ImFont* titleFont = nullptr;
@@ -220,126 +213,6 @@ inline void Input(const char* label, char* buffer, std::size_t capacity, ImGuiIn
         keyboard = true;
     }
     ImGui::PopID();
-}
-
-inline bool CopyContains(const char* text, const char* query) {
-    if (!query || !*query) return true;
-    if (!text) return false;
-    const auto fold = [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; };
-    for (const char* at = text; *at; ++at) {
-        const char* left = at;
-        const char* right = query;
-        while (*left && *right && fold(*left) == fold(*right)) { ++left; ++right; }
-        if (!*right) return true;
-    }
-    return false;
-}
-
-inline void CopyProfileControl(State& state) {
-    auto& profile = Config.ProfileVisual;
-    const float scale = lite_widgets::scale;
-    const bool active = profile.copyMode >= 0 && profile.copyMode <= 1;
-    char summary[72]{};
-    if (active)
-        std::snprintf(summary, sizeof(summary), "Copy: %s #%d  %s",
-            profile.copyMode == 0 ? "MP" : "BR", profile.copyRank,
-            profile.copyName[0] ? profile.copyName : "Unknown");
-    else
-        std::snprintf(summary, sizeof(summary), "Copy player profile: Off");
-    ImGui::TextUnformatted("Copy player profile");
-    if (lite_widgets::Button(summary, {0.f, 38.f * scale}, state.copyOpen)) {
-        state.copyOpen = !state.copyOpen;
-        if (!state.copyOpen && editBuffer == state.copySearch) {
-            keyboard = false;
-            editBuffer = nullptr;
-            editCapacity = 0;
-        }
-    }
-    if (!state.copyOpen) {
-        if (active)
-            ImGui::TextWrapped("Showing %s #%d as you on this phone only. Replaces the name, level and ranks below.",
-                profile.copyMode == 0 ? "MP" : "BR", profile.copyRank);
-        return;
-    }
-    Input("Search players", state.copySearch, sizeof(state.copySearch));
-    profile_copy::Catalog catalog;
-    profile_copy::Snapshot(catalog);
-    int visible = 0, sections = 0;
-    for (int mode = 0; mode < 2; ++mode) {
-        int matches = 0;
-        for (int index = 0; index < catalog.counts[mode]; ++index)
-            if (CopyContains(catalog.entries[mode][index].name, state.copySearch)) ++matches;
-        if (matches > 0) { visible += matches; ++sections; }
-    }
-    const float listHeight = ImClamp((1 + visible + sections) * 30.f * scale + 26.f * scale,
-        46.f * scale, 190.f * scale);
-    if (lite_widgets::BeginPanel("copy_players", {0.f, listHeight}, 0, "")) {
-        auto* draw = ImGui::GetWindowDrawList();
-        const auto close = [&]() {
-            state.copyOpen = false;
-            if (editBuffer == state.copySearch) {
-                keyboard = false;
-                editBuffer = nullptr;
-                editCapacity = 0;
-            }
-        };
-        const auto row = [&](const char* label, bool selected, int id) {
-            ImGui::PushID(id);
-            const bool pressed = lite_widgets::Tap(ImGui::InvisibleButton("##copy_row",
-                {ImMax(1.f, ImGui::GetContentRegionAvail().x), 30.f * scale}));
-            const bool hovered = ImGui::IsItemHovered();
-            const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-            if (selected || hovered)
-                lite_ultima::Surface(draw, rect, selected ? Comic::GetTheme().accent_soft : lite_colors::Rail,
-                    selected || hovered ? lite_colors::Accent : lite_colors::CardBorder, scale);
-            lite_ultima::TextLine(draw, {rect.Min + ImVec2(8.f * scale, 0.f), rect.Max - ImVec2(6.f * scale, 0.f)},
-                label, 12.f * scale, selected ? lite_colors::TextBright : lite_colors::Text, 0.f);
-            ImGui::PopID();
-            return pressed;
-        };
-        if (row("Off - use my own profile", !active, 0)) {
-            profile.copyMode = -1;
-            profile.copyPlayer = 0;
-            profile.copyRank = 0;
-            profile.copyLevel = 0;
-            profile.copyPoints = 0;
-            profile.copyName[0] = 0;
-            close();
-        }
-        bool printed = false;
-        for (int mode = 0; mode < 2; ++mode) {
-            bool header = false;
-            for (int index = 0; index < catalog.counts[mode]; ++index) {
-                const auto& entry = catalog.entries[mode][index];
-                if (!CopyContains(entry.name, state.copySearch)) continue;
-                if (!header) {
-                    if (printed) ImGui::Dummy({0.f, 4.f * scale});
-                    ImGui::TextDisabled("%s", mode == 0 ? "MULTIPLAYER" : "BATTLE ROYALE");
-                    header = true;
-                    printed = true;
-                }
-                char label[80]{};
-                std::snprintf(label, sizeof(label), "#%d  %s", entry.rank,
-                    entry.name[0] ? entry.name : "Unknown");
-                const bool selected = profile.copyMode == mode && profile.copyPlayer == entry.player;
-                if (row(label, selected, 1 + mode * 1000 + index)) {
-                    profile.copyMode = mode;
-                    profile.copyPlayer = entry.player;
-                    profile.copyRank = entry.rank;
-                    profile.copyLevel = static_cast<int>(entry.level);
-                    profile.copyPoints = entry.points;
-                    std::snprintf(profile.copyName, sizeof(profile.copyName), "%s", entry.name);
-                    close();
-                    break;
-                }
-            }
-        }
-        if (catalog.counts[0] == 0 || catalog.counts[1] == 0)
-            ImGui::TextWrapped("Open the leaderboard's Server tab once in MP and BR to load the top 100 players.");
-        if (visible == 0 && (catalog.counts[0] > 0 || catalog.counts[1] > 0))
-            ImGui::TextWrapped("No player matches that search.");
-    }
-    lite_widgets::EndPanel();
 }
 
 inline void Theme() {
@@ -960,35 +833,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
                         static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
-                        camoToggle();
                         Combo("Skin category",state.skinCategory,categories,8);
-                        ImGui::Separator();
-                        ImGui::TextWrapped("This is client sided / pure visuals only.");
-                        CopyProfileControl(state);
-                        ImGui::Separator();
-                        lite_widgets::Checkbox("Display name",&Config.ProfileVisual.nameEnabled);
-                        if (Config.ProfileVisual.nameEnabled)
-                            Input("Custom name",Config.ProfileVisual.displayName,sizeof(Config.ProfileVisual.displayName));
-                        auto& profile = Config.ProfileVisual;
-                        lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
-                        if (profile.rankEnabled)
-                            Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
-                        if (profile.rankEnabled && view.inviteStatus && *view.inviteStatus)
-                            ImGui::TextWrapped("%s",view.inviteStatus);
-                        lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
-                        if (profile.brRankEnabled)
-                            Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);
-                        lite_widgets::Checkbox("Win streak",&profile.winStreakEnabled);
-                        if (profile.winStreakEnabled)
-                            Input("Wins",profile.winStreakCount,sizeof(profile.winStreakCount),
-                                  ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
-                        lite_widgets::Checkbox("Level display",&Config.ProfileVisual.levelEnabled);
-                        if (Config.ProfileVisual.levelEnabled)
-                            lite_widgets::SliderFloat("Shown level",&Config.ProfileVisual.level,1.f,500.f,"%.0f");
-                        Config.ProfileVisual.level=static_cast<float>(profile_visual::ClampLevel(Config.ProfileVisual.level));
-                        ImGui::Separator();
-                        Input("CP value",Config.ProfileVisual.cpAmount,sizeof(Config.ProfileVisual.cpAmount),
-                              ImGuiInputTextFlags_CharsDecimal|ImGuiInputTextFlags_CharsNoBlank);
                     });
                     else Panel("skin library", "Skin library", cardHeight, [&] {
                         if(view.skins) view.skins(state.skinCategory);

@@ -40,10 +40,6 @@
 #include "CaptureOverlay/HideRecord.h"
 #include "Lite/Fonts.h"
 #include "Lite/Menu.h"
-#include "System/Hooks/CurrencyDisplay.h"
-#include "System/Hooks/ProfileDisplay.h"
-#include "System/Hooks/ProfileRank.h"
-#include "Lite/ProfileVisual.h"
 #include "Lite/NativeBackend.h"
 #include "Lite/FrostedSidebar.h"
 #include "Lite/TouchInput.h"
@@ -107,7 +103,6 @@ using namespace std;
 
 #include <Substrate/SubstrateHook.h>
 #include <Substrate/CydiaSubstrate.h>
-#include "System/Hooks/ProfileInvite.h"
 
 ImFont* F50 = nullptr;
 ImFont* F107 = nullptr;
@@ -363,32 +358,12 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.preparation=stage/3.f;view.fps=fps;
     view.uptime=static_cast<std::uint64_t>(std::chrono::duration<double>(now-appStartTime).count());
     view.error=err.c_str();view.expiry=expiry;
-    view.profileStatus=profile_display::StatusText();
-    view.inviteStatus=profile_invite::StatusText();
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
     if(actions.camosChanged) gunsmith_camos::Enable(actions.camosValue);
-    std::uint64_t cpValue=0;
-    const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
-        currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
-    currency_display::Publish(cpRequested,cpValue);
-    auto& visual=Config.ProfileVisual;
-    const bool copied=features && visual.copyMode>=0 && visual.copyMode<=1;
-    profile_copy::Publish(features, visual.copyMode, visual.copyRank, visual.copyPlayer);
-    profile_display::Publish(copied || visual.rankEnabled,
-        copied ? profile_visual::ClampPoints(visual.copyPoints) : profile_visual::ParsePoints(visual.rankPoints),
-        copied || visual.brRankEnabled,
-        copied ? profile_visual::ClampPoints(visual.copyPoints) : profile_visual::ParsePoints(visual.brRankPoints),
-        copied || visual.levelEnabled,
-        profile_visual::ClampLevel(copied ? static_cast<float>(visual.copyLevel) : visual.level),
-        copied || visual.nameEnabled,copied ? visual.copyName : visual.displayName);
-    profile_display::PublishWinStreak(visual.winStreakEnabled,
-        profile_visual::ParsePoints(visual.winStreakCount));
-    if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
-        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting) ||
-        (gunsmith_camos::Enabled() && !gunsmith_camos::Ready())) Init_Thread2();
+    if(gunsmith_camos::Enabled() && !gunsmith_camos::Ready()) Init_Thread2();
     lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
@@ -460,13 +435,10 @@ void Init_Thread2()
             pickup::Install(base,install);
             if(hitbox::Read().enabled) hitbox::Install(base,install);
             if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
-            const bool cpReady=!currency_display::requested.load(std::memory_order_acquire) ||
-                currency_display::Install(base);
             const bool camosReady=!gunsmith_camos::Enabled() || gunsmith_camos::Install(base);
-            const bool profileReady=!profile_display::NeedsInstall() || profile_display::Install(base);
             if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
                 (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
-                !red_wallhack::NeedsProbe() && cpReady && profileReady && camosReady) break;
+                !red_wallhack::NeedsProbe() && camosReady) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;

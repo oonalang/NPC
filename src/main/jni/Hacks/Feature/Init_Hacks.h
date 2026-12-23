@@ -255,29 +255,6 @@ sColorsESPBOT sColorsESPBOT{0};
     };
     sExtraMenu ExtraMenu{0};
 
-    struct sProfileVisual {
-        bool rankEnabled = false;
-        bool brRankEnabled = false;
-        char brRankPoints[12] = "10000";
-        bool winStreakEnabled = false;
-        char winStreakCount[8] = "1";
-        bool levelEnabled = false;
-        int rankTier = 6;
-        int rankMode = 0;
-        float level = 350.f;
-        bool nameEnabled = false;
-        char rankPoints[12] = "10000";
-        char displayName[40] = "PLAYER";
-        char cpAmount[21]{};
-        int copyMode = -1;
-        unsigned long long copyPlayer = 0;
-        int copyRank = 0;
-        int copyLevel = 0;
-        int copyPoints = 0;
-        char copyName[40]{};
-    };
-    sProfileVisual ProfileVisual{};
-
 	struct sColorsESP {
 	
         float *Vehicle;

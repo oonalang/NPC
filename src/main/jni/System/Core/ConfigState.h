@@ -111,13 +111,6 @@ inline nlohmann::json Save() {
     state["ExtraMenu"]["TPB"] = Config.ExtraMenu.TPB;
     state["ExtraMenu"]["CamoTest"] = Config.ExtraMenu.CamoTest;
     state["ExtraMenu"]["CamoTestMode"] = Config.ExtraMenu.CamoTestMode;
-    state["ProfileCopy"]["Mode"] = Config.ProfileVisual.copyMode;
-    state["ProfileCopy"]["Player"] = Config.ProfileVisual.copyPlayer;
-    state["ProfileCopy"]["Rank"] = Config.ProfileVisual.copyRank;
-    state["ProfileCopy"]["Level"] = Config.ProfileVisual.copyLevel;
-    state["ProfileCopy"]["Points"] = Config.ProfileVisual.copyPoints;
-    state["ProfileCopy"]["Name"] = std::string(Config.ProfileVisual.copyName);
-    state["CP"] = std::string(Config.ProfileVisual.cpAmount);
     return state;
 }
 inline void Load(const nlohmann::json& state) {
@@ -496,45 +489,6 @@ inline void Load(const nlohmann::json& state) {
         const auto value=state["ExtraMenu"]["CamoTestMode"].get<double>();
         if(!std::isfinite(value) || value < -2147483648.0 || value > 2147483647.0) throw std::runtime_error("Invalid numeric setting");
         next.ExtraMenu.CamoTestMode=static_cast<int>(value);
-    }
-    if(state.contains("ProfileCopy") && state["ProfileCopy"].is_object()) {
-        const auto& copy=state["ProfileCopy"];
-        if(copy.contains("Mode")) {
-            const auto mode=copy["Mode"].get<double>();
-            if(!std::isfinite(mode) || mode < -1 || mode > 1) throw std::runtime_error("Invalid copy mode");
-            const int value=static_cast<int>(mode);
-            next.ProfileVisual.copyMode=(value==0||value==1)?value:-1;
-        }
-        if(copy.contains("Player")) {
-            const auto player=copy["Player"].get<double>();
-            if(!std::isfinite(player) || player < 0 || player > 18446744073709551615.0) throw std::runtime_error("Invalid copy player");
-            next.ProfileVisual.copyPlayer=static_cast<unsigned long long>(player);
-        }
-        if(copy.contains("Rank")) {
-            const auto rank=copy["Rank"].get<double>();
-            if(!std::isfinite(rank)) throw std::runtime_error("Invalid copy rank");
-            next.ProfileVisual.copyRank=std::clamp(static_cast<int>(rank),0,100);
-        }
-        if(copy.contains("Level")) {
-            const auto level=copy["Level"].get<double>();
-            if(!std::isfinite(level)) throw std::runtime_error("Invalid copy level");
-            next.ProfileVisual.copyLevel=std::clamp(static_cast<int>(level),1,500);
-        }
-        if(copy.contains("Points")) {
-            const auto points=copy["Points"].get<double>();
-            if(!std::isfinite(points)) throw std::runtime_error("Invalid copy points");
-            next.ProfileVisual.copyPoints=std::clamp(static_cast<int>(points),0,9999999);
-        }
-        if(copy.contains("Name")) {
-            auto name=copy["Name"].get<std::string>();
-            if(name.size()>39) name.resize(39);
-            std::snprintf(next.ProfileVisual.copyName,sizeof(next.ProfileVisual.copyName),"%s",name.c_str());
-        }
-    }
-    if(state.contains("CP")) {
-        auto text=state["CP"].get<std::string>();
-        if(text.size()>20 || text.find_first_not_of("0123456789")!=std::string::npos) throw std::runtime_error("Invalid CP display");
-        std::snprintf(next.ProfileVisual.cpAmount,sizeof(next.ProfileVisual.cpAmount),"%s",text.c_str());
     }
     Config=next;
 }

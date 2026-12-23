@@ -12,7 +12,6 @@
 #include "../foxcheats/include/json.hpp"
 #include "../../Hacks/Feature/Init_Hacks.h"
 #include "../../BlueprintTierFilter.h"
-#include "../../Lite/ProfileVisual.h"
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
@@ -88,24 +87,6 @@ bool SaveConfiguration(const std::string& filename) {
     config["ThrowableSkins"]["Selections"] = nlohmann::json::array();
     for(const auto& selection:throwable_skins::Selections())
         config["ThrowableSkins"]["Selections"].push_back({{"Base",selection.first},{"Config",selection.second}});
-    config["ProfileVisual"]["WinStreakEnabled"] = Config.ProfileVisual.winStreakEnabled;
-    config["ProfileVisual"]["WinStreakCount"] = profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount);
-    config["ProfileVisual"]["BrRankEnabled"] = Config.ProfileVisual.brRankEnabled;
-    config["ProfileVisual"]["BrRankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints);
-    config["ProfileVisual"]["RankEnabled"] = Config.ProfileVisual.rankEnabled;
-    config["ProfileVisual"]["LevelEnabled"] = Config.ProfileVisual.levelEnabled;
-    config["ProfileVisual"]["RankTier"] = profile_visual::ClampTier(Config.ProfileVisual.rankTier);
-    config["ProfileVisual"]["RankMode"] = profile_visual::ClampMode(Config.ProfileVisual.rankMode);
-    config["ProfileVisual"]["Level"] = profile_visual::ClampLevel(Config.ProfileVisual.level);
-    config["ProfileVisual"]["NameEnabled"] = Config.ProfileVisual.nameEnabled;
-    config["ProfileVisual"]["RankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.rankPoints);
-    config["ProfileVisual"]["DisplayName"] = std::string(Config.ProfileVisual.displayName);
-    config["ProfileVisual"]["CopyMode"] = Config.ProfileVisual.copyMode;
-    config["ProfileVisual"]["CopyPlayer"] = Config.ProfileVisual.copyPlayer;
-    config["ProfileVisual"]["CopyRank"] = std::clamp(Config.ProfileVisual.copyRank, 0, 100);
-    config["ProfileVisual"]["CopyLevel"] = profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel));
-    config["ProfileVisual"]["CopyPoints"] = profile_visual::ClampPoints(Config.ProfileVisual.copyPoints);
-    config["ProfileVisual"]["CopyName"] = std::string(Config.ProfileVisual.copyName);
 
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
@@ -272,31 +253,6 @@ bool LoadConfiguration(const std::string& filename) {
                 Config.Aim.Cross = Config.Aim.Cross < 0.0f ? 0.0f : kMaxAimFovSize;
             }
             Config.Aim.size = Config.Aim.Cross;
-        }
-
-        if (config.contains("ProfileVisual") && config["ProfileVisual"].is_object()) {
-            const auto& visual = config["ProfileVisual"];
-            Config.ProfileVisual.winStreakEnabled = visual.value("WinStreakEnabled",false);
-            std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
-                std::max(1,profile_visual::ClampPoints(visual.value("WinStreakCount",1))));
-
-            profile_visual::LoadRanks(Config.ProfileVisual, visual.value("RankEnabled",false),
-                visual.value("RankMode",0), visual.value("RankPoints",10000),
-                visual.contains("BrRankEnabled"), visual.value("BrRankEnabled",false),
-                visual.value("BrRankPoints",10000));
-            Config.ProfileVisual.levelEnabled = visual.value("LevelEnabled",false);
-            Config.ProfileVisual.rankTier = profile_visual::ClampTier(visual.value("RankTier",6));
-            Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(visual.value("Level",350.f)));
-            Config.ProfileVisual.nameEnabled = visual.value("NameEnabled",false);
-            profile_visual::CopyName(Config.ProfileVisual.displayName,visual.value("DisplayName",std::string{"PLAYER"}));
-            Config.ProfileVisual.copyMode = visual.value("CopyMode", -1);
-            if (Config.ProfileVisual.copyMode != 0 && Config.ProfileVisual.copyMode != 1)
-                Config.ProfileVisual.copyMode = -1;
-            Config.ProfileVisual.copyPlayer = visual.value("CopyPlayer", static_cast<unsigned long long>(0));
-            Config.ProfileVisual.copyRank = std::clamp(visual.value("CopyRank", 0), 0, 100);
-            Config.ProfileVisual.copyLevel = profile_visual::ClampLevel(static_cast<float>(visual.value("CopyLevel", 1)));
-            Config.ProfileVisual.copyPoints = profile_visual::ClampPoints(visual.value("CopyPoints", 0));
-            profile_visual::CopyName(Config.ProfileVisual.copyName, visual.value("CopyName", std::string{}));
         }
 
         if (config.contains("ExtraMenu")) {
