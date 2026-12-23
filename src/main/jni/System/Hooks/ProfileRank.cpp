@@ -4,6 +4,8 @@
 #include "../../Security/Access.h"
 #include "../../Trigger/NativeProfile.h"
 #include "../../IL2CppSDKGenerator/Dobby/dobby.h"
+#include "ProfileCopy.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -476,6 +478,107 @@ int RankMode(int rankId) {
     }
 }
 
+void DecodeManagedName(Address text, char (&out)[40]) {
+    out[0] = 0;
+    if (!text) return;
+    int length = 0;
+    if (!managed_read::Read(text, 0x10, length) || length <= 0) return;
+    if (length > 48) length = 48;
+    char16_t units[48]{};
+    if (!managed_read::Copy(text + 0x14, units, static_cast<std::size_t>(length) * sizeof(char16_t))) return;
+    std::size_t used = 0;
+    for (int index = 0; index < length; ++index) {
+        unsigned code = units[index];
+        if (code >= 0xD800u && code <= 0xDBFFu) {
+            if (index + 1 >= length) break;
+            const unsigned low = units[index + 1];
+            if (low < 0xDC00u || low > 0xDFFFu) break;
+            code = 0x10000u + ((code - 0xD800u) << 10) + (low - 0xDC00u);
+            ++index;
+        } else if (code >= 0xDC00u && code <= 0xDFFFu) continue;
+        if (code < 0x20u || code == 0x7Fu) continue;
+        if (code < 0x80u) {
+            if (used + 1 >= sizeof(out)) break;
+            out[used++] = static_cast<char>(code);
+        } else if (code < 0x800u) {
+            if (used + 2 >= sizeof(out)) break;
+            out[used++] = static_cast<char>(0xC0u | (code >> 6));
+            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
+        } else if (code < 0x10000u) {
+            if (used + 3 >= sizeof(out)) break;
+            out[used++] = static_cast<char>(0xE0u | (code >> 12));
+            out[used++] = static_cast<char>(0x80u | ((code >> 6) & 0x3Fu));
+            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
+        } else {
+            if (used + 4 >= sizeof(out)) break;
+            out[used++] = static_cast<char>(0xF0u | (code >> 18));
+            out[used++] = static_cast<char>(0x80u | ((code >> 12) & 0x3Fu));
+            out[used++] = static_cast<char>(0x80u | ((code >> 6) & 0x3Fu));
+            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
+        }
+    }
+    out[used] = 0;
+}
+
+void CaptureLeaderboard(Address protocol) {
+    if (!profile_copy::Requested() || !license::Allows(license::Capability::Features)) return;
+    Address list = 0, items = 0;
+    int category = 0, count = 0, version = 0;
+    std::uintptr_t capacity = 0;
+    if (!managed_read::Read(protocol, 0x18, category)) return;
+    const int mode = RankMode(category);
+    if (mode < 0) return;
+    if (!managed_read::Read(protocol, 0x40, list) || !managed_read::Read(list, 0x10, items) ||
+        !managed_read::Read(list, 0x18, count) || count < 0 || count > 4096 ||
+        !managed_read::Read(list, 0x1C, version) || !managed_read::Read(items, 0x18, capacity) ||
+        capacity < static_cast<unsigned>(count)) return;
+    profile_copy::Entry buffer[profile_copy::MaxEntries];
+    int found = 0;
+    for (int index = 0; index < count && found < profile_copy::MaxEntries; ++index) {
+        Address record = 0;
+        int rankId = 0;
+        std::uint32_t position = 0;
+        std::uint64_t score = 0, player = 0;
+        unsigned level = 0;
+        if (!managed_read::Read(items, 0x20 + sizeof(Address) * index, record) || !record) continue;
+        if (!managed_read::Read(record, 0x24, rankId) || (rankId && rankId != category)) continue;
+        if (!managed_read::Read(record, 0x68, position) || position < 1 || position > 100) continue;
+        if (!managed_read::Read(record, 0xA8, player) || !player ||
+            !managed_read::Read(record, 0xC0, score) || !managed_read::Read(record, 0x60, level)) continue;
+        bool duplicate = false;
+        for (int previous = 0; previous < found; ++previous)
+            if (buffer[previous].player == player) { duplicate = true; break; }
+        if (duplicate) continue;
+        if (score > static_cast<std::uint64_t>(profile_visual::MaxPoints)) score = profile_visual::MaxPoints;
+        auto& entry = buffer[found];
+        entry = {};
+        entry.mode = mode;
+        entry.rank = static_cast<int>(position);
+        entry.level = level;
+        entry.points = static_cast<int>(score);
+        entry.player = player;
+        Address nickname = 0;
+        if (managed_read::Read(record, 0x80, nickname)) DecodeManagedName(nickname, entry.name);
+        ++found;
+    }
+    int finalVersion = 0;
+    if (!managed_read::Read(list, 0x1C, finalVersion) || finalVersion != version) return;
+    std::sort(buffer, buffer + found, [](const profile_copy::Entry& left, const profile_copy::Entry& right) {
+        return left.rank < right.rank;
+    });
+    std::lock_guard<std::mutex> lock(profile_copy::mutex);
+    bool changed = profile_copy::catalog.counts[mode] != found;
+    if (!changed && found > 0)
+        changed = std::memcmp(profile_copy::catalog.entries[mode], buffer,
+            sizeof(profile_copy::Entry) * static_cast<std::size_t>(found)) != 0;
+    if (!changed) return;
+    if (found > 0)
+        std::memcpy(profile_copy::catalog.entries[mode], buffer,
+            sizeof(profile_copy::Entry) * static_cast<std::size_t>(found));
+    profile_copy::catalog.counts[mode] = found;
+    profile_copy::revision.fetch_add(1, std::memory_order_release);
+}
+
 template<class T> class ScopedField {
     Address address = 0;
     T native{}, shown{};
@@ -520,8 +623,9 @@ constexpr auto unknownPosition = std::numeric_limits<std::uint32_t>::max();
 struct LeaderboardPreview {
     std::uint32_t position = unknownPosition;
     std::uint64_t effectExpiry = 0;
+    bool copied = false;
     bool operator==(const LeaderboardPreview& other) const {
-        return position == other.position && effectExpiry == other.effectExpiry;
+        return position == other.position && effectExpiry == other.effectExpiry && copied == other.copied;
     }
 };
 
@@ -540,6 +644,13 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
         !managed_read::Read(items, 0x18, capacity) || capacity < static_cast<unsigned>(count))
         return {};
 
+    const int copyMode = profile_copy::Requested()
+        ? profile_copy::targetMode.load(std::memory_order_acquire) : -1;
+    const int copyRank = copyMode == self.mode ? profile_copy::targetRank.load(std::memory_order_acquire) : 0;
+    const std::uint64_t copyPlayer = copyMode == self.mode
+        ? profile_copy::targetPlayer.load(std::memory_order_acquire) : 0;
+    bool copyFound = false;
+    std::uint64_t copyExpiry = 0;
     std::uint32_t upper = unknownPosition, lower = unknownPosition;
     std::uint32_t previousRank = 0;
     std::uint64_t previousScore = 0, lowerExpiry = 0;
@@ -557,6 +668,12 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
             !managed_read::Read(record, self.mode == 1 ? 0xC8 : 0xB0, expiry))
             return {};
         if (index == 0) startsAtTop = page == 0 && rank <= 1;
+        if (copyPlayer && copyRank > 0 && player == copyPlayer &&
+            rank == static_cast<std::uint32_t>(copyRank)) {
+            copyFound = true;
+            copyExpiry = expiry;
+            continue;
+        }
         if (player == self.player) continue;
         if (self.position != unknownPosition && self.position < rank) --rank;
         if (havePrevious && (rank <= previousRank || score > previousScore))
@@ -573,6 +690,7 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
     int finalVersion = 0;
     if (!managed_read::Read(list, 0x1C, finalVersion) || finalVersion != version)
         return {};
+    if (copyFound) return {static_cast<std::uint32_t>(copyRank), copyExpiry, true};
     if (lower != unknownPosition &&
         ((upper == unknownPosition && startsAtTop) ||
          (upper != unknownPosition && upper + 1 == lower))) return {lower, lowerExpiry};
@@ -668,6 +786,11 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         !WriteField(ownCopy, 0x68, preview.position) || !WriteField(ownCopy, 0x64, 0u) ||
         !WriteField(ownCopy, source.mode == 1 ? 0xC8 : 0xB0, preview.effectExpiry)) return false;
     ownCopy = PersonalizeRecord(ownCopy);
+    const int copyMode = profile_copy::Requested()
+        ? profile_copy::targetMode.load(std::memory_order_acquire) : -1;
+    const bool copyReplaces = preview.copied && copyMode == source.mode;
+    const std::uint64_t copyPlayer = copyReplaces
+        ? profile_copy::targetPlayer.load(std::memory_order_acquire) : 0;
     bool inserted = false;
     int written = 0;
     const auto append = [&](Address record) {
@@ -682,6 +805,17 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         if (!managed_read::Read(items, 0x20 + index * sizeof(Address), record) ||
             !managed_read::Read(record, 0xA8, player) || !managed_read::Read(record, 0x68, position)) return false;
         if (player == source.player) continue;
+        if (copyReplaces) {
+            if (player == copyPlayer && position == preview.position) {
+                if (!append(ownCopy)) return false;
+                inserted = true;
+                continue;
+            }
+            const auto peer = functions.clone(record, nullptr);
+            if (!peer || !WriteField(peer, 0x68, position)) return false;
+            if (!append(peer)) return false;
+            continue;
+        }
         if (source.position != unknownPosition && source.position < position) --position;
         if (!inserted && position == preview.position) {
             if (!append(ownCopy)) return false;
@@ -845,6 +979,7 @@ void ShowSelfList(Address controller, Method method) {
         managed_read::Read(info, 0x24, recordId) && (!recordId || recordId == protocolId);
     SelfContext context(valid ? view : 0, valid ? info : 0, valid ? protocolId : 0, valid ? protocol : 0);
     if (originalSelfList) originalSelfList(controller, method);
+    if (valid) CaptureLeaderboard(protocol);
     if (selfStamp.view.instance == view && selfStamp.info == info) selfStamp.profileKey = profileKey;
     SelfSource source;
     if (!valid || listDepth != 1 || !ReadSelfSource(info, source, protocolId) || !IsLocalPlayer(source.player)) return;
@@ -1041,7 +1176,8 @@ const char* StatusText() noexcept {
 bool Install(Address base, const Functions* bindings) noexcept {
     std::lock_guard<std::mutex> lock(installationMutex);
     if (fullyInstalled) return base == verifiedBase;
-    if (!base || (!Requested() && !profile_display::RoomRequested()) || (verifiedBase && verifiedBase != base)) return false;
+    if (!base || (!Requested() && !profile_display::RoomRequested() && !profile_copy::Requested()) ||
+        (verifiedBase && verifiedBase != base)) return false;
     if (!verifiedBase) {
         const char* failure = nullptr;
         if (!PhantomTrigger::NativeProfileDetail::ValidateGameModule(base, entrypoints,

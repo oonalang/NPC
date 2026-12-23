@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "ProfileStreak.h"
+#include "ProfileCopy.h"
 
 namespace profile_display {
 using Address=std::uintptr_t;

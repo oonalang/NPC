@@ -77,6 +77,12 @@ bool SaveConfiguration(const std::string& filename) {
     config["ProfileVisual"]["TopRankEnabled"] = Config.ProfileVisual.topRankEnabled;
     config["ProfileVisual"]["RankPoints"] = profile_visual::ParsePoints(Config.ProfileVisual.rankPoints);
     config["ProfileVisual"]["DisplayName"] = std::string(Config.ProfileVisual.displayName);
+    config["ProfileVisual"]["CopyMode"] = Config.ProfileVisual.copyMode;
+    config["ProfileVisual"]["CopyPlayer"] = Config.ProfileVisual.copyPlayer;
+    config["ProfileVisual"]["CopyRank"] = std::clamp(Config.ProfileVisual.copyRank, 0, 100);
+    config["ProfileVisual"]["CopyLevel"] = profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel));
+    config["ProfileVisual"]["CopyPoints"] = profile_visual::ClampPoints(Config.ProfileVisual.copyPoints);
+    config["ProfileVisual"]["CopyName"] = std::string(Config.ProfileVisual.copyName);
 
     config["ExtraMenu"]["Flash"] = Config.ExtraMenu.Flash;
     config["ExtraMenu"]["Diving"] = Config.ExtraMenu.Diving;
@@ -100,6 +106,8 @@ bool SaveConfiguration(const std::string& filename) {
     config["ExtraMenu"]["KineticArmor"] = Config.ExtraMenu.Kinetic;
     config["ExtraMenu"]["Blueprints"] = Config.ExtraMenu.Blueprints;
     config["ExtraMenu"]["BlueprintTiers"] = BlueprintTierFilter::GetMask();
+    config["ExtraMenu"]["CamoTest"] = Config.ExtraMenu.CamoTest;
+    config["ExtraMenu"]["CamoTestMode"] = std::clamp(Config.ExtraMenu.CamoTestMode, 1, 10);
     config["ExtraMenu"]["WallShot"] = Config.ExtraMenu.WallShot;
     config["ExtraMenu"]["GhostMode"] = Config.ExtraMenu.GhostMode;
     config["ExtraMenu"]["GhostSpeed"] = Config.ExtraMenu.GhostSpeed;
@@ -220,6 +228,14 @@ bool LoadConfiguration(const std::string& filename) {
             Config.ProfileVisual.nameEnabled = visual.value("NameEnabled",false);
             Config.ProfileVisual.topRankEnabled = visual.value("TopRankEnabled",false);
             profile_visual::CopyName(Config.ProfileVisual.displayName,visual.value("DisplayName",std::string{"PLAYER"}));
+            Config.ProfileVisual.copyMode = visual.value("CopyMode", -1);
+            if (Config.ProfileVisual.copyMode != 0 && Config.ProfileVisual.copyMode != 1)
+                Config.ProfileVisual.copyMode = -1;
+            Config.ProfileVisual.copyPlayer = visual.value("CopyPlayer", static_cast<unsigned long long>(0));
+            Config.ProfileVisual.copyRank = std::clamp(visual.value("CopyRank", 0), 0, 100);
+            Config.ProfileVisual.copyLevel = profile_visual::ClampLevel(static_cast<float>(visual.value("CopyLevel", 1)));
+            Config.ProfileVisual.copyPoints = profile_visual::ClampPoints(visual.value("CopyPoints", 0));
+            profile_visual::CopyName(Config.ProfileVisual.copyName, visual.value("CopyName", std::string{}));
         }
 
         if (config.contains("ExtraMenu")) {
@@ -247,6 +263,8 @@ bool LoadConfiguration(const std::string& filename) {
                 Config.ExtraMenu.Blueprints = config["ExtraMenu"]["Blueprints"].get<bool>();
             if (config["ExtraMenu"].contains("BlueprintTiers"))
                 BlueprintTierFilter::SetMask(config["ExtraMenu"]["BlueprintTiers"].get<uint32_t>());
+            Config.ExtraMenu.CamoTest = config["ExtraMenu"].value("CamoTest", false);
+            Config.ExtraMenu.CamoTestMode = std::clamp(config["ExtraMenu"].value("CamoTestMode", 1), 1, 10);
             Config.ExtraMenu.WallShot = config["ExtraMenu"].value("WallShot", false);
             Config.ExtraMenu.GhostMode = config["ExtraMenu"].value("GhostMode", false);
             Config.ExtraMenu.GhostSpeed = std::clamp(config["ExtraMenu"].value("GhostSpeed", 10.0f), 0.0f, 50.0f);

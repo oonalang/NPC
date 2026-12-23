@@ -135,7 +135,7 @@ Address RoomNameBytes(Address native) {
 Status State() noexcept {
     const auto rankState=profile_rank::State();
     const bool room=RoomRequested();
-    if((profile_rank::Requested() || room) && rankState!=Status::Ready) return rankState;
+    if((profile_rank::Requested() || profile_copy::Requested() || room) && rankState!=Status::Ready) return rankState;
     const auto roomState=status.load(std::memory_order_acquire);
     if(room && roomState!=Status::Ready) return roomState;
     if(profile_streak::Requested()) return profile_streak::Ready()?Status::Ready:Status::Waiting;
@@ -143,12 +143,12 @@ Status State() noexcept {
 }
 
 bool NeedsInstall() noexcept {
-    return profile_streak::Requested() || profile_rank::Requested() || levelWanted.load(std::memory_order_acquire) ||
-        nameWanted.load(std::memory_order_acquire);
+    return profile_streak::Requested() || profile_rank::Requested() || profile_copy::Requested() ||
+        levelWanted.load(std::memory_order_acquire) || nameWanted.load(std::memory_order_acquire);
 }
 
 const char* StatusText() noexcept {
-    if(profile_rank::Requested() && (profile_rank::State()!=Status::Ready ||
+    if((profile_rank::Requested() || profile_copy::Requested()) && (profile_rank::State()!=Status::Ready ||
         (!levelWanted.load(std::memory_order_acquire) && !nameWanted.load(std::memory_order_acquire)) ||
         status.load(std::memory_order_acquire)==Status::Ready)) return profile_rank::StatusText();
     if(!levelWanted.load(std::memory_order_acquire) && !nameWanted.load(std::memory_order_acquire))
@@ -163,7 +163,7 @@ const char* StatusText() noexcept {
 
 bool Install(Address requested,StringAllocator allocator,ByteEncoder encoder) noexcept {
     if(!requested || !NeedsInstall()) return false;
-    const bool rankReady=(!profile_rank::Requested() && !RoomRequested()) || profile_rank::Install(requested);
+    const bool rankReady=(!profile_rank::Requested() && !profile_copy::Requested() && !RoomRequested()) || profile_rank::Install(requested);
     const bool streakReady=!profile_streak::Requested() || profile_streak::Install(requested);
     if(!levelWanted.load(std::memory_order_acquire) && !nameWanted.load(std::memory_order_acquire))
         return rankReady && streakReady;

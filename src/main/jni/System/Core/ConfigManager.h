@@ -27,6 +27,14 @@ void LoadConfig() {
 
     Config.ProfileVisual.winStreakEnabled=false;
     std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
+    Config.ProfileVisual.copyMode=-1;
+    Config.ProfileVisual.copyPlayer=0;
+    Config.ProfileVisual.copyRank=0;
+    Config.ProfileVisual.copyLevel=0;
+    Config.ProfileVisual.copyPoints=0;
+    Config.ProfileVisual.copyName[0]=0;
+    Config.ExtraMenu.CamoTest=false;
+    Config.ExtraMenu.CamoTestMode=1;
     bool splitRanks=false, mpEnabled=false, brEnabled=false;
     int overlayMode=0, mpPoints=10000, brPoints=10000;
     std::string line;
@@ -95,6 +103,12 @@ void LoadConfig() {
         else if (key == "ProfileVisual.TopRankEnabled") Config.ProfileVisual.topRankEnabled = (valueStr == "1");
         else if (key == "ProfileVisual.RankPoints") mpPoints=profile_visual::ParsePoints(valueStr.c_str());
         else if (key == "ProfileVisual.DisplayNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.displayName);
+        else if (key == "ProfileVisual.CopyMode") Config.ProfileVisual.copyMode = std::stoi(valueStr);
+        else if (key == "ProfileVisual.CopyPlayer") Config.ProfileVisual.copyPlayer = static_cast<unsigned long long>(std::stoull(valueStr));
+        else if (key == "ProfileVisual.CopyRank") Config.ProfileVisual.copyRank = std::stoi(valueStr);
+        else if (key == "ProfileVisual.CopyLevel") Config.ProfileVisual.copyLevel = std::stoi(valueStr);
+        else if (key == "ProfileVisual.CopyPoints") Config.ProfileVisual.copyPoints = profile_visual::ParsePoints(valueStr.c_str());
+        else if (key == "ProfileVisual.CopyNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.copyName);
         else if (key == "ExtraMenu.Kinetic") Config.ExtraMenu.Kinetic = (valueStr == "1");
         else if (key == "ExtraMenu.Recoil") Config.ExtraMenu.Recoil = (valueStr == "1");
         else if (key == "ExtraMenu.Spread") Config.ExtraMenu.Spread = (valueStr == "1");
@@ -122,6 +136,8 @@ void LoadConfig() {
         else if (key == "ExtraMenu.TPB") Config.ExtraMenu.TPB = (valueStr == "1");
         else if (key == "ExtraMenu.Blueprints") Config.ExtraMenu.Blueprints = (valueStr == "1");
         else if (key == "ExtraMenu.BlueprintTiers") BlueprintTierFilter::SetMask(static_cast<uint32_t>(std::stoul(valueStr)));
+        else if (key == "ExtraMenu.CamoTest") Config.ExtraMenu.CamoTest = (valueStr == "1");
+        else if (key == "ExtraMenu.CamoTestMode") Config.ExtraMenu.CamoTestMode = std::stoi(valueStr);
         else if(key.compare(0,11,"TriggerDot.")==0) {
             std::istringstream value(valueStr);
             if(key=="TriggerDot.Enabled") {hasCrosshairToggle=true;crosshairToggle=valueStr=="1";}
@@ -152,6 +168,18 @@ void LoadConfig() {
     }
     file.close();
     profile_visual::LoadRanks(Config.ProfileVisual,mpEnabled,overlayMode,mpPoints,splitRanks,brEnabled,brPoints);
+    if(Config.ProfileVisual.copyMode!=0 && Config.ProfileVisual.copyMode!=1) {
+        Config.ProfileVisual.copyMode=-1;
+        Config.ProfileVisual.copyPlayer=0;
+        Config.ProfileVisual.copyRank=0;
+        Config.ProfileVisual.copyLevel=0;
+        Config.ProfileVisual.copyPoints=0;
+        Config.ProfileVisual.copyName[0]=0;
+    }
+    Config.ProfileVisual.copyRank=std::clamp(Config.ProfileVisual.copyRank,0,100);
+    Config.ProfileVisual.copyLevel=profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel));
+    Config.ProfileVisual.copyPoints=profile_visual::ClampPoints(Config.ProfileVisual.copyPoints);
+    Config.ExtraMenu.CamoTestMode=std::clamp(Config.ExtraMenu.CamoTestMode,1,10);
     if(hasCrosshair) TriggerDotStyle::appearance=loadedCrosshair;
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
     if(hasCrosshairToggle) {
@@ -221,6 +249,12 @@ void SaveConfig() {
     file << "ProfileVisual.TopRankEnabled " << Config.ProfileVisual.topRankEnabled << "\n";
     file << "ProfileVisual.RankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.rankPoints) << "\n";
     file << "ProfileVisual.DisplayNameHex " << profile_visual::EncodeName(Config.ProfileVisual.displayName) << "\n";
+    file << "ProfileVisual.CopyMode " << Config.ProfileVisual.copyMode << "\n";
+    file << "ProfileVisual.CopyPlayer " << Config.ProfileVisual.copyPlayer << "\n";
+    file << "ProfileVisual.CopyRank " << std::clamp(Config.ProfileVisual.copyRank,0,100) << "\n";
+    file << "ProfileVisual.CopyLevel " << profile_visual::ClampLevel(static_cast<float>(Config.ProfileVisual.copyLevel)) << "\n";
+    file << "ProfileVisual.CopyPoints " << profile_visual::ClampPoints(Config.ProfileVisual.copyPoints) << "\n";
+    file << "ProfileVisual.CopyNameHex " << profile_visual::EncodeName(Config.ProfileVisual.copyName) << "\n";
     file << "ExtraMenu.Kinetic " << Config.ExtraMenu.Kinetic << "\n";
     file << "ExtraMenu.Recoil " << Config.ExtraMenu.Recoil << "\n";
     file << "ExtraMenu.Spread " << Config.ExtraMenu.Spread << "\n";
@@ -248,6 +282,8 @@ void SaveConfig() {
     file << "ExtraMenu.TPB " << Config.ExtraMenu.TPB << "\n";
     file << "ExtraMenu.Blueprints " << Config.ExtraMenu.Blueprints << "\n";
     file << "ExtraMenu.BlueprintTiers " << BlueprintTierFilter::GetMask() << "\n";
+    file << "ExtraMenu.CamoTest " << Config.ExtraMenu.CamoTest << "\n";
+    file << "ExtraMenu.CamoTestMode " << std::clamp(Config.ExtraMenu.CamoTestMode,1,10) << "\n";
     TriggerDotStyle::Normalize(TriggerDotStyle::appearance);
     file << "TriggerDot.Radius " << TriggerDotStyle::appearance.radius << "\n";
     file << "TriggerDot.Outline " << TriggerDotStyle::appearance.outline << "\n";

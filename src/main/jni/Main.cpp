@@ -349,13 +349,18 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
     currency_display::Publish(cpRequested,cpValue);
-    profile_display::Publish(Config.ProfileVisual.rankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.rankPoints),
-        Config.ProfileVisual.brRankEnabled,profile_visual::ParsePoints(Config.ProfileVisual.brRankPoints),
-        Config.ProfileVisual.levelEnabled,
-        profile_visual::ClampLevel(Config.ProfileVisual.level),Config.ProfileVisual.nameEnabled,
-        Config.ProfileVisual.displayName);
-    profile_display::PublishWinStreak(Config.ProfileVisual.winStreakEnabled,
-        profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount));
+    auto& visual=Config.ProfileVisual;
+    const bool copied=features && visual.copyMode>=0 && visual.copyMode<=1;
+    profile_copy::Publish(features, visual.copyMode, visual.copyRank, visual.copyPlayer);
+    profile_display::Publish(copied || visual.rankEnabled,
+        copied ? profile_visual::ClampPoints(visual.copyPoints) : profile_visual::ParsePoints(visual.rankPoints),
+        copied || visual.brRankEnabled,
+        copied ? profile_visual::ClampPoints(visual.copyPoints) : profile_visual::ParsePoints(visual.brRankPoints),
+        copied || visual.levelEnabled,
+        profile_visual::ClampLevel(copied ? static_cast<float>(visual.copyLevel) : visual.level),
+        copied || visual.nameEnabled,copied ? visual.copyName : visual.displayName);
+    profile_display::PublishWinStreak(visual.winStreakEnabled,
+        profile_visual::ParsePoints(visual.winStreakCount));
     if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
         (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting)) Init_Thread2();
     lite_video::EndFrame();

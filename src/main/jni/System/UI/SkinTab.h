@@ -895,6 +895,24 @@ case 3:
 
     case 5:
         // --- Camo Manager Tab Content ---
+        {
+            static const char* equipCamoNames[]{"Golden Emerald","Blistering Magma","Polychromatic",
+                "Glacial Ripple","Red Sprite","Aether Crystal","Platinum","Diamond","Damascus","Gold"};
+            if (custom::Checkbox("Equip any camo (all skins)", &Config.ExtraMenu.CamoTest) &&
+                Config.ExtraMenu.CamoTest && Config.ExtraMenu.CamoTestMode < 1)
+                Config.ExtraMenu.CamoTestMode = 1;
+            if (Config.ExtraMenu.CamoTest) {
+                int camoIndex = ImClamp(Config.ExtraMenu.CamoTestMode - 1, 0, 9);
+                ImGui::PushID("equip_camo");
+                if (custom::Combo("Camo", &camoIndex, equipCamoNames, 10))
+                    Config.ExtraMenu.CamoTestMode = camoIndex + 1;
+                ImGui::PopID();
+                ImGui::TextDisabled("Applies the selected camo to every camo on this phone only.");
+            } else {
+                Config.ExtraMenu.CamoTestMode = ImClamp(Config.ExtraMenu.CamoTestMode, 1, 10);
+            }
+            ImGui::Separator();
+        }
         ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "Inject Camo to Mythic/Legendary Skins");
         ImGui::Dummy(ImVec2(0, 10));
 

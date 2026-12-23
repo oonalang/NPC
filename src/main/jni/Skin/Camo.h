@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Security/Access.h"
 #include <string>
 #include <unordered_map>
 
@@ -94,7 +95,8 @@ static void RestoreCamo()
 
 static void ApplyCamo()
 {
-    if (!Config.ExtraMenu.CamoTest || Config.ExtraMenu.CamoTestMode <= 0) {
+    if (!license::Allows(license::Capability::Features) || !Config.ExtraMenu.CamoTest ||
+        Config.ExtraMenu.CamoTestMode <= 0 || Config.ExtraMenu.CamoTestMode > 10) {
         RestoreCamo();
         return;
     }

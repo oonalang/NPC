@@ -1579,6 +1579,81 @@ int main(int argc,char** argv) {
     ResetStores();
     std::puts("Leaderboard preview: native MP/BR peer icon expiry, loaded score placement, ties, gaps, original own row removal, live edits, idle stability and restoration passed");
 
+    {
+        profile_copy::Publish(true);
+        ResetStores();
+        ConnectSelfRow();
+        static std::array<unsigned char, 0x80> copyNames[2];
+        copyNames[0].fill(0); copyNames[1].fill(0);
+        const std::u16string nameA = u"PLAYERé😀";
+        Put(At(copyNames[0]), 0x10, static_cast<int>(nameA.size()));
+        std::memcpy(reinterpret_cast<void*>(At(copyNames[0]) + 0x14), nameA.data(),
+            nameA.size() * sizeof(char16_t));
+        const std::u16string nameB = u"RIVAL";
+        Put(At(copyNames[1]), 0x10, static_cast<int>(nameB.size()));
+        std::memcpy(reinterpret_cast<void*>(At(copyNames[1]) + 0x14), nameB.data(),
+            nameB.size() * sizeof(char16_t));
+        ConnectRankList({{1, 24000}, {2, 23000}, {101, 22000}});
+        Put(At(loadedPlayers[0]), 0x60, 253u);
+        Put(At(loadedPlayers[0]), 0x80, At(copyNames[0]));
+        Put(At(loadedPlayers[1]), 0x60, 418u);
+        Put(At(loadedPlayers[1]), 0x80, At(copyNames[1]));
+        UiHook(showRankRva)(At(rankChild), metadata);
+        profile_copy::Catalog catalog;
+        profile_copy::Snapshot(catalog);
+        assert(catalog.counts[0] == 2 && catalog.counts[1] == 0);
+        assert(catalog.entries[0][0].mode == 0 && catalog.entries[0][0].rank == 1 &&
+            catalog.entries[0][0].level == 253 && catalog.entries[0][0].points == 24000 &&
+            catalog.entries[0][0].player == 0x100 &&
+            std::strcmp(catalog.entries[0][0].name, u8"PLAYERé😀") == 0);
+        assert(catalog.entries[0][1].rank == 2 && catalog.entries[0][1].player == 0x101 &&
+            catalog.entries[0][1].level == 418 && std::strcmp(catalog.entries[0][1].name, "RIVAL") == 0);
+        license_test::allowed = false;
+        Put(At(loadedPlayers[0]), 0xC0, std::uint64_t{25000});
+        UiHook(showRankRva)(At(rankChild), metadata);
+        profile_copy::Snapshot(catalog);
+        assert(catalog.entries[0][0].points == 24000);
+        license_test::allowed = true;
+        UiHook(showRankRva)(At(rankChild), metadata);
+        profile_copy::Snapshot(catalog);
+        assert(catalog.entries[0][0].points == 25000);
+        selectedRankId = 1;
+        Put(At(rankProtocol), 0x18, 1);
+        Put(At(selfInfo), 0x24, 1);
+        ConnectRankList({{1, 44109}});
+        Put(At(loadedPlayers[0]), 0x60, 300u);
+        Put(At(loadedPlayers[0]), 0x80, At(copyNames[1]));
+        UiHook(showRankRva)(At(rankChild), metadata);
+        profile_copy::Snapshot(catalog);
+        assert(catalog.counts[0] == 2 && catalog.counts[1] == 1);
+        assert(catalog.entries[1][0].mode == 1 && catalog.entries[1][0].rank == 1 &&
+            catalog.entries[1][0].level == 300 && catalog.entries[1][0].points == 44109 &&
+            std::strcmp(catalog.entries[1][0].name, "RIVAL") == 0);
+        profile_copy::Publish(false);
+        ResetStores();
+        ConnectSelfRow();
+        ConnectRankList({{1, 25000}, {2, 23000}});
+        profile_display::Publish(true, 25000, false, 0, false, 1, false, "");
+        profile_copy::Publish(true, 0, 1, 0x100);
+        UiHook(showRankRva)(At(rankChild), metadata);
+        {
+            const auto paintedList = Get<Address>(At(easyController), 0xB0);
+            const auto paintedItems = Get<Address>(paintedList, 0x10);
+            assert(Get<int>(paintedList, 0x18) == 2);
+            const auto own = Get<Address>(paintedItems, 0x20);
+            assert(Get<std::uint64_t>(own, 0xA8) == 0x123456789ABC);
+            assert(Get<unsigned>(own, 0x68) == 1 && Get<std::uint64_t>(own, 0xC0) == 25000);
+            const auto next = Get<Address>(paintedItems, 0x20 + sizeof(Address));
+            assert(Get<std::uint64_t>(next, 0xA8) == 0x101 && Get<unsigned>(next, 0x68) == 2);
+            assert(Get<unsigned>(At(displayedRow), 0x68) == 1 &&
+                Get<std::uint64_t>(At(displayedRow), 0xC0) == 25000);
+        }
+        profile_display::Publish(false, 0, false, 0, false, 1, false, "");
+        profile_copy::Publish(false);
+        ResetStores();
+        std::puts("Copy catalog: top-100 capture, UTF-16 names, license gate, MP/BR separation, rank replacement and snapshot passed");
+    }
+
     Publish(false, 0, 0);
     profile_rank::Publish(true, 10000, true, 23000);
     UiHook(lobbyMpRva)(At(entrance), nullptr);

@@ -251,7 +251,7 @@ sColorsESPBOT sColorsESPBOT{0};
         float SpinbotSpeed = 720.0f;
         bool TPB = false;
         bool CamoTest;
-        int CamoTestMode;
+        int CamoTestMode = 1;
     };
     sExtraMenu ExtraMenu{0};
 
@@ -270,6 +270,12 @@ sColorsESPBOT sColorsESPBOT{0};
         char rankPoints[12] = "10000";
         char displayName[40] = "PLAYER";
         char cpAmount[21]{};
+        int copyMode = -1;
+        unsigned long long copyPlayer = 0;
+        int copyRank = 0;
+        int copyLevel = 0;
+        int copyPoints = 0;
+        char copyName[40]{};
     };
     sProfileVisual ProfileVisual{};
 
