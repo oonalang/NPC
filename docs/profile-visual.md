@@ -12,19 +12,38 @@ renderer identifies the local player by UID and creates a copy for the view.
 It applies the selected mode's score and rank to that copy, together with the
 custom name and level. Other players retain their native profile values.
 
+While an account is not on the leaderboard the server sends no record and the
+game passes a blank one. The renderer completes a copy of it from the account
+(ID, name, level and avatar) before applying the selected values.
+
 The renderer resolves the rank using the active season's configuration. It
-refreshes after a setting changes and restores the native view when its toggle
-is disabled. Ordinary ASCII names and valid UTF-8 names are supported.
+follows the open leaderboard and refreshes after a setting changes, and restores
+the native view when its toggle is disabled. Ordinary ASCII names and valid
+UTF-8 names are supported.
 
 Local placement uses the leaderboard records already loaded by the game. A
 sorted copy of the displayed list can include the own-player record when the
-loaded scores establish its position. If the loaded page cannot establish a
+loaded scores establish its position; more points than No. 1 means first place.
+Placement is updated as more pages load. If the loaded pages cannot establish a
 position, the renderer keeps the native placement. It cannot calculate a
 global position from a partial page or add an account to the server leaderboard.
 
 The own-row path reads the native rank stores without changing them. The
 protocol record and loaded source list remain unchanged while its view setter
 runs. Allocation or lookup failure falls back to the native row.
+
+The game's own row-drawing method is encrypted in the shipped library, so the
+renderer checks the drawn labels and redraws the score, badges, name, level or
+copied avatar only where they still show the account.
+
+## Copy No. 1
+
+This switch shows the first player of the last opened Server leaderboard as the
+local player: name, avatar, level, rank and points in the own row, and name,
+level and points in the lobby. MP and BR points are kept separately and are
+loaded by opening each leaderboard once per game start. While it is on it takes
+precedence over the custom name, level and points. The Friends tab is ignored.
+The setting is stored as TopRankEnabled in both config formats.
 
 ## Other profile views
 
@@ -62,7 +81,8 @@ a dry run. Rebuild the native library after applying the sources.
 
 Host fixtures cover own-UID filtering, MP/BR separation, current-season lookup,
 ASCII and UTF-8 names, live changes, toggle-off behavior, cloned row/list data,
-source immutability during the own-row callback and failure fallback.
+source immutability during the own-row callback, blank records for unlisted
+accounts, copying No. 1 and failure fallback.
 
 These tests use simulated managed objects and native callbacks. Android ARM64
 syntax checks establish compilation of the changed native modules. Rendering,

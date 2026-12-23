@@ -33,6 +33,13 @@ struct Functions {
     Address (*newArray)(Address, int) = nullptr;
     void (*writeBarrier)(Address) = nullptr;
     void (*setListData)(Address, Address, int, bool, bool, Method) = nullptr;
+    int (*ladderType)(Address, Method) = nullptr;
+    void (*rankParam)(Address, Address, bool, Method) = nullptr;
+    void (*label)(Address, Address, Address, Method) = nullptr;
+    Getter encode = nullptr;
+    Address (*smallBadge)(Address, Address, Method) = nullptr;
+    void (*sprite)(Address, Address, Address, Method) = nullptr;
+    void (*portrait)(Address, Address, std::uint64_t, Method) = nullptr;
 };
 
 void Publish(bool mp, int mpPoints, bool br, int brPoints) noexcept;

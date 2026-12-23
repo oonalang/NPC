@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace profile_display {
 namespace {
@@ -130,6 +131,14 @@ Address RoomNameBytes(Address native) {
     if(!name || !encodeBytes) return native;
     const auto bytes=encodeBytes(name,nullptr);
     return bytes?bytes:native;
+}
+Address RoomLevelText(int native) {
+    const int shown=RoomLevel(native);
+    if(shown==native || status.load(std::memory_order_acquire)!=Status::Ready) return 0;
+    std::array<char16_t,12> units{};
+    int count=0;
+    for(const char digit:std::to_string(shown)) units[static_cast<std::size_t>(count++)]=static_cast<char16_t>(digit);
+    return reinterpret_cast<Address>(AllocateUnits(units.data(),count));
 }
 
 Status State() noexcept {

@@ -8,11 +8,27 @@
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
+#include <unordered_map>
 #include <vector>
 
 struct Vector2 { float x, y; };
 struct Vector3 { float x, y, z; };
+struct TargetChar { std::string name; };
+std::unordered_map<std::string, bool> sBool;
+int g_selectedTargetCharIndex = 0;
+std::vector<TargetChar> g_targetCharacters;
 #include "../src/main/jni/System/Core/SaveConfig.h"
+namespace license {
+bool Allows(Capability) noexcept { return true; }
+std::uint64_t BootMillis() noexcept { return 0; }
+}
+extern "C" int DobbyHook(void*, void*, void**) { return -1; }
+namespace gunsmith_camos {
+void Enable(bool) noexcept {}
+bool Requested() noexcept { return false; }
+std::vector<Choice> Choices() { return {}; }
+bool Restore(const std::vector<Choice>&) { return true; }
+}
 
 float menu[4]{.6f, .4f, .9f, 1.f};
 bool isJumpAdjustmentEnabled = false, SnowB = false, isSpeedHackEnabled = false;
@@ -105,6 +121,7 @@ static void Overrides() {
 
 static void Configuration(const char* directory) {
     androidFilesDir = std::string(directory) + "/";
+    config_storage::directory = androidFilesDir + "configs";
     Config.ExtraMenu.FastPickup = true;
     Config.ExtraMenu.PickupRange = 2.4f;
     SaveConfiguration("pickup");
@@ -121,6 +138,10 @@ static void Configuration(const char* directory) {
     };
     stored["ExtraMenu"].erase("FastPickup");
     stored["ExtraMenu"].erase("PickupRange");
+    if (stored.contains("State") && stored["State"].contains("ExtraMenu")) {
+        stored["State"]["ExtraMenu"].erase("FastPickup");
+        stored["State"]["ExtraMenu"].erase("PickupRange");
+    }
     write();
     assert(LoadConfiguration("legacy") && !Config.ExtraMenu.FastPickup && Config.ExtraMenu.PickupRange == 1.f);
     stored["ExtraMenu"]["FastPickup"] = "yes";

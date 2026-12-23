@@ -1,9 +1,12 @@
+#include "../System/Core/CosmeticPreferences.h"
 #include "Security/Access.h"
 ///-- offset updator
 ///--@Npc00000000000000000000000000000
 ///--date 2026-11-06
 #pragma once
 #include "KillDecorations.h"
+#include "../System/Hooks/ProfileInvite.h"
+#include "ThrowableSkins.h"
 std::unordered_map<std::string, bool> sBool;
 std::unordered_map<int, int> activeKillEffects;
 std::unordered_map<int, int> activeBulletTrackEffects;
@@ -1371,6 +1374,7 @@ void Skins_Thread()
     }
 
     KillDecorations::InstallCollectors(m_unity);
+    throwable_skins::Install(static_cast<std::uintptr_t>(m_unity));
 
     // Install WeaponPartAsset + AttachmentConf collector hooks early
     // so mythic attachment data is captured before LoadWeaponSkins runs.
@@ -1434,14 +1438,20 @@ void Skins_Thread()
     
     while (true)
     {
+        profile_invite::Install(static_cast<std::uintptr_t>(m_unity));
+        throwable_skins::Install(static_cast<std::uintptr_t>(m_unity));
+        throwable_skins::Refresh();
         KillDecorations::InstallCollectors(m_unity);
         kill_icon::native::Install(m_unity);
         KillDecorations::RefreshCatalog(std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
-        LoadCharacterSkins();
-        LoadWeaponSkins();
-        LoadPlaneSkins();
-        LoadSnowboardSkins();
+        {
+            std::lock_guard<std::mutex> lock(cosmeticCatalogMutex);
+            LoadCharacterSkins();
+            LoadWeaponSkins();
+            LoadPlaneSkins();
+            LoadSnowboardSkins();
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     }
 }

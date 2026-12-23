@@ -266,7 +266,6 @@ sColorsESPBOT sColorsESPBOT{0};
         int rankMode = 0;
         float level = 350.f;
         bool nameEnabled = false;
-        bool topRankEnabled = false;
         char rankPoints[12] = "10000";
         char displayName[40] = "PLAYER";
         char cpAmount[21]{};

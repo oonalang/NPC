@@ -14,6 +14,7 @@
 #include "../../Trigger/TriggerDotStyle.h"
 #include "../../Trigger/TriggerRuntime.h"
 #include "../Hooks/Hitbox.h"
+#include "../../Skin/ThrowableConfig.h"
 
 extern JavaVM* VM;
 
@@ -25,6 +26,7 @@ void LoadConfig() {
         return;
     }
 
+    throwable_skins::Settings throwables;
     Config.ProfileVisual.winStreakEnabled=false;
     std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"1");
     Config.ProfileVisual.copyMode=-1;
@@ -88,6 +90,12 @@ void LoadConfig() {
         else if (key == "Aim.Target") Config.Aim.Target = static_cast<EAimTarget>(std::stoi(valueStr));
         else if (key == "Aim.Trigger") Config.Aim.Trigger = static_cast<EAimTrigger>(std::stoi(valueStr));
         else if (key == "Aim.By") Config.Aim.By = static_cast<EAim>(std::stoi(valueStr));
+        else if (key == "ThrowableSkins.Enabled") throwables.enabled=(valueStr=="1");
+        else if (key.compare(0,sizeof("ThrowableSkins.Selection.")-1,"ThrowableSkins.Selection.")==0) {
+            std::uint32_t base=0,id=0;
+            if(throwable_skins::ParseId(key.substr(sizeof("ThrowableSkins.Selection.")-1),base) && throwable_skins::ParseId(valueStr,id))
+                throwables.selections.emplace_back(base,id);
+        }
         else if (key == "ProfileVisual.WinStreakEnabled") Config.ProfileVisual.winStreakEnabled=(valueStr=="1");
         else if (key == "ProfileVisual.WinStreakCount")
             std::snprintf(Config.ProfileVisual.winStreakCount,sizeof(Config.ProfileVisual.winStreakCount),"%d",
@@ -100,7 +108,6 @@ void LoadConfig() {
         else if (key == "ProfileVisual.RankMode") overlayMode = profile_visual::ClampMode(std::stoi(valueStr));
         else if (key == "ProfileVisual.Level") Config.ProfileVisual.level = static_cast<float>(profile_visual::ClampLevel(std::stof(valueStr)));
         else if (key == "ProfileVisual.NameEnabled") Config.ProfileVisual.nameEnabled = (valueStr == "1");
-        else if (key == "ProfileVisual.TopRankEnabled") Config.ProfileVisual.topRankEnabled = (valueStr == "1");
         else if (key == "ProfileVisual.RankPoints") mpPoints=profile_visual::ParsePoints(valueStr.c_str());
         else if (key == "ProfileVisual.DisplayNameHex") profile_visual::DecodeName(valueStr,Config.ProfileVisual.displayName);
         else if (key == "ProfileVisual.CopyMode") Config.ProfileVisual.copyMode = std::stoi(valueStr);
@@ -167,6 +174,7 @@ void LoadConfig() {
         }
     }
     file.close();
+    throwable_skins::Apply(throwables);
     profile_visual::LoadRanks(Config.ProfileVisual,mpEnabled,overlayMode,mpPoints,splitRanks,brEnabled,brPoints);
     if(Config.ProfileVisual.copyMode!=0 && Config.ProfileVisual.copyMode!=1) {
         Config.ProfileVisual.copyMode=-1;
@@ -236,6 +244,9 @@ void SaveConfig() {
     file << "Aim.Target " << Config.Aim.Target << "\n";
     file << "Aim.Trigger " << Config.Aim.Trigger << "\n";
     file << "Aim.By " << Config.Aim.By << "\n";
+    file << "ThrowableSkins.Enabled " << throwable_skins::Enabled() << "\n";
+    for(const auto& selection:throwable_skins::Selections())
+        file << "ThrowableSkins.Selection." << selection.first << " " << selection.second << "\n";
     file << "ProfileVisual.WinStreakEnabled " << Config.ProfileVisual.winStreakEnabled << "\n";
     file << "ProfileVisual.WinStreakCount " << profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount) << "\n";
     file << "ProfileVisual.BrRankEnabled " << Config.ProfileVisual.brRankEnabled << "\n";
@@ -246,7 +257,6 @@ void SaveConfig() {
     file << "ProfileVisual.RankMode " << profile_visual::ClampMode(Config.ProfileVisual.rankMode) << "\n";
     file << "ProfileVisual.Level " << profile_visual::ClampLevel(Config.ProfileVisual.level) << "\n";
     file << "ProfileVisual.NameEnabled " << Config.ProfileVisual.nameEnabled << "\n";
-    file << "ProfileVisual.TopRankEnabled " << Config.ProfileVisual.topRankEnabled << "\n";
     file << "ProfileVisual.RankPoints " << profile_visual::ParsePoints(Config.ProfileVisual.rankPoints) << "\n";
     file << "ProfileVisual.DisplayNameHex " << profile_visual::EncodeName(Config.ProfileVisual.displayName) << "\n";
     file << "ProfileVisual.CopyMode " << Config.ProfileVisual.copyMode << "\n";

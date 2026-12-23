@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 
 namespace profile_copy {
@@ -38,6 +39,20 @@ inline void Publish(bool enabled, int mode = -1, int rank = 0, std::uint64_t pla
 
 inline bool Requested() noexcept {
     return capture.load(std::memory_order_acquire);
+}
+
+inline void PublishEntries(int mode, const Entry* entries, int count) noexcept {
+    if (mode < 0 || mode > 1 || count < 0 || count > MaxEntries) return;
+    std::lock_guard<std::mutex> lock(mutex);
+    bool changed = catalog.counts[mode] != count;
+    if (!changed && count > 0)
+        changed = std::memcmp(catalog.entries[mode], entries,
+            sizeof(Entry) * static_cast<std::size_t>(count)) != 0;
+    if (!changed) return;
+    if (count > 0)
+        std::memcpy(catalog.entries[mode], entries, sizeof(Entry) * static_cast<std::size_t>(count));
+    catalog.counts[mode] = count;
+    revision.fetch_add(1, std::memory_order_release);
 }
 
 inline void Snapshot(Catalog& out) noexcept {

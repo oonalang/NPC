@@ -7,6 +7,7 @@
 #include "StartupView.h"
 #include "../System/UI/MemoryTab.h"
 #include "../System/UI/Keyboard.h"
+#include "../System/Audio/SpotifyWindow.h"
 #include "ProfileVisual.h"
 #include "../System/Hooks/ProfileCopy.h"
 #include "../System/Hooks/CurrencyDisplay.h"
@@ -45,16 +46,20 @@ struct State {
     lite_restore::Swipe restore;
     lite_placement::Placement placement;
     char configName[64] = "lite";
+    bool configAutoload=false;
 };
 struct View {
     bool authorized = false, pending = false, ready = false, interactive = true;
+    bool equippableCamos = false;
     ImTextureID sidebarTexture = nullptr;
     ImVec2 sidebarUv0{0,1},sidebarUv1{1,0};
     lite_startup::Frame startup;
     float preparation = 0.f, fps = 0.f;
     std::uint64_t uptime = 0;
     const char* error = "";
+    const std::vector<std::string>* configs=nullptr;
     const char* profileStatus = "";
+    const char* inviteStatus = "";
     const char* expiry = "";
     const char* plan = "";
     ImFont* titleFont = nullptr;
@@ -65,6 +70,8 @@ struct View {
 struct Actions {
     bool submit = false, paste = false, loadKey = false;
     bool saveConfig = false, loadConfig = false, retryTrigger = false;
+    bool saveStartup = false;
+    bool camosChanged = false, camosValue = false;
 };
 struct Layout {
     ImVec2 size;
@@ -677,6 +684,13 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    const auto camoToggle=[&] {
+        bool enabled=view.equippableCamos;
+        if(lite_widgets::Checkbox("Equippable Camos",&enabled)) {
+            actions.camosChanged=true;actions.camosValue=enabled;
+        }
+    };
+    spotify_window::Observe(state.music);
     PreparePlacement(state,view);
     const auto layout = MenuLayout(state,ImGui::GetIO().DisplaySize);
     lite_widgets::scale = layout.scale;
@@ -831,7 +845,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         ImGui::Dummy({0.f, 8.f * scale});
                         lite_widgets::Checkbox("Music player",&state.music);
                         if (state.music && view.music) view.music();
-                        else ImGui::TextWrapped("Enable to browse local or Cloud songs.");
+                        else ImGui::TextWrapped("Enable to browse Local, Cloud or Spotify.");
                     });
                     break;
                 }
@@ -940,10 +954,14 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     else Panel("world", "World", fit(330), [] { memory_tab::Protection(); memory_tab::Camera(); });
                     break;
                 case Tab::Skins:
-                    if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [] { memory_tab::Blueprints(); });
+                    if (state.section == 0) Panel("blueprints", "Blueprints", fit(330), [&] {
+                        camoToggle();
+                        memory_tab::Blueprints();
+                    });
                     else if (state.section==1) Panel("category", "Category", fit(540), [&] {
-                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard"};
-                        Combo("Skin category",state.skinCategory,categories,7);
+                        static const char* categories[]{"Character","Watch","Deadbox","Plane","Weapon","Camo","Snowboard","Throwables"};
+                        camoToggle();
+                        Combo("Skin category",state.skinCategory,categories,8);
                         ImGui::Separator();
                         ImGui::TextWrapped("This is client sided / pure visuals only.");
                         CopyProfileControl(state);
@@ -955,6 +973,8 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("MP rank",&profile.rankEnabled);
                         if (profile.rankEnabled)
                             Input("MP points",profile.rankPoints,sizeof(profile.rankPoints),ImGuiInputTextFlags_CharsDecimal);
+                        if (profile.rankEnabled && view.inviteStatus && *view.inviteStatus)
+                            ImGui::TextWrapped("%s",view.inviteStatus);
                         lite_widgets::Checkbox("BR rank",&profile.brRankEnabled);
                         if (profile.brRankEnabled)
                             Input("BR points",profile.brRankPoints,sizeof(profile.brRankPoints),ImGuiInputTextFlags_CharsDecimal);
@@ -999,9 +1019,21 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         ImGui::TextWrapped("Swipe up from the bottom to restore.");
                     });
                     else if (state.section == 1) Panel("configs", "Configs", fit(320), [&] {
+                        if(view.configs && !view.configs->empty()) {
+                            std::vector<const char*> labels;
+                            int selected=-1;
+                            for(std::size_t i=0;i<view.configs->size();++i) {
+                                labels.push_back((*view.configs)[i].c_str());
+                                if((*view.configs)[i]==state.configName) selected=static_cast<int>(i);
+                            }
+                            if(custom::Combo("Saved configurations",&selected,labels.data(),labels.size()) && selected>=0)
+                                std::snprintf(state.configName,sizeof(state.configName),"%s",labels[selected]);
+                        }
                         Input("Configuration name",state.configName,sizeof(state.configName));
+                        lite_widgets::Checkbox("Autoload selected config",&state.configAutoload);
+                        actions.saveStartup=lite_widgets::Button("Use startup selection",{0,0});
                         ImGui::Dummy({0,6.f*layout.scale});
-                        actions.saveConfig=lite_widgets::Button("Save configuration",{0,0});
+                        actions.saveConfig=lite_widgets::Button("Save / overwrite configuration",{0,0});
                         ImGui::Dummy({0,6.f*layout.scale});
                         actions.loadConfig=lite_widgets::Button("Load configuration",{0,0});
                         if (view.error&&*view.error) ImGui::TextWrapped("%s",view.error);

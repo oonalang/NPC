@@ -37,7 +37,7 @@ constexpr Address roomRva = 0x67E60C4, timerRva = 0x62EE6D4;
 constexpr Address lobbyFxRva = 0x72614B8, detailFxRva = 0x6303330;
 constexpr Address rewardRva = 0x62F36C0;
 constexpr Address entranceRva = 0x7260130, selfRowRva = 0xB8E36C8;
-constexpr Address showRankRva = 0xABD8E44;
+constexpr Address showRankRva = 0xABD8E44, listTickRva = 0xA2E655C;
 constexpr Address memberNameRva = 0x5F63818, memberFxEligibilityRva = 0xAA06B48;
 constexpr Address streakShowRva = 0xB864750, streakCreateRva = 0xB86632C, streakRefreshRva = 0xB5A53A0;
 constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
@@ -80,7 +80,7 @@ std::array<unsigned char, 0x330> manager{};
 std::array<unsigned char, 0x300> local{};
 std::array<unsigned char, 0x100> mp{}, br{};
 std::array<unsigned char, 0x150> detail{};
-std::array<unsigned char, 0xA0> room{};
+std::array<unsigned char, 0x200> room{};
 std::array<unsigned char, 0x300> view{};
 std::array<unsigned char, 0x200> arcade{};
 std::array<unsigned char, 0x360> member{};
@@ -100,10 +100,19 @@ std::array<unsigned char, 0x50> guiItems{};
 std::vector<std::unique_ptr<unsigned char[]>> heap;
 std::unordered_map<Address,std::size_t> managedSizes;
 int listPaints = 0, memberFxCalls = 0;
-bool failArray = false, failClone = false;
+bool failArray = false, failClone = false, deferList = false;
 bool memberFxVisible = false;
 std::u16string paintedName;
-std::array<unsigned char,0x100> nativeName{}, managedString{};
+std::array<unsigned char,0x100> nativeName{};
+std::array<unsigned char, 0x50> nameControl{};
+std::array<unsigned char, 0x48> listView{}, otherListView{};
+std::array<unsigned char, 0x200> rankRow{};
+std::array<unsigned char, 0x160> nameLabel{}, levelLabel{}, scoreLabel{};
+std::array<unsigned char, 0x10> rowBadge{}, rowSmallBadge{}, rowHead{}, ownPicture{}, topPicture{};
+std::array<unsigned char, 0x18> levelInfo{};
+bool rowDrawsAccount = false;
+int lobbyLadder = 1, rankParamCalls = 0, portraitCalls = 0, labelWrites = 0;
+const std::u16string accountName = u"HEN\u4E42KAI";
 std::array<unsigned char,0xB8> streakWidget{};
 std::array<unsigned char,0xD8> settlement{};
 std::array<unsigned char,0x548> settlementView{};
@@ -178,7 +187,8 @@ Address Lookup(int score, int season, Method method, bool isBr) {
 }
 Address MpLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, false); }
 Address BrLookup(Address unused, int score, int season, Method method) { assert(!unused); return Lookup(score, season, method, true); }
-Address LiveManager(Address unused, Method method) { assert(!unused && !method); return At(manager); }
+bool managerLookupFails = false;
+Address LiveManager(Address unused, Method method) { assert(!unused && !method); return managerLookupFails ? 0 : At(manager); }
 Address LobbyEntrance(Address object, Method method) {
     assert(!method); return Get<Address>(object, 0x2E8);
 }
@@ -265,7 +275,7 @@ Address NewArray(Address arrayClass,int capacity) {
 }
 void SetListData(Address easy,Address list,int context,bool reset,bool bounds,Method) {
     assert(easy==At(easyController) && context==7 && !reset && !bounds);
-    Put(easy,0xB0,list);
+    if(!deferList) Put(easy,0xB0,list);
     ++listPaints;
 }
 void MemberName(Address,Address name,bool,Method) {
@@ -279,10 +289,57 @@ void MemberFx(Address object,Method) {
     assert(object==At(member));
 }
 void* AllocateString(void*,int length,const void*) {
-    managedString.fill(0);
-    Put(At(managedString),0x10,length);
-    return managedString.data();
+    const auto text=AllocateManaged(0x14+static_cast<std::size_t>(length+1)*sizeof(char16_t));
+    Put(text,0x10,length);
+    return reinterpret_cast<void*>(text);
 }
+Address Text(const std::u16string& value) {
+    const auto text=reinterpret_cast<Address>(AllocateString(nullptr,static_cast<int>(value.size()),nullptr));
+    std::memcpy(reinterpret_cast<void*>(text+0x14),value.data(),value.size()*sizeof(char16_t));
+    return text;
+}
+Address Number(std::uint64_t value) {
+    const auto digits=std::to_string(value);
+    return Text(std::u16string(digits.begin(),digits.end()));
+}
+std::u16string Shown(Address label) {
+    const auto text=Get<Address>(label,0x158);
+    return text?std::u16string(reinterpret_cast<const char16_t*>(text+0x14),
+        static_cast<std::size_t>(Get<int>(text,0x10))):std::u16string{};
+}
+std::u16string Nickname(Address record) {
+    const auto bytes=Get<Address>(record,0x80);
+    return bytes?std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t>{}.from_bytes(
+        std::string(reinterpret_cast<const char*>(bytes+0x20),Get<Address>(bytes,0x18))):std::u16string{};
+}
+void SetLabel(Address,Address label,Address text,Method) {++labelWrites;Put(label,0x158,text);}
+void SetSprite(Address,Address sprite,Address name,Method) {Put(sprite,0,name);}
+Address SmallBadge(Address,Address record,Method) {return 0x5000+Get<unsigned>(record,selectedRankId==1?0x58:0x5C);}
+void RankParam(Address row,Address record,bool mine,Method) {
+    assert(row==At(rankRow) && mine);
+    ++rankParamCalls;
+    Put(At(rowBadge),0,Get<unsigned>(record,selectedRankId==1?0x58:0x5C));
+    Put(At(scoreLabel),0x158,Number(Get<std::uint64_t>(record,0xC0)));
+}
+void Portrait(Address head,Address picture,std::uint64_t player,Method) {
+    assert(head==At(rowHead) && player);
+    ++portraitCalls;
+    Put(head,0,picture);
+}
+void DrawRow(Address info) {
+    const auto row=Get<Address>(At(rankView),0x1B0);
+    if(!row || !info) return;
+    const bool account=rowDrawsAccount || !Get<std::uint64_t>(info,0xA8);
+    const auto rank=account?20u:Get<unsigned>(info,selectedRankId==1?0x58:0x5C);
+    Put(At(nameLabel),0x158,account?Get<Address>(At(local),0x68):Text(Nickname(info)));
+    Put(At(levelLabel),0x158,Number(account?253u:Get<unsigned>(info,0x60)));
+    Put(At(scoreLabel),0x158,Number(account?3495u:Get<std::uint64_t>(info,0xC0)));
+    Put(At(rowBadge),0,rank);
+    Put(At(rowSmallBadge),0,Address{0x5000}+rank);
+    Put(At(rowHead),0,account?At(ownPicture):Get<Address>(info,0xA0));
+}
+int LadderType(Address lobby,Method) {assert(lobby==At(room));return lobbyLadder;}
+void ListTick(Address,Method) {}
 Address EncodeName(Address name,const void*) {
     const int length=Get<int>(name,0x10);
     const std::u16string units(reinterpret_cast<const char16_t*>(name+0x14),length);
@@ -331,6 +388,7 @@ void StreakShow(Address object,Method) {
 void SelfRow(Address object, Address info, Address tab, Method method) {
     ++selfRowCalls; lastRowView = object; lastRowInfo = info; lastRowTab = tab; lastRowMethod = method;
     if (info) std::memcpy(displayedRow.data(), reinterpret_cast<void*>(info), displayedRow.size());
+    DrawRow(info);
     if (selfRowObserver) selfRowObserver(info);
     if (publishDuringSelfRow) {
         publishDuringSelfRow = false;
@@ -477,6 +535,8 @@ void ConnectSelfRow() {
     Put(At(rankChild), 0xA0, At(rankProtocol));
     Put(At(rankProtocol), 0x18, 2);
     Put(At(rankProtocol), 0x28, At(selfInfo));
+    Put(At(rankManager), 0x18, At(rankProtocol));
+    Put(At(rankManager), 0x2C, 1);
     Put(At(rankManager), 0x34, 1);
     Put(At(rankManager), 0x38, 0);
     managedSizes[At(guiList)]=guiList.size();managedSizes[At(guiItems)]=guiItems.size();
@@ -488,12 +548,16 @@ void ConnectSelfRow() {
     Put(At(selfInfo), 0x24, 2);
     Put(At(selfInfo), 0x58, 10u);
     Put(At(selfInfo), 0x5C, 20u);
-    Put(At(selfInfo), 0x68, 0xFFFFFFFFu);
+    Put(At(selfInfo), 0x68, 0u);
     Put(At(selfInfo), 0xA8, std::uint64_t{0x123456789ABC});
     Put(At(selfInfo), 0xC0, std::uint64_t{5087});
     Put(At(selfInfo), 0xB0, std::uint64_t{0});
     Put(At(selfInfo), 0xC8, std::uint64_t{0});
     alternateInfo = selfInfo;
+}
+void TouchRankList() {
+    static int version = 0;
+    Put(At(loadedList), 0x1C, ++version);
 }
 void ConnectRankList(std::initializer_list<std::pair<unsigned, std::uint64_t>> entries) {
     assert(entries.size() <= loadedPlayers.size());
@@ -513,6 +577,7 @@ void ConnectRankList(std::initializer_list<std::pair<unsigned, std::uint64_t>> e
         Put(At(loadedItems), 0x20 + sizeof(Address) * index, At(record));
         ++index;
     }
+    TouchRankList();
 }
 void ResetStores() {
     manager.fill(0); local.fill(0); mp.fill(0); br.fill(0);
@@ -580,9 +645,9 @@ namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
     if(count==3) {assert(rvas[0]==0x51B8078);return verified;}
     if(count==17) {assert(rvas[0]==streakShowRva && rvas[16]==0xCF35930);return verified;}
-    assert(address == base && count == 44 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
+    assert(address == base && count == 52 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
-        rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva);
+        rvas[18] == detailBrIconRva && rvas[19] == detailInitRva && rvas[22] == rewardRva && rvas[44] == listTickRva);
     failure = unsupported ? "Unsupported game library build ID" : verified ? nullptr : "Waiting for game library";
     return verified && !unsupported;
 }
@@ -615,6 +680,7 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
         case memberUpdateRva: *original = reinterpret_cast<void*>(MemberUpdate); break;
         case memberNameRva: *original = reinterpret_cast<void*>(MemberName); break;
         case memberFxEligibilityRva: *original = reinterpret_cast<void*>(FxEligibility); break;
+        case listTickRva: *original = reinterpret_cast<void*>(ListTick); break;
         case streakShowRva: *original = reinterpret_cast<void*>(StreakShow); break;
         case streakCreateRva: *original = reinterpret_cast<void*>(StreakCreate); break;
         case 0xB875CAC: *original = reinterpret_cast<void*>(StreakShow); break;
@@ -643,28 +709,33 @@ int main(int argc,char** argv) {
         std::puts("Native Win Streak installs independently without repeated profile initialization");
         return 0;
     }
-    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager, LobbyEntrance, RankManager, RankTab, RankId, ArcadeEntrance, ArcadeMpRoom, ArcadeBrRoom, MemberFx, Clone, NewArray, Barrier, SetListData};
+    const profile_rank::Functions functions{DetailMpStore, DetailBrStore, MpSeason, BrSeason, MpLookup, BrLookup, LiveManager, LobbyEntrance, RankManager, RankTab, RankId, ArcadeEntrance, ArcadeMpRoom, ArcadeBrRoom, MemberFx, Clone, NewArray, Barrier, SetListData,
+        LadderType, RankParam, SetLabel, EncodeName, SmallBadge, SetSprite, Portrait};
     ResetStores();
     assert(!profile_rank::Install(base, &functions) && hookCalls == 0);
+    assert(!profile_display::NeedsInstall());
+    profile_copy::Publish(true);
+    assert(profile_display::NeedsInstall());
+    profile_copy::Publish(false);
     Publish(true, 0, 10000);
     assert(profile_display::NeedsInstall() && profile_display::State() == Status::Waiting);
     assert(!profile_rank::Install(base, &functions) && hookCalls == 0);
     unsupported = true;
     assert(!profile_rank::Install(base, &functions) && profile_display::State() == Status::Unsupported);
     unsupported = false; verified = true;
-    assert(!profile_rank::Install(base, &functions) && hookCalls == 24 && profile_display::State() == Status::HookFailed);
-    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 24);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 25 && profile_display::State() == Status::HookFailed);
+    assert(!profile_rank::Install(base + 4096, &functions) && hookCalls == 25);
     failHook = false;
-    assert(!profile_rank::Install(base, &functions) && hookCalls == 26);
+    assert(!profile_rank::Install(base, &functions) && hookCalls == 27);
     assert(profile_rank::State() == Status::Waiting);
     UiHook(detailMpRva)(At(detail), nullptr);
     assert(rendered.score == 10000);
     Publish(true, 0, 10001);
     failRoomHook = false;
-    assert(profile_rank::Install(base, &functions) && hookCalls == 27);
-    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 27);
-    assert(!profile_display::Install(base + 4096) && hookCalls == 27);
-    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 24);
+    assert(profile_rank::Install(base, &functions) && hookCalls == 28);
+    assert(profile_display::Install(base) && profile_display::State() == Status::Ready && hookCalls == 28);
+    assert(!profile_display::Install(base + 4096) && hookCalls == 28);
+    assert(std::strstr(profile_display::StatusText(), "Waiting") && hooks.size() == 25);
     Publish(true, 0, 10000);
     lookupCalls = 0;
 
@@ -1184,6 +1255,27 @@ int main(int argc,char** argv) {
     Publish(true, 1, 24000);
     UiHook(memberUpdateRva)(At(member), metadata);
     assert(memberCalls == beforeStaleMember && groupInfo == nativeGroup);
+
+    managerLookupFails = true;
+    profile_rank::Publish(true, 19000, true, 24000);
+    nameControl.fill(0);
+    lobbyLadder = 2;
+    Put(At(member), 0x210, At(groupInfo));
+    Put(At(member), 0x218, At(nameControl));
+    Put(At(nameControl), 0x48, At(room));
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember);
+    Put(At(room), 0x1F0, At(nameControl));
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember + 1 && groupInfo == nativeGroup);
+    assert(lastMemberType == 2 && Get<int>(At(shownGroup), 0x28) == 24000);
+    assert(rendered.score == 19000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(memberCalls == beforeStaleMember + 1);
+    profile_rank::Publish(true, 19400, true, 24000);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    assert(rendered.score == 19400);
+    managerLookupFails = false;
     AssertNativeStores();
     std::puts("Room alternate entrance and local nameplate: cached reads, MP/BR isolation, native argument forwarding, live edits, disable, access/identity loss, stale owner guards and scoped restoration passed");
 
@@ -1246,7 +1338,7 @@ int main(int argc,char** argv) {
     selfInfo = originalSelfInfo;
     Put(At(local), 0x78, std::uint64_t{0});
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
-    assert(displayedRow == originalSelfInfo);
+    assert(displayedRow == expectedRow && selfInfo == originalSelfInfo);
     Put(At(local), 0x78, std::uint64_t{0x123456789ABC});
     const auto rowsBeforeNull = selfRowCalls;
     setSelf(At(rankView), 0, At(rankTab), metadata);
@@ -1386,22 +1478,20 @@ int main(int argc,char** argv) {
     Put(At(selfInfo), 0x24, 0);
     const auto zeroIdNativeRow = selfInfo;
     Publish(true, 0, 10008);
-    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
-    assert(displayedRow == zeroIdNativeRow && selfInfo == zeroIdNativeRow);
-    const auto beforeZeroIdTimer = selfRowCalls;
-    UiHook(timerRva)(At(detail), metadata);
     auto zeroIdExpectedRow = zeroIdNativeRow;
     Put(At(zeroIdExpectedRow), 0x5C, 35u);
     Put(At(zeroIdExpectedRow), 0xC0, std::uint64_t{10008});
-    assert(selfRowCalls == beforeZeroIdTimer + 1 && displayedRow == zeroIdExpectedRow);
-    assert(selfInfo == zeroIdNativeRow && Get<int>(At(displayedRow), 0x24) == 0);
+    setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
+    assert(displayedRow == zeroIdExpectedRow && selfInfo == zeroIdNativeRow);
+    assert(Get<int>(At(displayedRow), 0x24) == 0);
+    const auto beforeZeroIdTimer = selfRowCalls;
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeZeroIdTimer + 1);
+    assert(selfRowCalls == beforeZeroIdTimer);
     Publish(false, 0, 10008);
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeZeroIdTimer + 2 && displayedRow == zeroIdNativeRow);
+    assert(selfRowCalls == beforeZeroIdTimer + 1 && displayedRow == zeroIdNativeRow);
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeZeroIdTimer + 2);
+    assert(selfRowCalls == beforeZeroIdTimer + 1);
     Publish(true, 1, 23000);
     selectedRankId = 1;
     Put(At(rankProtocol), 0x18, 1);
@@ -1453,7 +1543,7 @@ int main(int argc,char** argv) {
     assert(showBeforeRow == initialZeroIdRow && showAfterRow == initialZeroIdRow);
     assert(showOtherRow == initialOtherRow && alternateInfo == initialOtherRow);
     setSelf(At(rankView), At(selfInfo), At(rankTab), metadata);
-    assert(displayedRow == initialZeroIdRow);
+    assert(displayedRow == initialExpected);
     nestedInvalidShow = true;
     UiHook(showRankRva)(At(rankChild), metadata);
     assert(displayedRow == initialExpected && selfInfo == initialZeroIdRow);
@@ -1480,7 +1570,7 @@ int main(int argc,char** argv) {
 
     ResetStores();
     ConnectSelfRow();
-    constexpr unsigned noPosition = std::numeric_limits<unsigned>::max();
+    constexpr unsigned unlisted = 0;
     const auto checkPosition = [&](int points, unsigned expected) {
         const auto native = selfInfo;
         const auto nativePercent = Get<unsigned>(At(selfInfo), 0x64);
@@ -1491,7 +1581,7 @@ int main(int argc,char** argv) {
         UiHook(showRankRva)(At(rankChild), metadata);
         assert(Get<unsigned>(At(displayedRow), 0x68) == expected);
         assert(Get<unsigned>(At(displayedRow), 0x64) ==
-            (expected == noPosition ? nativePercent : 0));
+            (expected == unlisted ? nativePercent : 0));
         assert(Get<std::uint64_t>(At(displayedRow), 0xC0) == static_cast<unsigned>(points));
         assert(selfInfo == native && loadedPlayers == otherRows);
         assert(loadedList == nativeList && loadedItems == nativeItems);
@@ -1501,36 +1591,35 @@ int main(int argc,char** argv) {
     checkPosition(19021, 20);
     checkPosition(19022, 19);
     checkPosition(19700, 18);
-    checkPosition(21000, noPosition);
-    checkPosition(17000, noPosition);
+    checkPosition(21000, unlisted);
+    checkPosition(17000, unlisted);
 
     ConnectRankList({{0, 23000}, {1, 20000}, {2, 17980}});
-    checkPosition(19021, 2);
-    checkPosition(24000, 0);
+    checkPosition(19021, unlisted);
     ConnectRankList({{1, 23000}, {2, 20000}, {3, 17980}});
     checkPosition(24000, 1);
     Put(At(rankProtocol), 0x20, 1);
-    checkPosition(24000, noPosition);
+    checkPosition(24000, 1);
     Put(At(rankProtocol), 0x20, 0);
 
     ConnectRankList({{17, 20000}, {20, 17980}});
-    checkPosition(19021, noPosition);
+    checkPosition(19021, unlisted);
     ConnectRankList({{17, 20000}, {18, 19021}, {20, 17980}});
-    checkPosition(19021, noPosition);
+    checkPosition(19021, unlisted);
     ConnectRankList({{17, 17980}, {18, 20000}});
-    checkPosition(19021, noPosition);
+    checkPosition(19021, unlisted);
     ConnectRankList({{17, 20000}, {18, 17980}});
     Put(At(loadedPlayers[1]), 0x24, 1);
-    checkPosition(19021, noPosition);
+    checkPosition(19021, unlisted);
     Put(At(loadedPlayers[1]), 0x24, 2);
     Put(At(loadedItems), 0x18, Address{1});
-    checkPosition(19021, noPosition);
+    checkPosition(19021, unlisted);
 
     Put(At(selfInfo), 0x68, 18u);
     ConnectRankList({{17, 23000}, {18, 22000}, {19, 21000}, {20, 20000}, {21, 18000}});
     Put(At(loadedPlayers[1]), 0xA8, Get<std::uint64_t>(At(selfInfo), 0xA8));
     checkPosition(19021, 20);
-    Put(At(selfInfo), 0x68, noPosition);
+    Put(At(selfInfo), 0x68, unlisted);
 
     ConnectRankList({{17, 20000}, {18, 19500}, {19, 18000}});
     checkPosition(19021, 19);
@@ -1538,10 +1627,11 @@ int main(int argc,char** argv) {
     UiHook(timerRva)(At(detail), metadata);
     assert(selfRowCalls == beforeLoadedUpdate);
     Put(At(loadedPlayers[1]), 0xC0, std::uint64_t{19000});
+    TouchRankList();
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeLoadedUpdate + 2 && Get<unsigned>(At(displayedRow), 0x68) == 18);
+    assert(selfRowCalls == beforeLoadedUpdate + 1 && Get<unsigned>(At(displayedRow), 0x68) == 18);
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeLoadedUpdate + 2);
+    assert(selfRowCalls == beforeLoadedUpdate + 1);
     Publish(false, 0, 19021);
     UiHook(timerRva)(At(detail), metadata);
     assert(displayedRow == selfInfo);
@@ -1554,11 +1644,12 @@ int main(int argc,char** argv) {
     assert(Get<std::uint64_t>(At(displayedRow), 0xC8) == 0);
     const auto beforePeerEffectChange = selfRowCalls;
     Put(At(loadedPlayers[2]), 0xB0, std::uint64_t{0});
+    TouchRankList();
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforePeerEffectChange + 2);
+    assert(selfRowCalls == beforePeerEffectChange + 1);
     assert(Get<std::uint64_t>(At(displayedRow), 0xB0) == 0);
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforePeerEffectChange + 2);
+    assert(selfRowCalls == beforePeerEffectChange + 1);
     selectedRankId = 1;
     Put(At(rankProtocol), 0x18, 1);
     Put(At(selfInfo), 0x24, 1);
@@ -1571,7 +1662,7 @@ int main(int argc,char** argv) {
     const auto beforeExpiryUpdate = selfRowCalls;
     Put(At(selfInfo), 0xC8, std::uint64_t{12345});
     UiHook(timerRva)(At(detail), metadata);
-    assert(selfRowCalls == beforeExpiryUpdate + 2);
+    assert(selfRowCalls == beforeExpiryUpdate + 1);
     assert(Get<std::uint64_t>(At(selfInfo), 0xC8) == 12345);
     Publish(false, 1, 19021);
     UiHook(timerRva)(At(detail), metadata);
@@ -1746,7 +1837,7 @@ int main(int argc,char** argv) {
     const auto beforeArrayFailure=listPaints;
     UiHook(showRankRva)(At(rankChild),metadata);
     assert(listPaints==beforeArrayFailure && Get<Address>(At(easyController),0xB0)==At(guiList));
-    assert(Get<unsigned>(At(displayedRow),0x68)==Get<unsigned>(At(selfInfo),0x68));
+    assert(Get<unsigned>(At(displayedRow),0x68)==19);
     failArray=false;
     UiHook(showRankRva)(At(rankChild),metadata);
     auto paintedList=Get<Address>(At(easyController),0xB0);
@@ -1775,6 +1866,174 @@ int main(int argc,char** argv) {
     assert(Get<int>(At(guiList),0x18)==6 && Get<Address>(At(easyController),0xB0)==At(guiList));
     assert(selfInfo==ownSource);
     std::puts("Native names, levels and scrolling list: ASCII/Unicode, independent toggles, source restoration, managed own-row insertion, row identities and list growth passed");
+
+    ResetStores();
+    ConnectSelfRow();
+    constexpr std::uint64_t ownId = 0x123456789ABC;
+    selfInfo.fill(0);
+    rankRow.fill(0); nameLabel.fill(0); levelLabel.fill(0); scoreLabel.fill(0); listView.fill(0); otherListView.fill(0);
+    Put(At(rankView), 0x1B0, At(rankRow));
+    Put(At(rankRow), 0x130, At(rowHead)); Put(At(rankRow), 0x138, At(nameLabel));
+    Put(At(rankRow), 0x148, At(rowSmallBadge)); Put(At(rankRow), 0x150, At(levelLabel));
+    Put(At(rankRow), 0x180, At(scoreLabel));
+    Put(At(local), 0x68, Text(accountName)); Put(At(local), 0x1F0, At(ownPicture));
+    Put(At(local), 0x250, At(levelInfo)); Put(At(levelInfo), 0x14, 253u);
+    Put(At(rankChild), 0x48, At(detail));
+    Put(At(easyController), 0x40, At(listView)); Put(At(easyController), 0x48, At(rankChild));
+    Put(At(listView), 0x40, At(easyController));
+    const auto showBoard = [&] { UiHook(showRankRva)(At(rankChild), metadata); };
+    const auto tick = [&](int frames) { while (frames-- > 0) UiHook(listTickRva)(At(listView), metadata); };
+    const auto rowReads = [&](const std::u16string& name, const std::u16string& level, const std::u16string& score, unsigned rank) {
+        return Shown(At(nameLabel)) == name && Shown(At(levelLabel)) == level && Shown(At(scoreLabel)) == score &&
+            Get<unsigned>(At(rowBadge), 0) == rank && Get<Address>(At(rowSmallBadge), 0) == Address{0x5000} + rank;
+    };
+    const auto listed = [&](int index) {
+        return Get<Address>(Get<Address>(Get<Address>(At(easyController), 0xB0), 0x10), 0x20 + index * sizeof(Address));
+    };
+    const auto nativeList = [&] { return Get<Address>(At(easyController), 0xB0) == At(guiList); };
+    ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
+    const auto boardRecords = loadedPlayers;
+    const auto blankRecord = selfInfo;
+    Publish(false, 0, 0);
+    showBoard();
+    assert(rowReads(accountName, u"253", u"3495", 20) && lastRowInfo == At(selfInfo));
+    for (const bool account : {false, true}) {
+        rowDrawsAccount = account;
+        profile_display::Publish(true, 10000, false, 0, true, 300, true, "PLAYER");
+        showBoard();
+        assert(rowReads(u"PLAYER", u"300", u"10000", 35));
+        assert(Get<unsigned>(At(displayedRow), 0x68) == 0 && nativeList());
+        assert(Get<std::uint64_t>(At(displayedRow), 0xA8) == ownId && Get<int>(At(displayedRow), 0x24) == 2);
+        assert(Get<Address>(At(displayedRow), 0xA0) == At(ownPicture) && Get<Address>(At(rowHead), 0) == At(ownPicture));
+
+        profile_display::Publish(true, 25000, false, 0, true, 300, true, "PLAYER");
+        const auto shows = showRankCalls, draws = selfRowCalls;
+        for (int frame = 0; frame < 30; ++frame) UiHook(listTickRva)(At(otherListView), metadata);
+        assert(selfRowCalls == draws);
+        tick(10);
+        assert(selfRowCalls == draws + 1 && rowReads(u"PLAYER", u"300", u"25000", 35));
+        assert(Get<unsigned>(At(displayedRow), 0x68) == 1 && !nativeList());
+        assert(Get<std::uint64_t>(listed(0), 0xA8) == ownId && Get<unsigned>(listed(0), 0x68) == 1);
+        assert(Nickname(listed(0)) == u"PLAYER" && Get<unsigned>(listed(0), 0x60) == 300);
+        assert(Get<Address>(listed(0), 0xA0) == At(ownPicture));
+        for (int index = 1; index < 4; ++index)
+            assert(Get<std::uint64_t>(listed(index), 0xA8) == 0xFFu + index && Get<unsigned>(listed(index), 0x68) == index + 1u);
+        tick(30);
+        assert(selfRowCalls == draws + 1 && showRankCalls == shows);
+        assert(selfInfo == blankRecord && loadedPlayers == boardRecords);
+
+        Put(At(nameLabel), 0x158, Get<Address>(At(local), 0x68));
+        tick(10);
+        assert(Shown(At(nameLabel)) == u"PLAYER" && selfRowCalls == draws + 1);
+
+        ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}, {4, 21000}});
+        Put(At(easyController), 0xB0, At(guiList));
+        tick(10);
+        assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
+        assert(Get<std::uint64_t>(listed(4), 0xA8) == 0x103 && Get<unsigned>(listed(4), 0x68) == 5);
+        Put(At(easyController), 0xB0, At(guiList));
+        tick(10);
+        assert(!nativeList() && Get<std::uint64_t>(listed(0), 0xA8) == ownId && showRankCalls == shows);
+        const auto settled = selfRowCalls;
+        tick(30);
+        assert(selfRowCalls == settled);
+        deferList = true;
+        ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
+        tick(10);
+        const auto paints = listPaints;
+        tick(30);
+        assert(listPaints == paints);
+        deferList = false;
+        TouchRankList();
+        tick(10);
+        assert(!nativeList() && listPaints == paints + 1);
+
+        setSelf(At(rankView), 0, 0, metadata);
+        const auto hidden = selfRowCalls;
+        tick(30);
+        assert(selfRowCalls == hidden);
+        showBoard();
+
+        configReady = false;
+        tick(10);
+        assert(Shown(At(nameLabel)) == u"PLAYER" && Shown(At(scoreLabel)) == u"3495" && nativeList());
+        const auto waiting = selfRowCalls;
+        tick(30);
+        assert(selfRowCalls == waiting);
+        configReady = true;
+        tick(10);
+        assert(rowReads(u"PLAYER", u"300", u"25000", 35) && !nativeList());
+
+        Publish(true, 0, 10000);
+        tick(10);
+        assert(rowReads(accountName, u"253", u"10000", 35) && nativeList());
+        profile_display::Publish(false, 0, false, 0, true, 300, false, "PLAYER");
+        tick(10);
+        assert(rowReads(accountName, u"300", u"3495", 20));
+        const auto writes = labelWrites;
+        tick(30);
+        assert(labelWrites == writes);
+
+        license_test::allowed = false;
+        tick(10);
+        assert(rowReads(accountName, u"253", u"3495", 20));
+        license_test::allowed = true;
+        Publish(false, 0, 0);
+        tick(10);
+        assert(rowReads(accountName, u"253", u"3495", 20) && selfInfo == blankRecord);
+    }
+    rowDrawsAccount = false;
+    selectedRankId = 1;
+    Put(At(rankProtocol), 0x18, 1);
+    ConnectRankList({{1, 24000}, {2, 23000}});
+    Publish(true, 1, 23000);
+    showBoard();
+    assert(rowReads(accountName, u"253", u"23000", 78) && Get<unsigned>(At(displayedRow), 0x68) == 0);
+    Publish(true, 1, 23500);
+    tick(10);
+    assert(Get<unsigned>(At(displayedRow), 0x68) == 2 && Get<std::uint64_t>(listed(1), 0xA8) == ownId);
+    AssertNativeStores();
+    std::puts("Not on the leaderboard: blank game record filled from the account, badges, points, name and level, first place in the list, paging, tab switches, pending season and restoration passed");
+
+    ResetStores();
+    Put(At(local), 0x78, ownId);
+    Put(At(local), 0x68, Text(accountName)); Put(At(local), 0x1F0, At(ownPicture));
+    Put(At(local), 0x250, At(levelInfo));
+    Put(At(detail), 0x118, At(rankChild));
+    selectedRankId = 2;
+    Put(At(rankProtocol), 0x18, 2);
+    ConnectRankList({{1, 24000}, {2, 23000}, {3, 22000}});
+    Put(At(loadedPlayers[0]), 0x80, EncodeName(Text(u"Top\u2605Dog"), nullptr));
+    Put(At(loadedPlayers[0]), 0x60, 451u);
+    Put(At(loadedPlayers[0]), 0x5C, 36u);
+    Put(At(loadedPlayers[0]), 0xA0, At(topPicture));
+    const auto copyRecords = loadedPlayers;
+    profile_copy::Publish(true, 0, 1, 0x100);
+    profile_display::Publish(true, 24000, true, 24000, true, 451, true, "Top\u2605Dog");
+    showBoard();
+    tick(10);
+    assert(Shown(At(nameLabel)) == u"Top\u2605Dog" && Shown(At(levelLabel)) == u"451" &&
+        Shown(At(scoreLabel)) == u"24000" && Get<unsigned>(At(rowBadge), 0) == 35);
+    assert(Get<unsigned>(At(displayedRow), 0x68) == 1 && !nativeList());
+    assert(Get<std::uint64_t>(listed(0), 0xA8) == ownId && Get<unsigned>(listed(0), 0x68) == 1);
+    assert(Nickname(listed(0)) == u"Top\u2605Dog" && Get<unsigned>(listed(0), 0x60) == 451);
+    assert(Get<unsigned>(listed(1), 0x68) == 2 && Get<std::uint64_t>(listed(1), 0xA8) == 0x101);
+    assert(loadedPlayers == copyRecords && selfInfo == blankRecord);
+    setMember(At(member), At(groupInfo), 1, At(nativeAssets), 0, false, 0, metadata);
+    assert(paintedName == u"Top\u2605Dog" && Get<int>(At(shownGroup), 0x5C) == 451 &&
+        Get<int>(At(shownGroup), 0x70) == 24000);
+    assert(groupInfo == nativeProfileGroup);
+    profile_copy::Publish(false);
+    profile_display::Publish(false, 0, false, 0, false, 1, false, "");
+    tick(10);
+    UiHook(memberUpdateRva)(At(member), metadata);
+    showBoard();
+    assert(Shown(At(nameLabel)) == accountName && Shown(At(scoreLabel)) == u"3495" && nativeList());
+    assert(paintedName == u"native");
+    std::puts("Copy picker: selected MP leaderboard profile drives own row, rank slot, nameplate name, level and points; restored when off");
+
+    ResetStores();
+    ConnectSelfRow();
 
     const auto fxCheck=reinterpret_cast<bool(*)(Address,std::uint64_t,std::uint64_t,Method)>(
         hooks.at(memberFxEligibilityRva));

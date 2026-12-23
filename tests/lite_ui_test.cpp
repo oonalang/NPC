@@ -80,6 +80,7 @@ lite_ui::Actions Frame() {
     const auto result = lite_ui::Draw(state,view,key,sizeof(key));
     ImGui::Render();
     CheckFrame();
+    if(result.camosChanged) view.equippableCamos=result.camosValue;
     return result;
 }
 ImGuiWindow* Find(const char* suffix) {
@@ -449,6 +450,22 @@ void ValidateBindings() {
     state = {}; Frame(); Frame();
     std::puts("Source-derived controls bind the existing Config fields; the visual-work gate includes style-only ESP");
 }
+void ValidateCamoToggleVisibility() {
+    auto& io=ImGui::GetIO();io.DisplaySize={1280,720};
+    view.ready=view.authorized=view.interactive=true;view.startup={};
+    io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+    for(int section=0;section<2;++section) {
+        state={};state.tab=lite_ui::Tab::Skins;state.section=section;
+        view.equippableCamos=false;Frame();Frame();
+        auto* panel=Find(section==0?"/blueprints_":"/category_");assert(panel);
+        const auto position=panel->DC.CursorStartPos+ImVec2(50,50);
+        Tap(position);assert(view.equippableCamos);
+        Tap(position);assert(!view.equippableCamos);
+    }
+    io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);io.AddMousePosEvent(-FLT_MAX,-FLT_MAX);
+    state={};Frame();Frame();
+    std::puts("Equippable Camos is visible and toggles from both Skins Blueprints and Category pages");
+}
 void ValidateLogoVideo() {
     assert(lite_logo::Frame(0., false) == 0);
     assert(lite_logo::Frame(1.2, true) == 0);
@@ -687,7 +704,7 @@ int main(int argc, char** argv) {
     } else
 #endif
     {
-    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMenuEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateBudget();
+    ValidatePalette(); ValidateLayouts(); ValidateNavigation(); ValidateInteractionEffects(); ValidateMenuEffects(); ValidateMotion(); ValidateStartup(); ValidateTouch(); ValidatePolledTouch(); ValidateNestedPan(); ValidateRestore(); ValidateRouting(); ValidateMenuDrag(); ValidateBindings(); ValidateCamoToggleVisibility(); ValidateDiagnostics(); ValidateKeyboard(); ValidateMenuSize(); ValidateLogoVideo(); ValidateCrosshairControls(); ValidateBudget();
 #ifdef LITE_GPU_TEST
     assert(argc >= 3); const std::filesystem::path output = argv[2]; std::filesystem::create_directories(output);
     ValidateBlur();ValidatePanelSeparation();

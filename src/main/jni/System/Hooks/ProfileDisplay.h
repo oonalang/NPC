@@ -19,5 +19,6 @@ std::uint64_t RoomRevision() noexcept;
 int RoomLevel(int native) noexcept;
 Address RoomName(Address native);
 Address RoomNameBytes(Address native);
+Address RoomLevelText(int native);
 inline void PublishWinStreak(bool enabled,int count) noexcept { profile_streak::Publish(enabled,count); }
 }
