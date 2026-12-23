@@ -1,3 +1,4 @@
+#include "../System/Core/CosmeticPreferences.h"
 #include "Security/Access.h"
 ///-- offset updator
 ///--@Npc00000000000000000000000000000
@@ -1444,10 +1445,13 @@ void Skins_Thread()
         kill_icon::native::Install(m_unity);
         KillDecorations::RefreshCatalog(std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
-        LoadCharacterSkins();
-        LoadWeaponSkins();
-        LoadPlaneSkins();
-        LoadSnowboardSkins();
+        {
+            std::lock_guard<std::mutex> lock(cosmeticCatalogMutex);
+            LoadCharacterSkins();
+            LoadWeaponSkins();
+            LoadPlaneSkins();
+            LoadSnowboardSkins();
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     }
 }

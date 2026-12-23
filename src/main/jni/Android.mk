@@ -97,6 +97,7 @@ FILE_LIST              += $(LOCAL_PATH)/Lite/SessionVideo.cpp
 FILE_LIST              += $(LOCAL_PATH)/Security/LicenseRuntime.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/Hitbox.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/CurrencyDisplay.cpp
+FILE_LIST              += $(LOCAL_PATH)/System/Hooks/GunsmithCamos.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileDisplay.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileRank.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/ProfileInvite.cpp

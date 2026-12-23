@@ -33,6 +33,7 @@
 
 #include "MainFeatureIncludes.h"
 #include "BlueprintEquipment.h"
+#include "Skin/GunsmithCamoAppearance.h"
 #include "Trigger/NativeProfile.h"
 #include "Trigger/TriggerRuntime.h"
 #include "Trigger/TriggerOverlay.h"
@@ -335,7 +336,27 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     char expiry[48]="No active license";
     const auto until=static_cast<time_t>(license::LicenseUntil());
     if(until>0) {std::tm date{};if(gmtime_r(&until,&date)) std::strftime(expiry,sizeof(expiry),"%Y-%m-%d %H:%M UTC",&date);}
+    static bool startupLoaded=false;
+    static std::vector<std::string> savedConfigs;
+    static auto configsChecked=now-std::chrono::seconds(2);
+    if(ready && !startupLoaded) {
+        const auto files=GetFilesDirPath(VM);
+        if(!files.empty()) {
+            config_storage::directory=files+"/configs";
+            const auto startup=config_storage::Startup();
+            const auto selected=startup.value("Selected",std::string("lite"));
+            if(config_storage::Valid(selected)) std::snprintf(g_LiteState.configName,sizeof(g_LiteState.configName),"%s",selected.c_str());
+            g_LiteState.configAutoload=startup.value("Autoload",false);
+            if(g_LiteState.configAutoload) err=LoadConfiguration(g_LiteState.configName)?"Startup configuration loaded.":"Unable to load startup configuration.";
+            startupLoaded=true;
+        }
+    }
+    if(startupLoaded && now-configsChecked>std::chrono::seconds(1)) {
+        savedConfigs=config_storage::List();configsChecked=now;
+    }
     lite_ui::View view;
+    view.equippableCamos=gunsmith_camos::Requested();
+    view.configs=&savedConfigs;
     view.authorized=authorized;view.pending=g_LoginPending;view.ready=ready;
     view.interactive=presentation.interactive;view.startup=presentation;
     lite_ui::PreparePlacement(g_LiteState,view);
@@ -349,6 +370,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
     view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
+    if(actions.camosChanged) gunsmith_camos::Enable(actions.camosValue);
     std::uint64_t cpValue=0;
     const bool cpRequested=features && Config.ProfileVisual.cpAmount[0] &&
         currency_display::Parse(Config.ProfileVisual.cpAmount,cpValue);
@@ -362,7 +384,8 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     profile_display::PublishWinStreak(Config.ProfileVisual.winStreakEnabled,
         profile_visual::ParsePoints(Config.ProfileVisual.winStreakCount));
     if((cpRequested && !currency_display::available.load(std::memory_order_acquire)) ||
-        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting)) Init_Thread2();
+        (profile_display::NeedsInstall() && profile_display::State()==profile_display::Status::Waiting) ||
+        (gunsmith_camos::Enabled() && !gunsmith_camos::Ready())) Init_Thread2();
     lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
@@ -382,10 +405,11 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         }
     }
     if(actions.retryTrigger) RequestTriggerInitialization();
-    if(actions.saveConfig||actions.loadConfig) {
+    if(actions.saveConfig||actions.loadConfig||actions.saveStartup) {
         const std::string name=g_LiteState.configName;
         const bool valid=!name.empty()&&name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ")==std::string::npos;
         if(!valid) err="Use a configuration name containing letters, numbers, spaces, - or _.";
+        else if(actions.saveStartup) err=config_storage::Write("_startup",{{"Selected",name},{"Autoload",g_LiteState.configAutoload}})?"Startup selection saved.":"Unable to save startup selection.";
         else if(actions.loadConfig) err=LoadConfiguration(name)?"Configuration loaded.":"Unable to load configuration.";
         else err=SaveConfiguration(name)?"Configuration saved.":"Unable to save configuration.";
     }
@@ -393,9 +417,13 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     static bool musicWasEnabled = false;
     if (musicWasEnabled && !g_LiteState.music) music_player::Stop();
     musicWasEnabled = g_LiteState.music;
+    if(ready) RestoreCosmeticPreferences();
     BlueprintEquipment::ApplyPending();
     KillDecorations::Tick();
     UpdateCamoOverride();
+    gunsmith_camo_appearance::Tick(static_cast<std::uint64_t>(savedCamoSelection) |
+        (static_cast<std::uint64_t>(Config.ExtraMenu.CamoTestMode)<<8) |
+        (static_cast<std::uint64_t>(Config.ExtraMenu.CamoTest)<<16));
     ApplyWorldVisualsRuntime();
     InstallBRClassEspConfigHook();
     ImGui::Render();
@@ -431,10 +459,11 @@ void Init_Thread2()
             if(red_wallhack::NeedsProbe()) red_wallhack::Install(base);
             const bool cpReady=!currency_display::requested.load(std::memory_order_acquire) ||
                 currency_display::Install(base);
+            const bool camosReady=!gunsmith_camos::Enabled() || gunsmith_camos::Install(base);
             const bool profileReady=!profile_display::NeedsInstall() || profile_display::Install(base);
             if(frame_rate::available.load()&&slide_fatigue::available.load()&&pickup::available.load()&&
                 (!hitbox::Read().enabled || hitbox::available.load() || !hitbox::NeedsProbe()) &&
-                !red_wallhack::NeedsProbe() && cpReady && profileReady) break;
+                !red_wallhack::NeedsProbe() && cpReady && profileReady && camosReady) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         running=false;

@@ -20,6 +20,8 @@
 #include "../Skin/Thread.h"
 #include "../Skin/Camo.h"
 #include "ThrowableTab.h"
+#include "../Core/CosmeticPreferences.h"
+#include "../Hooks/GunsmithCamos.h"
 
 extern float menu[4];
 extern char searchQuery[256];
@@ -35,6 +37,7 @@ static int skinSubTab = 0;
 static std::string activeInputID = "";
 
 inline void ApplyWeaponSkin(const itemInfo& getitem) {
+    savedWeaponSelections[std::to_string(getitem.WeaponConf[0])]=getitem.itemName;
 
                 int baseID = getitem.WeaponConf[0];
                 int extraID = getitem.WeaponExtra[0];
@@ -329,14 +332,14 @@ static bool DrawTieredSkinCheckbox(const char* label, bool* value, std::function
     std::string rawLabel = label;
     const SkinTier tier = DetectSkinTier(rawLabel);
     const std::string cleanLabel = StripTierTag(rawLabel);
-    
+
     ImGui::PushID(label);
-    
+
     const bool pressed = custom::Checkbox("##skin_checkbox", value);
     if (pressed && applySkin) {
-        applySkin(); 
+        applySkin();
     }
-    
+
     const bool hovered = ImGui::IsItemHovered();
     const ImVec2 rowMin = ImGui::GetItemRectMin();
     const ImVec2 rowMax = ImGui::GetItemRectMax();
@@ -366,10 +369,10 @@ static bool DrawTieredSkinCheckbox(const char* label, bool* value, std::function
             badgeFg = IM_COL32(227, 196, 255, 250);
         } else if (tier == SkinTier::Common) {
             badgeText = "COMMON";
-            badgeBg = IM_COL32(23, 74, 40, 200);     
-            badgeFg = IM_COL32(74, 222, 128, 255);    
+            badgeBg = IM_COL32(23, 74, 40, 200);
+            badgeFg = IM_COL32(74, 222, 128, 255);
         }
-        
+
         const ImVec2 badgeTextSize = labelFont->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, badgeText);
         const float badgePadX = 6.0f * su;
         const float badgePadY = 2.0f * su;
@@ -382,12 +385,12 @@ static bool DrawTieredSkinCheckbox(const char* label, bool* value, std::function
         dl->AddRectFilled(badgeMin, badgeMax, badgeBg, 4.0f * su);
         dl->AddText(labelFont, labelSize, ImVec2(badgeMin.x + badgePadX, badgeMin.y + badgePadY), badgeFg, badgeText);
 
-        currentX += badgeW + (6.0f * su); 
+        currentX += badgeW + (6.0f * su);
     }
-    
+
     const ImVec2 nameSize = labelFont->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, cleanLabel.c_str());
     const float nameY = rowMin.y + (rowMax.y - rowMin.y - nameSize.y) * 0.5f;
-    
+
     dl->AddText(
         labelFont,
         labelSize,
@@ -395,7 +398,7 @@ static bool DrawTieredSkinCheckbox(const char* label, bool* value, std::function
         hovered ? IM_COL32(240, 232, 248, 255) : IM_COL32(236, 240, 246, 255),
         cleanLabel.c_str()
     );
-    
+
     ImGui::PopID();
     return pressed;
 }
@@ -430,195 +433,7 @@ static const TargetChar* SelectedTargetCharacter() {
     return &g_targetCharacters[g_selectedTargetCharIndex];
 }
 
-inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = false) {
-
-    // --- Camo States ---
-    static bool camoOff = true;
-    static bool camoDiamond = false;
-    static bool camoRedSprite = false; 
-    static bool camoGold = false;
-    static bool camoPlatinum = false;
-    static bool camoDamascus = false;
-    static bool camoAetherCrystal = false;
-    static bool camoGlacialRipple = false;
-    
-    #define ID_DIAMOND 0x1D37F758 
-    #define ID_RED_SPRITE 0x1D37F77E 
-    #define ID_GOLD 0x1D37F755
-    #define ID_PLATINUM 0x1D37F756
-    #define ID_DAMASCUS 0x1D37F757
-    #define ID_AETHER_CRYSTAL 0x1D37F77D
-    #define ID_GLACIAL_RIPPLE 0x1D37F77F
-    
-    ImGui::BeginChild("SkinContent", ImVec2(0, 0),false,ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
-#ifdef ETHNIR_LITE
-    lite_widgets::SetFontScale();
-#endif
-    ImGui::Dummy(ImVec2(0, 8 * c::scale));
-    
-    if (drawSubTabs) {
-        const float tabSpacing = 8.0f * c::scale;
-        const float tabHeight = 34.0f * c::scale;
-        // Pinalitan ang / 5.0f ng / 6.0f para magkasya ang 6 na sub-tabs sa isang linya
-        const float tabWidth = ImMax(32.0f, (ImGui::GetContentRegionAvail().x - tabSpacing * 7.0f) / 8.0f);
-        ImFont* subTabFont = font::inter_semibold ? font::inter_semibold : F50;
-        
-        if (subTabFont) ImGui::PushFont(subTabFont);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tabSpacing, tabSpacing));
-        
-        if (custom::Page(skinSubTab == 0, "Character", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 0;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 1, "Watch", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 1;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 2, "Deadbox", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 2;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 3, "Plane", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 3;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 4, "Weapon", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 4;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 5, "Camo", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 5;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 6, "Snowboard", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 6;
-        ImGui::SameLine();
-        if (custom::Page(skinSubTab == 7, "Throwables", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 7;
-        ImGui::PopStyleVar();
-        if (subTabFont) ImGui::PopFont();
-    }
-
-    static char charSearchQuery[256] = "";
-    static bool skinSearchWasActive = false;
-    static bool charSearchWasActive = false;
-    bool charActive = false;
-    bool charHovered = false;
-    
-    ImGui::Indent(10.0f);
-    float totalAvail = ImGui::GetContentRegionAvail().x - 20.0f;
-    float halfWidth = (totalAvail - 10.0f) * 0.5f;
-    float searchWidth = (skinSubTab == 0) ? halfWidth : totalAvail;
-    
-    ImGui::TextColored(c::text::text_active, "Search Skin:");
-    if (skinSubTab == 0) {
-        ImGui::SameLine(halfWidth + 20.0f);
-        ImGui::TextColored(c::text::text_active, "Search Custom Char:");
-    }
-    
-    ImGui::AstralInput("##SearchSkin", searchQuery, IM_ARRAYSIZE(searchQuery), ImVec2(searchWidth, 50));
-    bool skinClicked = ImGui::IsItemClicked();
-    bool skinActive  = ImGui::IsItemActive();
-    bool skinHovered = ImGui::IsItemHovered();
-    if (custom::touch::Applies() ? (custom::touch::Tap() && skinHovered) : (skinClicked || (!skinSearchWasActive && skinActive))) {
-        activeInputID = "##SearchSkin";
-        showKeyboard = true;
-    }
-    skinSearchWasActive = skinActive;
-    
-    if (skinSubTab == 0) {
-        ImGui::SameLine(0.0f, 10.0f);
-        ImGui::AstralInput("##SearchCustomChar", charSearchQuery, IM_ARRAYSIZE(charSearchQuery), ImVec2(halfWidth, 50));
-        bool charClicked = ImGui::IsItemClicked();
-        charActive = ImGui::IsItemActive();
-        charHovered = ImGui::IsItemHovered();
-        if (custom::touch::Applies() ? (custom::touch::Tap() && charHovered) : (charClicked || (!charSearchWasActive && charActive))) {
-            activeInputID = "##SearchCustomChar";
-            showKeyboard = true;
-        }
-        charSearchWasActive = charActive;
-    }
-        
-    if (showKeyboard && !skinActive && (skinSubTab != 0 || (!charSearchWasActive && !charActive && !charHovered)) && ImGui::IsMouseClicked(0)) {
-        ImGuiIO& io = ImGui::GetIO();
-        float screenHeight = io.DisplaySize.y;
-        float keyboardHeight = screenHeight * 0.60f;
-        if (ImGui::GetMousePos().y < screenHeight - keyboardHeight) {
-            showKeyboard = false;
-        }
-    }
-
-    custom::Separator_line();
-    ImGui::Unindent(30.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 4));
-    ImGui::Indent(20.0f);
-    std::string searchLower = ToLower(searchQuery);
-    int itemCount = 0;
-    const char *itemType = "";
-    switch (skinSubTab)
-    {
-    case 0:
-        itemCount = charData.size();
-        itemType = "Characters";
-        break;
-    case 1:
-        itemCount = watch.size();
-        itemType = "Watches";
-        break;
-    case 2:
-        itemCount = deadboxF.size();
-        itemType = "Deadboxes";
-        break;
-    case 3:
-        itemCount = dropplane.size();
-        itemType = "Planes";
-        break;
-    case 4:
-        itemCount = itemData.size();
-        itemType = "Weapons";
-        break;
-    case 5:
-        itemCount = itemData.size();
-        itemType = "Camo";
-        break;
-    case 6:
-        itemCount = snowboardData.size();
-        itemType = "Snowboards";
-        break;
-    case 7:
-        itemCount = static_cast<int>(throwable_skins::Catalog()->size());
-        itemType = "Throwable skins";
-        break;
-    }
-    if (skinSubTab == 0 && !g_targetCharacters.empty()) {
-        std::string charSearchLower = ToLower(charSearchQuery);
-        std::vector<int> filteredIndices;
-        std::vector<const char*> filteredNames;
-
-        for (size_t i = 0; i < g_targetCharacters.size(); i++) {
-            if (strlen(charSearchQuery) >= MIN_SEARCH_LENGTH) {
-                if (ToLower(g_targetCharacters[i].name).find(charSearchLower) == std::string::npos) continue;
-            }
-            filteredIndices.push_back(i);
-            filteredNames.push_back(g_targetCharacters[i].name.c_str());
-        }
-
-        if (!filteredNames.empty()) {
-            int currentInFiltered = 0;
-            for (size_t i = 0; i < filteredIndices.size(); i++) {
-                if (filteredIndices[i] == g_selectedTargetCharIndex) { currentInFiltered = i; break; }
-            }
-            custom::BeginGroup();
-            if (custom::Combo("Target Character:", &currentInFiltered, filteredNames.data(), filteredNames.size())) {
-                g_selectedTargetCharIndex = filteredIndices[currentInFiltered];
-            }
-            custom::EndGroup();
-        }
-    }
-
-    ImGui::BeginChild("##SkinList", ImVec2(0, ImMax(1.f,ImGui::GetContentRegionAvail().y - 10)), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
-
-    switch (skinSubTab) {
-case 0:
-    if (!charData.empty()) {
-
-        for (const auto& getchar : charData) {
-
-            if (strlen(searchQuery) >= MIN_SEARCH_LENGTH) {
-
-                if (ToLower(getchar.charName).find(searchLower) == std::string::npos)
-                    continue;
-            }
-
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
-
-            SkinCheckbox(getchar.charName.c_str(), &sBool[getchar.charName], [&]() {
+inline void RestoreCharacterSelection(const charInfo& getchar) {
 
                 for (auto& pair : sBool) {
 
@@ -726,26 +541,8 @@ case 0:
                         }
                     }
                 }
-            });
-
-            ImGui::PopStyleVar();
-        }
-    }
-    break;
-
-case 1:
-    for (const auto& w : watch) {
-
-        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
-            ToLower(w.watchname).find(searchLower) == std::string::npos)
-            continue;
-
-        if (w.watchname.find("Watch") == std::string::npos)
-            continue;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
-
-        SkinCheckbox(w.watchname.c_str(), &sBool[w.watchname], [&]() {
+            }
+inline void RestoreWatchSelection(const watcher& w) {
 
             const auto* target = SelectedTargetCharacter();
             if (!target) return;
@@ -764,22 +561,8 @@ case 1:
                     cf->BindEffect1P = w.watchvalue;
                 }
             }
-        });
-
-        ImGui::PopStyleVar();
-    }
-    break;
-
-case 2:
-    for (const auto& d : deadboxF) {
-
-        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
-            ToLower(d.deadname).find(searchLower) == std::string::npos)
-            continue;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
-
-        SkinCheckbox(d.deadname.c_str(), &sBool[d.deadname], [&]() {
+        }
+inline void RestoreDeadboxSelection(const deadbox& d) {
 
             for (auto db : BRDeadboxSkinConfigInstance) {
 
@@ -795,22 +578,8 @@ case 2:
                     df->ModelAssetUI       = d.dead[5];
                 }
             }
-        });
-
-        ImGui::PopStyleVar();
-    }
-    break;
-
-case 3:
-    for (const auto& p : dropplane) {
-
-        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
-            ToLower(p.planename).find(searchLower) == std::string::npos)
-            continue;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
-
-        SkinCheckbox(p.planename.c_str(), &sBool[p.planename], [&]() {
+        }
+inline void RestorePlaneSelection(const planeID& p) {
 
             for (auto pl : BRDropPlaneSkinConfigInstance) {
 
@@ -826,7 +595,406 @@ case 3:
                     dpf->Priority         = p.plane[5];
                 }
             }
-        });
+        }
+
+    #define ID_DIAMOND 0x1D37F758
+    #define ID_RED_SPRITE 0x1D37F77E
+    #define ID_GOLD 0x1D37F755
+    #define ID_PLATINUM 0x1D37F756
+    #define ID_DAMASCUS 0x1D37F757
+    #define ID_AETHER_CRYSTAL 0x1D37F77D
+    #define ID_GLACIAL_RIPPLE 0x1D37F77F
+
+inline void RestoreCamoSelection(int selection) { switch(selection) {
+case 0: {
+
+
+
+
+
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) weaponconfFields->DefWeaponSkinID = 0;
+                        }
+                    }
+                }
+             break; }
+case 1: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_DIAMOND;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 2: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_RED_SPRITE;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 3: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_GOLD;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 4: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_PLATINUM;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 5: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_DAMASCUS;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 6: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_AETHER_CRYSTAL;
+                            }
+                        }
+                    }
+                }
+             break; }
+case 7: {
+
+                for (const auto& getitem : itemData) {
+                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
+                        for (auto conf : weaponConfInstance) {
+                            if (!conf) continue;
+                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
+                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
+                                weaponconfFields->DefWeaponSkinID = ID_GLACIAL_RIPPLE;
+                            }
+                        }
+                    }
+                }
+             break; }
+} }
+inline void RestoreCosmeticPreferences() {
+    if(!pendingCosmeticRestore) return;
+    static auto next=std::chrono::steady_clock::time_point{};
+    const auto now=std::chrono::steady_clock::now();
+    if(now<next) return;
+    next=now+std::chrono::milliseconds(1500);
+    std::unique_lock<std::mutex> lock(cosmeticCatalogMutex,std::try_to_lock);
+    if(!lock.owns_lock()) return;
+    static std::uint64_t generation=0;
+    static std::unordered_map<std::string,bool> applied;
+    if(generation!=cosmeticRestoreGeneration) {applied.clear();generation=cosmeticRestoreGeneration;}
+    bool targetReady=savedCosmeticTarget.empty();
+    for(std::size_t i=0;i<g_targetCharacters.size();++i) if(g_targetCharacters[i].name==savedCosmeticTarget) {
+        g_selectedTargetCharIndex=static_cast<int>(i);targetReady=true;
+    }
+    auto selected=sBool;
+    for(const auto& entry:savedWeaponSelections) selected[entry.second]=true;
+    if(clearRestoredCamo && loadskinhack) {RestoreCamoSelection(0);clearRestoredCamo=false;}
+    const auto restore=[&](const std::string& name,const auto& callback) {
+        if(selected.count(name) && selected.at(name) && !applied[name]) {callback();applied[name]=true;}
+    };
+    if(loadCharacter && targetReady) {
+        for(const auto& value:charData) restore(value.charName,[&]{RestoreCharacterSelection(value);});
+        for(const auto& value:watch) restore(value.watchname,[&]{RestoreWatchSelection(value);});
+    }
+    for(const auto& value:deadboxF) restore(value.deadname,[&]{RestoreDeadboxSelection(value);});
+    for(const auto& value:dropplane) restore(value.planename,[&]{RestorePlaneSelection(value);});
+    if(loadskinhack) for(const auto& value:itemData) restore(value.itemName,[&]{ApplyWeaponSkin(value);});
+    for(const auto& value:snowboardData) restore(value.skinName,[&]{SelectSnowboardSkin(value.skinId);});
+    if(savedCamoSelection && loadskinhack) RestoreCamoSelection(savedCamoSelection);
+    sBool=selected;
+    pendingCosmeticRestore=clearRestoredCamo || (savedCamoSelection && !loadskinhack);
+    for(const auto& entry:selected) if(entry.second && !applied[entry.first]) pendingCosmeticRestore=true;
+}
+
+inline void RenderSkinCategoryContent(int categoryIndex, bool drawSubTabs = false) {
+
+    // --- Camo States ---
+    bool camoOff = savedCamoSelection==0;
+    bool camoDiamond = savedCamoSelection==1;
+    bool camoRedSprite = savedCamoSelection==2;
+    bool camoGold = savedCamoSelection==3;
+    bool camoPlatinum = savedCamoSelection==4;
+    bool camoDamascus = savedCamoSelection==5;
+    bool camoAetherCrystal = savedCamoSelection==6;
+    bool camoGlacialRipple = savedCamoSelection==7;
+
+
+
+
+
+
+
+
+    ImGui::BeginChild("SkinContent", ImVec2(0, 0),false,ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
+#ifdef ETHNIR_LITE
+    lite_widgets::SetFontScale();
+#endif
+    ImGui::Dummy(ImVec2(0, 8 * c::scale));
+
+    if (drawSubTabs) {
+        const float tabSpacing = 8.0f * c::scale;
+        const float tabHeight = 34.0f * c::scale;
+        // Pinalitan ang / 5.0f ng / 6.0f para magkasya ang 6 na sub-tabs sa isang linya
+        const float tabWidth = ImMax(32.0f, (ImGui::GetContentRegionAvail().x - tabSpacing * 7.0f) / 8.0f);
+        ImFont* subTabFont = font::inter_semibold ? font::inter_semibold : F50;
+
+        if (subTabFont) ImGui::PushFont(subTabFont);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tabSpacing, tabSpacing));
+
+        if (custom::Page(skinSubTab == 0, "Character", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 0;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 1, "Watch", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 1;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 2, "Deadbox", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 2;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 3, "Plane", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 3;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 4, "Weapon", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 4;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 5, "Camo", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 5;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 6, "Snowboard", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 6;
+        ImGui::SameLine();
+        if (custom::Page(skinSubTab == 7, "Throwables", ImVec2(tabWidth, tabHeight), false, false)) skinSubTab = 7;
+        ImGui::PopStyleVar();
+        if (subTabFont) ImGui::PopFont();
+    }
+
+    static char charSearchQuery[256] = "";
+    static bool skinSearchWasActive = false;
+    static bool charSearchWasActive = false;
+    bool charActive = false;
+    bool charHovered = false;
+
+    ImGui::Indent(10.0f);
+    float totalAvail = ImGui::GetContentRegionAvail().x - 20.0f;
+    float halfWidth = (totalAvail - 10.0f) * 0.5f;
+    float searchWidth = (skinSubTab == 0) ? halfWidth : totalAvail;
+
+    ImGui::TextColored(c::text::text_active, "Search Skin:");
+    if (skinSubTab == 0) {
+        ImGui::SameLine(halfWidth + 20.0f);
+        ImGui::TextColored(c::text::text_active, "Search Custom Char:");
+    }
+
+    ImGui::AstralInput("##SearchSkin", searchQuery, IM_ARRAYSIZE(searchQuery), ImVec2(searchWidth, 50));
+    bool skinClicked = ImGui::IsItemClicked();
+    bool skinActive  = ImGui::IsItemActive();
+    bool skinHovered = ImGui::IsItemHovered();
+    if (custom::touch::Applies() ? (custom::touch::Tap() && skinHovered) : (skinClicked || (!skinSearchWasActive && skinActive))) {
+        activeInputID = "##SearchSkin";
+        showKeyboard = true;
+    }
+    skinSearchWasActive = skinActive;
+
+    if (skinSubTab == 0) {
+        ImGui::SameLine(0.0f, 10.0f);
+        ImGui::AstralInput("##SearchCustomChar", charSearchQuery, IM_ARRAYSIZE(charSearchQuery), ImVec2(halfWidth, 50));
+        bool charClicked = ImGui::IsItemClicked();
+        charActive = ImGui::IsItemActive();
+        charHovered = ImGui::IsItemHovered();
+        if (custom::touch::Applies() ? (custom::touch::Tap() && charHovered) : (charClicked || (!charSearchWasActive && charActive))) {
+            activeInputID = "##SearchCustomChar";
+            showKeyboard = true;
+        }
+        charSearchWasActive = charActive;
+    }
+
+    if (showKeyboard && !skinActive && (skinSubTab != 0 || (!charSearchWasActive && !charActive && !charHovered)) && ImGui::IsMouseClicked(0)) {
+        ImGuiIO& io = ImGui::GetIO();
+        float screenHeight = io.DisplaySize.y;
+        float keyboardHeight = screenHeight * 0.60f;
+        if (ImGui::GetMousePos().y < screenHeight - keyboardHeight) {
+            showKeyboard = false;
+        }
+    }
+
+    custom::Separator_line();
+    ImGui::Unindent(30.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 4));
+    ImGui::Indent(20.0f);
+    std::string searchLower = ToLower(searchQuery);
+    int itemCount = 0;
+    const char *itemType = "";
+    switch (skinSubTab)
+    {
+    case 0:
+        itemCount = charData.size();
+        itemType = "Characters";
+        break;
+    case 1:
+        itemCount = watch.size();
+        itemType = "Watches";
+        break;
+    case 2:
+        itemCount = deadboxF.size();
+        itemType = "Deadboxes";
+        break;
+    case 3:
+        itemCount = dropplane.size();
+        itemType = "Planes";
+        break;
+    case 4:
+        itemCount = itemData.size();
+        itemType = "Weapons";
+        break;
+    case 5: {
+        itemCount = itemData.size();
+        itemType = "Camo";
+        break;
+    }
+    case 6:
+        itemCount = snowboardData.size();
+        itemType = "Snowboards";
+        break;
+    case 7:
+        itemCount = static_cast<int>(throwable_skins::Catalog()->size());
+        itemType = "Throwable skins";
+        break;
+    }
+    if (skinSubTab == 0 && !g_targetCharacters.empty()) {
+        std::string charSearchLower = ToLower(charSearchQuery);
+        std::vector<int> filteredIndices;
+        std::vector<const char*> filteredNames;
+
+        for (size_t i = 0; i < g_targetCharacters.size(); i++) {
+            if (strlen(charSearchQuery) >= MIN_SEARCH_LENGTH) {
+                if (ToLower(g_targetCharacters[i].name).find(charSearchLower) == std::string::npos) continue;
+            }
+            filteredIndices.push_back(i);
+            filteredNames.push_back(g_targetCharacters[i].name.c_str());
+        }
+
+        if (!filteredNames.empty()) {
+            int currentInFiltered = 0;
+            for (size_t i = 0; i < filteredIndices.size(); i++) {
+                if (filteredIndices[i] == g_selectedTargetCharIndex) { currentInFiltered = i; break; }
+            }
+            custom::BeginGroup();
+            if (custom::Combo("Target Character:", &currentInFiltered, filteredNames.data(), filteredNames.size())) {
+                g_selectedTargetCharIndex = filteredIndices[currentInFiltered];
+            }
+            custom::EndGroup();
+        }
+    }
+
+    ImGui::BeginChild("##SkinList", ImVec2(0, ImMax(1.f,ImGui::GetContentRegionAvail().y - 10)), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
+
+    switch (skinSubTab) {
+case 0:
+    if (!charData.empty()) {
+
+        for (const auto& getchar : charData) {
+
+            if (strlen(searchQuery) >= MIN_SEARCH_LENGTH) {
+
+                if (ToLower(getchar.charName).find(searchLower) == std::string::npos)
+                    continue;
+            }
+
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
+
+            SkinCheckbox(getchar.charName.c_str(), &sBool[getchar.charName], [&]() { RestoreCharacterSelection(getchar); });
+
+            ImGui::PopStyleVar();
+        }
+    }
+    break;
+
+case 1:
+    for (const auto& w : watch) {
+
+        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
+            ToLower(w.watchname).find(searchLower) == std::string::npos)
+            continue;
+
+        if (w.watchname.find("Watch") == std::string::npos)
+            continue;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
+
+        SkinCheckbox(w.watchname.c_str(), &sBool[w.watchname], [&]() { RestoreWatchSelection(w); });
+
+        ImGui::PopStyleVar();
+    }
+    break;
+
+case 2:
+    for (const auto& d : deadboxF) {
+
+        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
+            ToLower(d.deadname).find(searchLower) == std::string::npos)
+            continue;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
+
+        SkinCheckbox(d.deadname.c_str(), &sBool[d.deadname], [&]() { RestoreDeadboxSelection(d); });
+
+        ImGui::PopStyleVar();
+    }
+    break;
+
+case 3:
+    for (const auto& p : dropplane) {
+
+        if (strlen(searchQuery) >= MIN_SEARCH_LENGTH &&
+            ToLower(p.planename).find(searchLower) == std::string::npos)
+            continue;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 8));
+
+        SkinCheckbox(p.planename.c_str(), &sBool[p.planename], [&]() { RestorePlaneSelection(p); });
 
         ImGui::PopStyleVar();
     }
@@ -900,160 +1068,33 @@ case 3:
         }
         break;
 
-    case 5:
+    case 5: {
         // --- Camo Manager Tab Content ---
+        bool equippableCamos=gunsmith_camos::Requested();
+        if(custom::Checkbox("Equippable Camos",&equippableCamos)) gunsmith_camos::Enable(equippableCamos);
+        ImGui::TextUnformatted("This is client sided / pure visuals only.");
         ImGui::TextColored(ImVec4(1, 0.8f, 0, 1), "Inject Camo to Mythic/Legendary Skins");
         ImGui::Dummy(ImVec2(0, 10));
 
-        if (custom::Checkbox("Default / OFF", &camoOff)) {
-            if (camoOff) {
-                camoDiamond = false;
-                camoRedSprite = false;
-                camoGold = false;
-                camoPlatinum = false;
-                camoDamascus = false;
-                camoAetherCrystal = false;
-                camoGlacialRipple = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) weaponconfFields->DefWeaponSkinID = 0;
-                        }
-                    }
-                }
-            }
-        }
+        if (custom::Checkbox("Default / OFF", &camoOff)) { savedCamoSelection=camoOff?0:0; RestoreCamoSelection(savedCamoSelection); }
 
         ImGui::Separator();
 
-        if (custom::Checkbox("Diamond Camo", &camoDiamond)) {
-            if (camoDiamond) {
-                camoOff = false;
-                camoRedSprite = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_DIAMOND; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        if (custom::Checkbox("Diamond Camo", &camoDiamond)) { savedCamoSelection=camoDiamond?1:0; RestoreCamoSelection(savedCamoSelection); }
 
-        if (custom::Checkbox("Red Sprite Camo", &camoRedSprite)) {
-            if (camoRedSprite) {
-                camoOff = false;
-                camoDiamond = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_RED_SPRITE; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        if (custom::Checkbox("Gold Camo", &camoGold)) {
-            if (camoGold) {
-                camoOff = false;
-                camoRedSprite = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_GOLD; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        if (custom::Checkbox("Platimun Camo", &camoPlatinum)) {
-            if (camoPlatinum) {
-                camoOff = false;
-                camoGold = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_PLATINUM; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        if (custom::Checkbox("Damascus Camo", &camoDamascus)) {
-            if (camoDamascus) {
-                camoOff = false;
-                camoPlatinum = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_DAMASCUS; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
-        if (custom::Checkbox("Aether Crystal Camo", &camoAetherCrystal)) {
-            if (camoAetherCrystal) {
-                camoOff = false;
-                camoDamascus = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_AETHER_CRYSTAL; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
-           
-        if (custom::Checkbox("Glacial Ripple Camo", &camoGlacialRipple)) {
-            if (camoGlacialRipple) {
-                camoOff = false;
-                camoAetherCrystal = false;
-                for (const auto& getitem : itemData) {
-                    if (getitem.itemName.find("[M]") != std::string::npos || getitem.itemName.find("[L]") != std::string::npos) {
-                        for (auto conf : weaponConfInstance) {
-                            if (!conf) continue;
-                            weaponconfFields = (WeaponConfFields*)((uintptr_t)conf + 0x20);
-                            if (weaponconfFields->ID == getitem.WeaponConf[2]) {
-                                weaponconfFields->DefWeaponSkinID = ID_GLACIAL_RIPPLE; 
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        if (custom::Checkbox("Red Sprite Camo", &camoRedSprite)) { savedCamoSelection=camoRedSprite?2:0; RestoreCamoSelection(savedCamoSelection); }
+
+        if (custom::Checkbox("Gold Camo", &camoGold)) { savedCamoSelection=camoGold?3:0; RestoreCamoSelection(savedCamoSelection); }
+
+        if (custom::Checkbox("Platimun Camo", &camoPlatinum)) { savedCamoSelection=camoPlatinum?4:0; RestoreCamoSelection(savedCamoSelection); }
+
+        if (custom::Checkbox("Damascus Camo", &camoDamascus)) { savedCamoSelection=camoDamascus?5:0; RestoreCamoSelection(savedCamoSelection); }
+
+        if (custom::Checkbox("Aether Crystal Camo", &camoAetherCrystal)) { savedCamoSelection=camoAetherCrystal?6:0; RestoreCamoSelection(savedCamoSelection); }
+
+        if (custom::Checkbox("Glacial Ripple Camo", &camoGlacialRipple)) { savedCamoSelection=camoGlacialRipple?7:0; RestoreCamoSelection(savedCamoSelection); }
     break;
+    }
     case 6:
         if (!snowboardData.empty()) {
             // Selected (ON) first
