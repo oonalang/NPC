@@ -601,7 +601,6 @@ LeaderboardPreview PreviewLeaderboard(Address protocol, const SelfSource& self, 
             rank == static_cast<std::uint32_t>(copyRank)) {
             copyFound = true;
             copyExpiry = expiry;
-            continue;
         }
         if (own && player == own) {
             removed = true;
@@ -706,46 +705,14 @@ bool Personalize(Address copy) {
         (name == nickname || WriteReference(copy, 0x80, name));
 }
 
-void DecodeManagedName(Address text, char (&out)[40]) {
+void DecodeLeaderboardName(Address bytes, char (&out)[40]) {
     out[0] = 0;
-    if (!text) return;
-    int length = 0;
-    if (!managed_read::Read(text, 0x10, length) || length <= 0) return;
-    if (length > 48) length = 48;
-    char16_t units[48]{};
-    if (!managed_read::Copy(text + 0x14, units, static_cast<std::size_t>(length) * sizeof(char16_t))) return;
-    std::size_t used = 0;
-    for (int index = 0; index < length; ++index) {
-        unsigned code = units[index];
-        if (code >= 0xD800u && code <= 0xDBFFu) {
-            if (index + 1 >= length) break;
-            const unsigned low = units[index + 1];
-            if (low < 0xDC00u || low > 0xDFFFu) break;
-            code = 0x10000u + ((code - 0xD800u) << 10) + (low - 0xDC00u);
-            ++index;
-        } else if (code >= 0xDC00u && code <= 0xDFFFu) continue;
-        if (code < 0x20u || code == 0x7Fu) continue;
-        if (code < 0x80u) {
-            if (used + 1 >= sizeof(out)) break;
-            out[used++] = static_cast<char>(code);
-        } else if (code < 0x800u) {
-            if (used + 2 >= sizeof(out)) break;
-            out[used++] = static_cast<char>(0xC0u | (code >> 6));
-            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
-        } else if (code < 0x10000u) {
-            if (used + 3 >= sizeof(out)) break;
-            out[used++] = static_cast<char>(0xE0u | (code >> 12));
-            out[used++] = static_cast<char>(0x80u | ((code >> 6) & 0x3Fu));
-            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
-        } else {
-            if (used + 4 >= sizeof(out)) break;
-            out[used++] = static_cast<char>(0xF0u | (code >> 18));
-            out[used++] = static_cast<char>(0x80u | ((code >> 12) & 0x3Fu));
-            out[used++] = static_cast<char>(0x80u | ((code >> 6) & 0x3Fu));
-            out[used++] = static_cast<char>(0x80u | (code & 0x3Fu));
-        }
-    }
-    out[used] = 0;
+    Address length = 0;
+    if (!bytes || !managed_read::Read(bytes, 0x18, length) || !length || length > 256) return;
+    char raw[128]{};
+    const std::size_t take = length < sizeof(raw) ? static_cast<std::size_t>(length) : sizeof(raw) - 1;
+    if (!managed_read::Copy(bytes + 0x20, raw, take)) return;
+    profile_visual::CopyName(out, raw);
 }
 
 void CaptureLeaderboard(Address protocol, int category) {
@@ -778,7 +745,11 @@ void CaptureLeaderboard(Address protocol, int category) {
         entry.points = static_cast<int>(score);
         entry.player = player;
         Address nickname = 0;
-        if (managed_read::Read(record, 0x80, nickname)) DecodeManagedName(nickname, entry.name);
+        if (managed_read::Read(record, 0x80, nickname)) DecodeLeaderboardName(nickname, entry.name);
+        Address picture = 0;
+        if (managed_read::Read(record, 0xA0, picture)) entry.picture = picture;
+        std::uint64_t expiry = 0;
+        if (managed_read::Read(record, mode == 1 ? 0xC8 : 0xB0, expiry)) entry.effectExpiry = expiry;
         ++found;
     }
     if (!(ReadBoard(protocol) == board)) return;
@@ -804,6 +775,11 @@ Address OwnRecord(Address info, const SelfSource& source, const Projection& proj
         if (preview.position != unknownPosition &&
             (!WriteField(copy, 0x68, preview.position) || !WriteField(copy, 0x64, 0u) ||
              !WriteField(copy, br ? 0xC8 : 0xB0, preview.effectExpiry))) return 0;
+    }
+    profile_copy::Entry target{};
+    if (profile_copy::Selected(target)) {
+        if (target.player && !WriteField(copy, 0xA8, target.player)) return 0;
+        if (target.picture && !WriteReference(copy, 0xA0, target.picture)) return 0;
     }
     return Personalize(copy) ? copy : 0;
 }
@@ -871,6 +847,13 @@ Address VisibleItem(Address controller, int index) {
 bool SortVisibleList(Address controller, Address protocol, Address ownInfo, const SelfSource& source,
                      const Projection& projection, const LocalPlayer& self, int category) {
     if (!projection.enabled || !projection.projected || !functions.newArray || !functions.setListData) return false;
+    if (profile_copy::Requested()) {
+        const int copyMode = profile_copy::targetMode.load(std::memory_order_acquire);
+        if (copyMode == 0 || copyMode == 1) {
+            selfListed = false;
+            return false;
+        }
+    }
     const auto own = source.player ? source.player : self.id;
     const auto preview = PreviewLeaderboard(protocol, source, own, Points(projection.key));
     const Board board = ReadBoard(protocol);
@@ -887,11 +870,6 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         !WriteField(copy, 0x18, 0) || !WriteField(copy, 0x1C, 0)) return false;
     const auto ownCopy = OwnRecord(ownInfo, source, projection, preview, self, category);
     if (!ownCopy) return false;
-    const int copyMode = profile_copy::Requested()
-        ? profile_copy::targetMode.load(std::memory_order_acquire) : -1;
-    const bool copyReplaces = preview.copied && copyMode == source.mode;
-    const std::uint64_t copyPlayer = copyReplaces
-        ? profile_copy::targetPlayer.load(std::memory_order_acquire) : 0;
     bool inserted = false, removed = false;
     int written = 0;
     const auto append = [&](Address record) {
@@ -905,23 +883,11 @@ bool SortVisibleList(Address controller, Address protocol, Address ownInfo, cons
         unsigned position = 0;
         if (!managed_read::Read(board.items, 0x20 + index * sizeof(Address), record) ||
             !managed_read::Read(record, 0xA8, player) || !managed_read::Read(record, 0x68, position)) return false;
-        const unsigned nativePosition = position;
         if (own && player == own) {
             removed = true;
             continue;
         }
         if (removed) --position;
-        if (copyReplaces) {
-            if (player == copyPlayer && nativePosition == preview.position) {
-                selfIndex = written;
-                if (!append(ownCopy)) return false;
-                inserted = true;
-                continue;
-            }
-            const auto peer = Duplicate(record);
-            if (!peer || !WriteField(peer, 0x68, position) || !append(peer)) return false;
-            continue;
-        }
         if (!inserted && position == preview.position) {
             selfIndex = written;
             if (!append(ownCopy)) return false;
@@ -1102,13 +1068,13 @@ void SetSelf(Address instance, Address info, Address tab, Method method) {
 
 void ShowSelfList(Address controller, Method method) {
     EffectCall drawing(listDepth);
-    if (originalSelfList) originalSelfList(controller, method);
     Address protocol = 0, info = 0;
     int category = 0;
     if (profile_copy::Requested() && license::Allows(license::Capability::Features) &&
         managed_read::Read(controller, 0xA0, protocol) && protocol &&
         managed_read::Read(protocol, 0x18, category) && functions.rankId &&
         functions.rankId(0, nullptr) == category) CaptureLeaderboard(protocol, category);
+    if (originalSelfList) originalSelfList(controller, method);
     if (listDepth != 1) return;
     selfListed = false;
     SelfSource source;

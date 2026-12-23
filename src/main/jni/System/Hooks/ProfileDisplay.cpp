@@ -4,6 +4,7 @@
 #include "../../Trigger/NativeProfile.h"
 #include "../../Runtime/ManagedRead.h"
 #include "../../Lite/ProfileVisual.h"
+#include "../../IL2CppSDKGenerator/Dobby/dobby.h"
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -13,23 +14,117 @@
 namespace profile_display {
 namespace {
 using Method=const void*;
+using IntGetter=int(*)(Address,Method);
 
 constexpr Address rvaStringAllocator=0x51B8078;
-constexpr std::uintptr_t entrypoints[]{rvaStringAllocator,0x5143724,0x5292CFC};
+constexpr Address rvaLevel=0x5BA2CD0;
+constexpr std::size_t localNameField=0x68, localPictureField=0x1F0, localLevelsField=0x250, localLevelOffset=0x14;
+constexpr std::uintptr_t entrypoints[]{rvaStringAllocator,0x5143724,0x5292CFC,rvaLevel};
 
 std::atomic<bool> levelWanted{false},nameWanted{false};
 std::atomic<int> level{350};
 std::atomic<int> nameIndex{0};
 std::atomic<unsigned> nameHash{0};
 std::array<std::array<char,40>,2> nameSlots{};
+std::atomic<Address> builtName{0};
+std::atomic<unsigned> builtNameHash{0};
 std::atomic<Status> status{Status::Waiting};
 std::atomic<Address> baseAddress{0};
 std::atomic<std::uint64_t> roomRevision{0};
 std::mutex nameMutex;
+std::mutex localMutex;
 
 StringAllocator allocateString=nullptr;
 ByteEncoder encodeBytes=nullptr;
+IntGetter originalLevel=nullptr;
 std::mutex installationMutex;
+
+struct LocalPatch {
+    Address store=0,name=0,picture=0,levels=0;
+    int level=0;
+    bool hasName=false,hasPicture=false,hasLevel=false;
+};
+LocalPatch localPatch;
+
+template<class T> void LocalWrite(Address address,T value) noexcept {
+    if(address) std::memcpy(reinterpret_cast<void*>(address),&value,sizeof(value));
+}
+void* BuildName();
+
+void RestoreLocalLocked() noexcept {
+    if(!localPatch.store) return;
+    if(localPatch.hasName) LocalWrite(localPatch.store+localNameField,localPatch.name);
+    if(localPatch.hasPicture) LocalWrite(localPatch.store+localPictureField,localPatch.picture);
+    if(localPatch.hasLevel && localPatch.levels) LocalWrite(localPatch.levels+localLevelOffset,localPatch.level);
+    localPatch={};
+}
+
+void ApplyFields(Address instance) noexcept {
+    std::lock_guard<std::mutex> lock(localMutex);
+    const bool allowed=license::Allows(license::Capability::Features);
+    const bool wantLevel=allowed && levelWanted.load(std::memory_order_acquire);
+    const bool wantName=allowed && nameWanted.load(std::memory_order_acquire);
+    if(!instance || (!wantLevel && !wantName)) {RestoreLocalLocked();return;}
+    if(localPatch.store && localPatch.store!=instance) RestoreLocalLocked();
+    localPatch.store=instance;
+    if(wantName) {
+        const unsigned hash=nameHash.load(std::memory_order_relaxed);
+        if(hash!=builtNameHash.load(std::memory_order_relaxed)) {
+            const auto built=reinterpret_cast<Address>(BuildName());
+            builtName.store(built,std::memory_order_relaxed);
+            builtNameHash.store(hash,std::memory_order_relaxed);
+        }
+        const auto shown=builtName.load(std::memory_order_relaxed);
+        if(shown) {
+            if(!localPatch.hasName) {
+                Address native=0;
+                if(managed_read::Read(instance,localNameField,native)) {
+                    localPatch.name=native;localPatch.hasName=true;
+                }
+            }
+            if(localPatch.hasName) LocalWrite(instance+localNameField,shown);
+        } else if(localPatch.hasName) {
+            LocalWrite(instance+localNameField,localPatch.name);localPatch.hasName=false;
+        }
+    } else if(localPatch.hasName) {
+        LocalWrite(instance+localNameField,localPatch.name);localPatch.hasName=false;
+    }
+    profile_copy::Entry target{};
+    const Address picture=allowed && profile_copy::Selected(target) ? target.picture : 0;
+    if(picture) {
+        if(!localPatch.hasPicture) {
+            Address native=0;
+            if(managed_read::Read(instance,localPictureField,native)) {
+                localPatch.picture=native;localPatch.hasPicture=true;
+            }
+        }
+        if(localPatch.hasPicture) LocalWrite(instance+localPictureField,picture);
+    } else if(localPatch.hasPicture) {
+        LocalWrite(instance+localPictureField,localPatch.picture);localPatch.hasPicture=false;
+    }
+    if(wantLevel) {
+        Address levels=0;
+        if(managed_read::Read(instance,localLevelsField,levels) && levels) {
+            if(!localPatch.hasLevel || localPatch.levels!=levels) {
+                int native=0;
+                if(managed_read::Read(levels,localLevelOffset,native)) {
+                    localPatch.levels=levels;localPatch.level=native;localPatch.hasLevel=true;
+                }
+            }
+            if(localPatch.hasLevel) LocalWrite(levels+localLevelOffset,level.load(std::memory_order_relaxed));
+        }
+    } else if(localPatch.hasLevel && localPatch.levels) {
+        LocalWrite(localPatch.levels+localLevelOffset,localPatch.level);localPatch.hasLevel=false;
+    }
+}
+
+int Level(Address instance,Method method) {
+    if(instance) ApplyFields(instance);
+    if(levelWanted.load(std::memory_order_acquire) && license::Allows(license::Capability::Features))
+        return level.load(std::memory_order_relaxed);
+    return originalLevel?originalLevel(instance,method):1;
+}
+
 
 void* AllocateUnits(const char16_t* units,int length) {
     if(!allocateString || !units || length<=0 || length>=78) return nullptr;
@@ -104,6 +199,10 @@ void Publish(bool mp,int mpPoints,bool br,int brPoints,bool showLevel,int shownL
         std::memcpy(slot.data(),copied,sizeof(copied));
         nameIndex.store(previous^1,std::memory_order_release);
         nameHash.store(hash,std::memory_order_relaxed);
+    }
+    if((!showLevel && !showName) || !license::Allows(license::Capability::Features)) {
+        std::lock_guard<std::mutex> lock(localMutex);
+        RestoreLocalLocked();
     }
     if(changedName || oldLevel!=showLevel || oldValue!=shownLevel || oldName!=showName)
         roomRevision.fetch_add(1,std::memory_order_release);
@@ -202,6 +301,13 @@ bool Install(Address requested,StringAllocator allocator,ByteEncoder encoder) no
 #ifdef __ANDROID__
         else encodeBytes=EncodeName;
 #endif
+    }
+    if(!originalLevel) {
+        if(DobbyHook(reinterpret_cast<void*>(requested+rvaLevel),reinterpret_cast<void*>(&Level),
+            reinterpret_cast<void**>(&originalLevel))!=0 || !originalLevel) {
+            status.store(Status::HookFailed,std::memory_order_release);
+            return false;
+        }
     }
     status.store(Status::Ready,std::memory_order_release);
     roomRevision.fetch_add(1,std::memory_order_release);

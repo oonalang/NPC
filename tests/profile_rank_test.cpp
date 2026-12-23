@@ -43,6 +43,7 @@ constexpr Address streakShowRva = 0xB864750, streakCreateRva = 0xB86632C, streak
 constexpr Address arcadeMpRva = 0x829F2A8, arcadeBrRva = 0x829ED58;
 constexpr Address memberSetterRva = 0x5F63AD0, memberUpdateRva = 0x5F678D0;
 constexpr Address detailMpIconRva = 0x63029BC, detailBrIconRva = 0x63048A8, detailInitRva = 0x62F9344;
+constexpr Address levelDisplayRva = 0x5BA2CD0;
 
 namespace {
 std::unordered_map<Address, void*> hooks;
@@ -311,6 +312,14 @@ std::u16string Nickname(Address record) {
     const auto bytes=Get<Address>(record,0x80);
     return bytes?std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t>{}.from_bytes(
         std::string(reinterpret_cast<const char*>(bytes+0x20),Get<Address>(bytes,0x18))):std::u16string{};
+}
+std::u16string ManagedText(Address text) {
+    return text?std::u16string(reinterpret_cast<const char16_t*>(text+0x14),
+        static_cast<std::size_t>(Get<int>(text,0x10))):std::u16string{};
+}
+int NativeLevel(Address instance, Method) {
+    const auto levels=Get<Address>(instance,0x250);
+    return levels?Get<int>(levels,0x14):1;
 }
 void SetLabel(Address,Address label,Address text,Method) {++labelWrites;Put(label,0x158,text);}
 void SetSprite(Address,Address sprite,Address name,Method) {Put(sprite,0,name);}
@@ -643,7 +652,7 @@ void MemberUpdate(Address, Method) {}
 
 namespace PhantomTrigger::NativeProfileDetail {
 bool ValidateGameModule(Address address, const Address* rvas, std::size_t count, const char*& failure) noexcept {
-    if(count==3) {assert(rvas[0]==0x51B8078);return verified;}
+    if(count==4) {assert(rvas[0]==0x51B8078 && rvas[3]==0x5BA2CD0);return verified;}
     if(count==17) {assert(rvas[0]==streakShowRva && rvas[16]==0xCF35930);return verified;}
     assert(address == base && count == 52 && rvas[0] == localRva && rvas[14] == 0xA2FB474 &&
         rvas[15] == lobbyFxRva && rvas[16] == detailFxRva && rvas[17] == detailMpIconRva &&
@@ -681,6 +690,7 @@ extern "C" int DobbyHook(void* address, void* replacement, void** original) {
         case memberNameRva: *original = reinterpret_cast<void*>(MemberName); break;
         case memberFxEligibilityRva: *original = reinterpret_cast<void*>(FxEligibility); break;
         case listTickRva: *original = reinterpret_cast<void*>(ListTick); break;
+        case levelDisplayRva: *original = reinterpret_cast<void*>(NativeLevel); break;
         case streakShowRva: *original = reinterpret_cast<void*>(StreakShow); break;
         case streakCreateRva: *original = reinterpret_cast<void*>(StreakCreate); break;
         case 0xB875CAC: *original = reinterpret_cast<void*>(StreakShow); break;
@@ -1674,21 +1684,13 @@ int main(int argc,char** argv) {
         profile_copy::Publish(true);
         ResetStores();
         ConnectSelfRow();
-        static std::array<unsigned char, 0x80> copyNames[2];
-        copyNames[0].fill(0); copyNames[1].fill(0);
-        const std::u16string nameA = u"PLAYERé😀";
-        Put(At(copyNames[0]), 0x10, static_cast<int>(nameA.size()));
-        std::memcpy(reinterpret_cast<void*>(At(copyNames[0]) + 0x14), nameA.data(),
-            nameA.size() * sizeof(char16_t));
-        const std::u16string nameB = u"RIVAL";
-        Put(At(copyNames[1]), 0x10, static_cast<int>(nameB.size()));
-        std::memcpy(reinterpret_cast<void*>(At(copyNames[1]) + 0x14), nameB.data(),
-            nameB.size() * sizeof(char16_t));
         ConnectRankList({{1, 24000}, {2, 23000}, {101, 22000}});
         Put(At(loadedPlayers[0]), 0x60, 253u);
-        Put(At(loadedPlayers[0]), 0x80, At(copyNames[0]));
+        Put(At(loadedPlayers[0]), 0x80, EncodeName(Text(u"PLAYERé😀"), nullptr));
+        Put(At(loadedPlayers[0]), 0xA0, At(topPicture));
+        Put(At(loadedPlayers[0]), 0xB0, std::uint64_t{12345});
         Put(At(loadedPlayers[1]), 0x60, 418u);
-        Put(At(loadedPlayers[1]), 0x80, At(copyNames[1]));
+        Put(At(loadedPlayers[1]), 0x80, EncodeName(Text(u"RIVAL"), nullptr));
         UiHook(showRankRva)(At(rankChild), metadata);
         profile_copy::Catalog catalog;
         profile_copy::Snapshot(catalog);
@@ -1696,6 +1698,8 @@ int main(int argc,char** argv) {
         assert(catalog.entries[0][0].mode == 0 && catalog.entries[0][0].rank == 1 &&
             catalog.entries[0][0].level == 253 && catalog.entries[0][0].points == 24000 &&
             catalog.entries[0][0].player == 0x100 &&
+            catalog.entries[0][0].picture == At(topPicture) &&
+            catalog.entries[0][0].effectExpiry == 12345u &&
             std::strcmp(catalog.entries[0][0].name, u8"PLAYERé😀") == 0);
         assert(catalog.entries[0][1].rank == 2 && catalog.entries[0][1].player == 0x101 &&
             catalog.entries[0][1].level == 418 && std::strcmp(catalog.entries[0][1].name, "RIVAL") == 0);
@@ -1713,12 +1717,14 @@ int main(int argc,char** argv) {
         Put(At(selfInfo), 0x24, 1);
         ConnectRankList({{1, 44109}});
         Put(At(loadedPlayers[0]), 0x60, 300u);
-        Put(At(loadedPlayers[0]), 0x80, At(copyNames[1]));
+        Put(At(loadedPlayers[0]), 0x80, EncodeName(Text(u"RIVAL"), nullptr));
+        Put(At(loadedPlayers[0]), 0xA0, At(topPicture));
         UiHook(showRankRva)(At(rankChild), metadata);
         profile_copy::Snapshot(catalog);
         assert(catalog.counts[0] == 2 && catalog.counts[1] == 1);
         assert(catalog.entries[1][0].mode == 1 && catalog.entries[1][0].rank == 1 &&
             catalog.entries[1][0].level == 300 && catalog.entries[1][0].points == 44109 &&
+            catalog.entries[1][0].picture == At(topPicture) &&
             std::strcmp(catalog.entries[1][0].name, "RIVAL") == 0);
         profile_copy::Publish(false);
         ResetStores();
@@ -1730,19 +1736,20 @@ int main(int argc,char** argv) {
         {
             const auto paintedList = Get<Address>(At(easyController), 0xB0);
             const auto paintedItems = Get<Address>(paintedList, 0x10);
-            assert(Get<int>(paintedList, 0x18) == 2);
-            const auto own = Get<Address>(paintedItems, 0x20);
-            assert(Get<std::uint64_t>(own, 0xA8) == 0x123456789ABC);
-            assert(Get<unsigned>(own, 0x68) == 1 && Get<std::uint64_t>(own, 0xC0) == 25000);
+            assert(paintedList == At(guiList) && Get<int>(paintedList, 0x18) == 2);
+            const auto first = Get<Address>(paintedItems, 0x20);
+            assert(Get<std::uint64_t>(first, 0xA8) == 0x100);
+            assert(Get<unsigned>(first, 0x68) == 1 && Get<std::uint64_t>(first, 0xC0) == 25000);
             const auto next = Get<Address>(paintedItems, 0x20 + sizeof(Address));
             assert(Get<std::uint64_t>(next, 0xA8) == 0x101 && Get<unsigned>(next, 0x68) == 2);
             assert(Get<unsigned>(At(displayedRow), 0x68) == 1 &&
-                Get<std::uint64_t>(At(displayedRow), 0xC0) == 25000);
+                Get<std::uint64_t>(At(displayedRow), 0xC0) == 25000 &&
+                Get<std::uint64_t>(At(displayedRow), 0xA8) == 0x100);
         }
         profile_display::Publish(false, 0, false, 0, false, 1, false, "");
         profile_copy::Publish(false);
         ResetStores();
-        std::puts("Copy catalog: top-100 capture, UTF-16 names, license gate, MP/BR separation, rank replacement and snapshot passed");
+        std::puts("Copy catalog: top-100 capture, UTF-8 names, avatar/expiry, license gate, MP/BR separation, target preservation and snapshot passed");
     }
 
     Publish(false, 0, 0);
@@ -1998,7 +2005,7 @@ int main(int argc,char** argv) {
     ResetStores();
     Put(At(local), 0x78, ownId);
     Put(At(local), 0x68, Text(accountName)); Put(At(local), 0x1F0, At(ownPicture));
-    Put(At(local), 0x250, At(levelInfo));
+    Put(At(local), 0x250, At(levelInfo)); Put(At(levelInfo), 0x14, 253u);
     Put(At(detail), 0x118, At(rankChild));
     selectedRankId = 2;
     Put(At(rankProtocol), 0x18, 2);
@@ -2014,15 +2021,27 @@ int main(int argc,char** argv) {
     tick(10);
     assert(Shown(At(nameLabel)) == u"Top\u2605Dog" && Shown(At(levelLabel)) == u"451" &&
         Shown(At(scoreLabel)) == u"24000" && Get<unsigned>(At(rowBadge), 0) == 35);
-    assert(Get<unsigned>(At(displayedRow), 0x68) == 1 && !nativeList());
-    assert(Get<std::uint64_t>(listed(0), 0xA8) == ownId && Get<unsigned>(listed(0), 0x68) == 1);
-    assert(Nickname(listed(0)) == u"Top\u2605Dog" && Get<unsigned>(listed(0), 0x60) == 451);
+    assert(Get<unsigned>(At(displayedRow), 0x68) == 1 && Get<std::uint64_t>(At(displayedRow), 0xA8) == 0x100 &&
+        Get<Address>(At(displayedRow), 0xA0) == At(topPicture) &&
+        Get<Address>(At(rowHead), 0) == At(topPicture));
+    assert(nativeList());
+    assert(Get<int>(At(guiList), 0x18) == 3);
+    assert(Get<std::uint64_t>(listed(0), 0xA8) == 0x100 && Get<unsigned>(listed(0), 0x68) == 1 &&
+        Nickname(listed(0)) == u"Top\u2605Dog" && Get<unsigned>(listed(0), 0x60) == 451);
     assert(Get<unsigned>(listed(1), 0x68) == 2 && Get<std::uint64_t>(listed(1), 0xA8) == 0x101);
+    assert(Get<unsigned>(listed(2), 0x68) == 3 && Get<std::uint64_t>(listed(2), 0xA8) == 0x102);
     assert(loadedPlayers == copyRecords && selfInfo == blankRecord);
     setMember(At(member), At(groupInfo), 1, At(nativeAssets), 0, false, 0, metadata);
     assert(paintedName == u"Top\u2605Dog" && Get<int>(At(shownGroup), 0x5C) == 451 &&
         Get<int>(At(shownGroup), 0x70) == 24000);
     assert(groupInfo == nativeProfileGroup);
+    const auto nativeLocalName = Get<Address>(At(local), 0x68);
+    const auto nativeLocalPicture = Get<Address>(At(local), 0x1F0);
+    const auto levelHook = reinterpret_cast<int(*)(Address, Method)>(hooks.at(levelDisplayRva));
+    assert(levelHook(At(local), metadata) == 451);
+    assert(ManagedText(Get<Address>(At(local), 0x68)) == u"Top\u2605Dog");
+    assert(Get<Address>(At(local), 0x1F0) == At(topPicture));
+    assert(Get<int>(At(levelInfo), 0x14) == 451);
     profile_copy::Publish(false);
     profile_display::Publish(false, 0, false, 0, false, 1, false, "");
     tick(10);
@@ -2030,7 +2049,11 @@ int main(int argc,char** argv) {
     showBoard();
     assert(Shown(At(nameLabel)) == accountName && Shown(At(scoreLabel)) == u"3495" && nativeList());
     assert(paintedName == u"native");
-    std::puts("Copy picker: selected MP leaderboard profile drives own row, rank slot, nameplate name, level and points; restored when off");
+    assert(Get<Address>(At(local), 0x68) == nativeLocalName &&
+        Get<Address>(At(local), 0x1F0) == nativeLocalPicture &&
+        Get<int>(At(levelInfo), 0x14) == 253);
+    assert(levelHook(At(local), metadata) == 253);
+    std::puts("Copy picker: chosen leaderboard player row stays intact; own row copies avatar, name, level, rank and points; lobby nameplate copies name, level and points; restored when off");
 
     ResetStores();
     ConnectSelfRow();
