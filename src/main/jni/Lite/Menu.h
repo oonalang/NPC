@@ -1,7 +1,7 @@
 #pragma once
 #include "Widgets.h"
 #include "UltimaCanvas.h"
-#include "LogoVideo.h"
+#include "Horizon.h"
 #include "RestoreGesture.h"
 #include "WindowPlacement.h"
 #include "StartupView.h"
@@ -26,7 +26,8 @@ struct State {
     Tab tab = Tab::Home;
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
-    bool menuEffects = true;
+    bool menuEffects = false;
+    bool artwork = true;
     float zoom = 1.f;
     float resizeZoom = 1.f;
     ImVec2 resizeDisplay{};
@@ -58,7 +59,6 @@ struct View {
     ImFont* titleFont = nullptr;
     void (*skins)(int) = nullptr;
     void (*music)() = nullptr;
-    lite_video::Frame (*sessionVideo)() = nullptr;
 };
 struct Actions {
     bool submit = false, paste = false, loadKey = false;
@@ -79,7 +79,7 @@ struct Page {
     ultima_icons::Icon icon;
 };
 inline constexpr Page pages[]{
-    {"Home", "HOME", ultima_icons::Icon::Home},
+    {"Quick", "QUICK", ultima_icons::Icon::Home},
     {"Players", "PLAYERS", ultima_icons::Icon::Eye},
     {"Aimbot", "AIMBOT", ultima_icons::Icon::Focus},
     {"Trigger", "TRIGGER", ultima_icons::Icon::Bolt},
@@ -88,7 +88,7 @@ inline constexpr Page pages[]{
     {"Settings", "SETTINGS", ultima_icons::Icon::Sliders},
 };
 static_assert(IM_ARRAYSIZE(pages) == lite_ultima::kNavigationSlots);
-inline const char* const sectionsHome[]{"Music"};
+inline const char* const sectionsHome[]{"Quick","Music","Session"};
 inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
@@ -97,7 +97,7 @@ inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN"};
 inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
-        case Tab::Home: count=1; return sectionsHome;
+        case Tab::Home: count=3; return sectionsHome;
         case Tab::Esp: count=3; return sectionsEsp;
         case Tab::Aim: count=2; return sectionsAim;
         case Tab::Trigger: count=2; return sectionsTrigger;
@@ -112,18 +112,12 @@ inline Layout Fit(ImVec2 display,float zoom=1.f) {
     display.y=std::isfinite(display.y)?ImMax(1.f,display.y):1.f;
     layout.narrow = display.x < 620.f;
     const ImVec2 available(ImMax(1.f,display.x-24.f),ImMax(1.f,display.y-24.f));
-    if (layout.narrow) {
-        layout.size = available;
-        layout.scale = ImMin(1.f, ImMin(available.x / 440.f, available.y / 520.f));
-    } else {
-        layout.scale = ImMin(1.f,ImMin(available.x/1000.f,available.y/560.f));
-        layout.size = ImVec2(1000,560)*layout.scale;
-    }
-    layout.maximumZoom=ImMin(1.35f,ImMax(1.f,ImMin(available.x/layout.size.x,available.y/layout.size.y)));
+    layout.scale=ImMin(available.x/896.f,available.y/600.f);
+    layout.maximumZoom=1.2f;
     layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.85f,layout.maximumZoom);
-    layout.size=layout.size*layout.zoom;
-    layout.scale*=layout.zoom;
-    layout.header = 56.f * layout.scale;
+    layout.scale*=layout.zoom/1.2f;
+    layout.size=ImVec2(896,600)*layout.scale;
+    layout.header = 75.f * layout.scale;
     return layout;
 }
 inline Layout MenuLayout(const State& state,ImVec2 display) {
@@ -276,206 +270,94 @@ inline void Panel(const char* label, const char* title, float height, Draw draw)
     lite_widgets::EndPanel();
 }
 
-inline float DrawNavigation(State& state, const lite_ultima::Canvas& canvas, bool effects)
-{
-    const auto geometry = lite_ultima::MakeNavigation(canvas);
-    const float scale = canvas.scale;
-    if (geometry.bounds.GetHeight() <= 0.f)
-        return 1.f;
-    ImGui::SetCursorScreenPos(geometry.bounds.Min);
-    const auto id = ImGui::GetID("##ultima_navigation");
-    const int hit = geometry.Hit(ImGui::GetIO().MousePos);
-    const bool clicked = lite_widgets::Tap(ImGui::InvisibleButton("##ultima_navigation", geometry.bounds.GetSize()));
-    auto* storage = ImGui::GetStateStorage();
-    if (ImGui::IsItemActivated())
-        storage->SetInt(id, hit);
-    const bool hovered = ImGui::IsItemHovered();
-    if (clicked && hit >= 0 && storage->GetInt(id, -1) == hit) {
-        state.impact = {};
-        state.tab = static_cast<Tab>(hit);
-        state.section = 0;
-        keyboard = false;
-    }
-
-    auto* draw = ImGui::GetWindowDrawList();
-    const int active = static_cast<int>(state.tab);
-    const double now = ImGui::GetTime();
-    state.pageMotion.Select(active, effects, now);
-    const auto& trace = state.pageMotion.trace;
-    const float progress = trace.Progress(now, lite_ultima::PageMotion::duration);
-    const float strength = lite_ultima::EffectStrength(progress);
-    const ImU32 accent = lite_colors::Accent;
-    const ImU32 edge = lite_colors::CardBorder;
-    const ImU32 activeFill = strength > 0.f ? Comic::Detail::Mix(lite_colors::BindItemBg, accent, .34f * strength) :
-                                             lite_colors::BindItemBg;
-    if (!geometry.compact)
-        lite_ultima::DrawRail(draw, geometry, active, hovered ? hit : -1, scale, activeFill);
-    for (int index = 0; index < geometry.count; ++index) {
-        ImVec2 center = geometry.ItemCenter(index);
-        if (geometry.compact) {
-            ImRect row = geometry.Row(index);
-            row.Expand(-2.f * scale);
-            lite_ultima::Surface(draw, row, index == active ? activeFill : lite_colors::Rail,
-                                 index == active ? accent : edge, scale);
-            center.y -= 5.f * scale;
-            lite_ultima::TextLine(draw, {ImVec2(row.Min.x, center.y + 7.f * scale), row.Max}, pages[index].title,
-                                   ImMax(8.f, 9.f * scale), lite_colors::TextDim);
-        }
-        const float iconScale = index == active ? 1.25f + .26f * strength : 1.06f;
-        ultima_icons::Draw(draw, pages[index].icon, center, iconScale * scale,
-                           Fade(index == active ? lite_colors::TextBright : lite_colors::TextDim));
-    }
-    if (hovered && hit >= 0 && ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen)
-        ImGui::SetTooltip("%s", pages[hit].title);
-    if (strength > 0.f)
-        lite_ultima::DrawRailTrace(draw, geometry, state.pageMotion.Position(progress), trace.to >= trace.from, strength, scale);
-    if (progress < 1.f && trace.from != trace.to)
-        lite_ultima::DrawImpact(draw, canvas.bounds, geometry.ItemCenter(active), scale, progress,
-                               lite_ultima::ImpactKind::Navigation, trace.to < trace.from, Comic::GetTheme().comic_font);
-    return progress;
+inline shai_lite::Canvas HorizonCanvas(const lite_ultima::Canvas& canvas) {
+    return {ImGui::GetWindowDrawList(),shai_lite::artwork,ImGui::GetFont(),ImGui::GetFont(),
+        canvas.bounds.Min,canvas.scale};
 }
-
-inline void DrawHeader(State& state, const lite_ultima::Canvas& canvas)
-{
-    auto* draw = ImGui::GetWindowDrawList();
-    const float scale = canvas.scale;
-    const ImRect control = canvas.Minimize();
-    lite_ultima::Wordmark(draw,
-        {canvas.At(25.f, 14.f), ImVec2(ImMin(canvas.At(303.f, 0.f).x, control.Min.x - 8.f * scale), canvas.At(0.f, 46.f).y)},
-        24.f * scale, scale);
-    ImGui::SetCursorScreenPos(control.Min);
-    const bool pressed = lite_widgets::Tap(ImGui::InvisibleButton("##hide_lite", control.GetSize()));
-    const bool hovered = ImGui::IsItemHovered();
-    if (hovered) {
-        lite_ultima::Surface(draw, control, lite_colors::Card, lite_colors::CardBorder, scale);
-        if (ImGui::GetIO().MouseSource != ImGuiMouseSource_TouchScreen)
-            ImGui::SetTooltip("Minimize");
+inline float DrawNavigation(State& state,const lite_ultima::Canvas& canvas,bool) {
+    auto c=HorizonCanvas(canvas);
+    c.origin.y+=140.f*c.s;
+    const auto accent=lite_colors::Accent;
+    c.dot(448,320,66,accent);
+    if(state.artwork && c.art.ready) c.sprite(0,234,896,226,0,0,896,226,IM_COL32_WHITE);
+    else { c.box(0,355,896,105,shai_lite::dock,16);c.dot(448,374,65,shai_lite::dock); }
+    const int active=static_cast<int>(state.tab);
+    c.dot(448,366,40,active==0?accent:shai_lite::tile);
+    c.logo(448,366,45,active==0?shai_lite::ink:shai_lite::paper);
+    c.label(448,430,"Quick",21,active==0?accent:shai_lite::paper,.5f);
+    const auto select=[&](int index) {
+        if(index==static_cast<int>(state.tab))return;
+        state.tab=static_cast<Tab>(index);state.section=0;keyboard=false;
+        CloseDelayEdit();
+    };
+    if(c.tap(100,378,254,140,206))select(0);
+    constexpr float centers[]={0,65,189,313,583,707,831};
+    for(int index=1;index<7;++index) {
+        float x=centers[index];const bool on=active==index;
+        c.icon(index,x,389,35,on?accent:shai_lite::paper);
+        c.label(x,428,pages[index].title,21,on?accent:shai_lite::paper,.5f);
+        if(on)c.box(x-25,354,50,4,accent,2);
+        if(c.tap(100+index,x-62,355,124,105))select(index);
     }
-    ultima_icons::Draw(draw, ultima_icons::Icon::Minimize, control.GetCenter(), scale, Fade(lite_colors::TextBright));
-    if (pressed) {
-        state.minimized = true;
-        keyboard = false;
+    return 1.f;
+}
+inline void DrawHeader(State& state,const lite_ultima::Canvas& canvas) {
+    auto c=HorizonCanvas(canvas);
+    c.logo(48,38,33,lite_colors::Accent);
+    c.label(77,40,shai_lite::name,21);
+    c.label(527,40,pages[static_cast<int>(state.tab)].title,32,shai_lite::paper,.5f);
+    c.box(834,38,26,3,shai_lite::muted,1.5f);
+    if(c.tap(202,800,0,96,75)){state.minimized=true;keyboard=false;}
+    c.box(24,75,848,1,shai_lite::rule);
+}
+inline void DrawSections(State& state,const lite_ultima::Canvas& canvas,float) {
+    int count=0;
+    const auto labels=Sections(state.tab,count);
+    state.section=ImClamp(state.section,0,count-1);
+    if(count<=1)return;
+    auto c=HorizonCanvas(canvas);
+    const float width=848.f/count;
+    for(int index=0;index<count;++index) {
+        float x=24.f+index*width;
+        if(c.tap(210+index,x,80,width,44)){state.section=index;keyboard=false;CloseDelayEdit();}
+        c.label(x+width*.5f,102,labels[index],18,
+            index==state.section?lite_colors::Accent:shai_lite::muted,.5f);
+        if(index==state.section)c.box(x+16,123,width-32,3,lite_colors::Accent,1.5f);
     }
 }
-
-inline void DrawSections(State& state, const lite_ultima::Canvas& canvas, float progress)
-{
-    auto* draw = ImGui::GetWindowDrawList();
-    const float scale = canvas.scale;
-    const float left = canvas.WorkLeft(), right = canvas.WorkRight();
-    const float width = right - left;
-    if (width <= 0.f)
-        return;
-    const auto& page = pages[static_cast<int>(state.tab)];
-    const float remaining = 1.f - progress;
-    const float slide = remaining * remaining * remaining;
-    draw->PushClipRect(ImVec2(left - 5.f * scale, canvas.At(0, 58.f).y),
-                       ImVec2(right, canvas.At(0, 157.f).y), true);
-    const ImVec2 title(left + (4.f + (canvas.compact ? 19.f : 36.f) * slide) * scale,
-                       canvas.At(0, 77.f).y + 7.f * slide * scale);
-    lite_ultima::PageTitle(draw, title, page.heading, (canvas.compact ? 25.f : 37.f) * scale,
-                           1.f - .57f * slide);
-    draw->PopClipRect();
-
-    const float y = canvas.At(0, 149.f).y;
-    draw->AddLine(ImVec2(left, y), ImVec2(right, y), Fade(lite_colors::CardBorder), scale);
-    draw->AddLine(ImVec2(left, y), ImVec2(left + 38.f * scale, y), Fade(lite_colors::Accent), 1.45f * scale);
-    const float strength = lite_ultima::EffectStrength(progress);
-    if (strength > 0.f) {
-        const float tip = ImLerp(left, right, progress);
-        const float tail = ImMax(left, tip - width * .47f);
-        auto tint = ImGui::ColorConvertU32ToFloat4(lite_colors::Accent);
-        tint.w = .56f * strength;
-        const auto glow = ImGui::GetColorU32(tint);
-        const auto clear = glow & ~IM_COL32_A_MASK;
-        draw->AddRectFilledMultiColor(ImVec2(tail, y - 6.f * scale), ImVec2(tip, y + 6.f * scale),
-                                      clear, glow, glow, clear);
-        draw->AddLine(ImVec2(ImLerp(tail, tip, .62f), y), ImVec2(tip, y),
-                      ImGui::GetColorU32(ImVec4(1.f, .78f, .82f, strength)), 2.8f * scale);
-    }
-    int count = 0;
-    const char* const* labels = Sections(state.tab, count);
-    state.section = ImClamp(state.section, 0, count - 1);
-    if (count <= 1)
-        return;
-    const float pitch = ImMin(142.f * scale, (width + 5.f * scale) / count);
-    const float height = 26.f * scale;
-    for (int index = 0; index < count; ++index) {
-        const ImVec2 pos(left + pitch * index, canvas.At(0, 114.f).y);
+inline void QuickAccess(State& state,const View&) {
+    const float s=lite_widgets::scale;
+    const float gap=12.f*s;
+    const float width=ImMax(1.f,(ImGui::GetContentRegionAvail().x-gap)*.5f);
+    const ImVec2 origin=ImGui::GetCursorScreenPos();
+    const auto accent=lite_colors::Accent;
+    const auto tile=[&](int id,int col,int row,const char* label,const char* value,int icon) {
+        const ImVec2 pos=origin+ImVec2(col*(width+gap),row*92.f*s);
         ImGui::SetCursorScreenPos(pos);
-        ImGui::PushID(index);
-        if (lite_widgets::Tap(ImGui::InvisibleButton("##section", {ImMax(1.f, pitch - 5.f * scale), height}))) {
-            state.impact = {};
-            state.section = index;
-            keyboard = false;
-        }
-        const bool active = index == state.section;
-        const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-        lite_ultima::Surface(draw, rect, active ? Comic::GetTheme().accent_soft : lite_colors::Bg,
-                             active || ImGui::IsItemHovered() ? lite_colors::Accent : lite_colors::CardBorder, scale);
-        lite_ultima::TextLine(draw, rect, labels[index], 12.f * scale,
-                               active ? lite_colors::TextBright : lite_colors::TextDim);
-        ImGui::RenderNavHighlight(rect, GImGui->LastItemData.ID);
-        ImGui::PopID();
-    }
+        ImGui::PushID(id);
+        const bool pressed=lite_widgets::Tap(ImGui::InvisibleButton("##quick",{width,80.f*s}));
+        auto* draw=ImGui::GetWindowDrawList();
+        draw->AddRectFilled(pos,pos+ImVec2(width,80.f*s),shai_lite::tile,12.f*s);
+        auto c=ultima_icons::Ink(draw);
+        c.icon(icon,pos.x+29.f*s,pos.y+40.f*s,30.f*s,accent);
+        draw->AddText(ImGui::GetFont(),17.f*s,pos+ImVec2(57,14)*s,shai_lite::muted,label);
+        draw->AddText(ImGui::GetFont(),23.f*s,pos+ImVec2(57,39)*s,shai_lite::paper,value);
+        ImGui::PopID();return pressed;
+    };
+    char size[16];std::snprintf(size,sizeof(size),"%.0f%%",state.zoom*100.f);
+    if(tile(0,0,0,"Menu size",size,7)){state.tab=Tab::Settings;state.section=0;}
+    if(tile(1,1,0,"Accent","Choose color",8)){state.tab=Tab::Settings;state.section=0;}
+    if(tile(2,0,1,"Configurations",state.configName,9)){state.tab=Tab::Settings;state.section=1;}
+    if(tile(3,1,1,"Artwork",state.artwork?"On":"Off",5))state.artwork=!state.artwork;
+    ImGui::SetCursorScreenPos(origin+ImVec2(0,184.f*s));
+    ImGui::Dummy({1,1});
 }
-
-inline void DrawFooter(const View& view, const lite_ultima::Canvas& canvas)
-{
-    auto *draw = ImGui::GetWindowDrawList();
-    const float scale = canvas.scale;
-    const float y = canvas.FooterY();
-    const float mid = canvas.bounds.GetCenter().x;
-    const ImRect summary(canvas.bounds.Min + ImVec2(35.f * scale, y - canvas.bounds.Min.y + 8.f * scale),
-                         ImVec2(mid - 20.f * scale, canvas.bounds.Max.y - 10.f * scale));
-    lite_ultima::TextLine(draw, summary, "SESSION / ACTIVE", 10.f * scale, lite_colors::TextDim, 0.f);
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
-    char text[64]{};
-    if (canvas.compact)
-        std::snprintf(text, sizeof(text), "%.0f FPS", view.fps);
-    else
-        std::snprintf(text, sizeof(text), "%.0f FPS   /   %.0f x %.0f", view.fps, display.x, display.y);
-    const ImRect metrics(ImVec2(mid + 21.f * scale, summary.Min.y),
-                         ImVec2(canvas.bounds.Max.x - 34.f * scale, summary.Max.y));
-    lite_ultima::TextLine(draw, metrics, text, 10.f * scale, lite_colors::TextDim, 1.f);
+inline void SessionDetails(const View& view) {
+    ImGui::Text("Plan  %s",view.plan && *view.plan?view.plan:"Free");
+    ImGui::TextWrapped("Expires  %s",view.expiry && *view.expiry?view.expiry:"No active license");
+    ImGui::Text("Frame rate  %.0f FPS",view.fps);
+    ImGui::Text("Session  %llu min",static_cast<unsigned long long>(view.uptime/60));
 }
-
-inline void StatusPanel(const View& view, bool home, bool compact, bool playVideo)
-{
-    using ultima_icons::Icon;
-    const float scale = lite_widgets::scale;
-    const ImVec2 available = ImGui::GetContentRegionAvail();
-    const float rows = (home ? 3.f : 4.f) * (30.f * scale + ImGui::GetStyle().ItemSpacing.y);
-    const float videoHeight = ImMin((compact ? 94.f : 142.f) * scale,
-        available.y - rows - ImGui::GetStyle().ItemSpacing.y);
-    if (available.x > 12.f * scale && videoHeight >= 32.f * scale) {
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
-        const ImVec2 size(available.x, videoHeight);
-        ImGui::Dummy(size);
-        if (ImGui::IsItemVisible()) {
-            const auto frame = playVideo && view.sessionVideo ? view.sessionVideo() : lite_video::Frame{};
-            lite_ultima::SessionGraphic(ImGui::GetWindowDrawList(), {origin, origin + size}, scale, frame);
-        }
-    }
-    char buffer[48];
-    std::snprintf(buffer, sizeof(buffer), "%.0f FPS", view.fps);
-    lite_widgets::InfoRow(Icon::Display, "Framerate", buffer, lite_colors::TextBright);
-    std::snprintf(buffer, sizeof(buffer), "%02llu:%02llu:%02llu",
-        static_cast<unsigned long long>(view.uptime / 3600),
-        static_cast<unsigned long long>(view.uptime / 60 % 60),
-        static_cast<unsigned long long>(view.uptime % 60));
-    lite_widgets::InfoRow(Icon::Clock, "Uptime", buffer, lite_colors::TextBright);
-    if (home) {
-        const ImVec2 display = ImGui::GetIO().DisplaySize;
-        std::snprintf(buffer, sizeof(buffer), "%.0f x %.0f", display.x, display.y);
-        lite_widgets::InfoRow(Icon::Display, "Display", buffer, lite_colors::TextBright);
-    } else {
-        lite_widgets::InfoRow(Icon::Lock, "Plan", view.plan && *view.plan ? view.plan : "Free", lite_colors::Accent);
-        lite_widgets::InfoRow(Icon::Clock, "Expires", view.expiry && *view.expiry ? view.expiry : "No active license",
-                              lite_colors::Text);
-    }
-}
-
 inline void Combo(const char* label, int& value, const char* const* items, int count) {
     ImGui::PushID(label);
     value = ImClamp(value, 0, count - 1);
@@ -579,7 +461,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     lite_widgets::scale = layout.scale;
     c::scale = lite_widgets::scale;
     Comic::GetTheme().scale=layout.scale;
-    Comic::GetTheme().animate=!view.startup.reducedMotion;
+    Comic::GetTheme().animate=false;
     Comic::GetTheme().comic_font=view.titleFont;
     const auto& pointer=ImGui::GetIO();
     const auto restore=lite_restore::Fit(pointer.DisplaySize,layout.scale);
@@ -587,20 +469,12 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         pointer.MouseClicked[0],pointer.MouseDown[0],pointer.MouseReleased[0])) {
         state.minimized=false;keyboard=false;ImGui::ClearActiveID();
     }
-    if(state.visibilityFrame<0) state.visibility=state.minimized?0.f:1.f;
-    state.visibilityFrame=ImGui::GetFrameCount();
-    if(!Comic::GetTheme().animate || state.handcam) state.visibility=state.minimized?0.f:1.f;
-    else state.visibility=ImClamp(state.visibility+(state.minimized?-1.f:1.f)*ImGui::GetIO().DeltaTime/.18f,0.f,1.f);
-    if (!view.ready || state.minimized)
-        state.pageMotion = {};
-    const bool effects = view.ready && view.interactive && !state.minimized && state.menuEffects && !view.startup.reducedMotion;
+    state.visibility=state.minimized?0.f:1.f;
+    state.menuEffects=false;
+    state.pageMotion={};state.switchMotion={};state.impact={};
 #if defined(ETHNIR_LITE) && ETHNIR_LITE
-    lite_keyboard::effectsEnabled = state.menuEffects;
+    lite_keyboard::effectsEnabled=false;
 #endif
-    if (!effects) {
-        state.switchMotion = {};
-        state.impact = {};
-    }
     if (view.ready && state.minimized && state.visibility<=0.f) {
         ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
         ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
@@ -609,23 +483,28 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove);
         ImGui::SetWindowFontScale(1.f);
         if (!state.handcam) {
-            const unsigned alpha=static_cast<unsigned>(160.f+95.f*state.restore.Progress());
-            ImGui::GetWindowDrawList()->AddRectFilled(restore.line.Min,restore.line.Max,
-                IM_COL32(255,255,255,alpha),restore.line.GetHeight()*.5f);
+            const auto center=restore.hit.GetCenter();
+            auto c=ultima_icons::Ink(ImGui::GetWindowDrawList());
+            c.dot(center.x,center.y,20.f,shai_lite::tile);
+            c.logo(center.x,center.y,28.f,lite_colors::Accent);
+            ImGui::SetCursorScreenPos(restore.hit.Min);
+            if(lite_widgets::Tap(ImGui::InvisibleButton("##restore_horizon",restore.hit.GetSize()))) {
+                state.minimized=false;keyboard=false;
+            }
         }
         ImGui::End();
         ImGui::PopStyleVar();
         return actions;
     }
 
+    Comic::SetAccent(Comic::GetTheme().swatches[ImClamp(state.accentIndex,0,4)]);
     Theme();
     if (!view.ready) {
         const auto display = ImGui::GetIO().DisplaySize;
         const bool error = view.error && *view.error;
         const ImVec2 size(ImMin(view.authorized?360.f:440.f,display.x-24.f),
             ImMin(view.authorized?300.f:(error?374.f:330.f),display.y-24.f));
-        const float alpha = view.authorized && view.startup.active && !view.startup.reducedMotion ?
-            lite_startup::Ease(float(view.startup.elapsed/lite_startup::introFadeSeconds))*(1.f-lite_startup::Ease((view.startup.finish-.88f)/.12f)) : 1.f;
+        const float alpha=1.f;
         ImGui::SetNextWindowPos(display*.5f, ImGuiCond_Always, {.5f,.5f});
         ImGui::SetNextWindowSize(size, ImGuiCond_Always);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24,22});
@@ -683,55 +562,42 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const lite_ultima::Canvas canvas{{ImGui::GetWindowPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize()},
                                         scale, layout.narrow};
         draw->PushClipRect(canvas.bounds.Min, canvas.bounds.Max, true);
-        lite_ultima::DrawCanvas(draw, canvas);
+        draw->AddRectFilled(canvas.bounds.Min,canvas.bounds.Max,shai_lite::ink,22.f*scale);
         DrawHeader(state, canvas);
-        const float effectProgress = DrawNavigation(state, canvas, effects && !state.minimized);
-        DrawSections(state, canvas, effectProgress);
-        DrawFooter(view, canvas);
+        DrawNavigation(state, canvas, false);
+        DrawSections(state, canvas, 1.f);
         draw->PopClipRect();
 
-        const ImVec2 contentPos(canvas.WorkLeft(), canvas.At(0.f, 164.f).y);
-        const ImVec2 contentSize(ImMax(1.f, canvas.WorkRight() - contentPos.x),
-                                 ImMax(1.f, canvas.FooterY() - 10.f * scale - contentPos.y));
+        const ImVec2 contentPos(canvas.At(24.f,132.f));
+        const ImVec2 contentSize(848.f*scale,235.f*scale);
         ImGui::SetCursorScreenPos(contentPos);
         ImGui::BeginChild("##content", contentSize, false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
         lite_widgets::SetFontScale();
         auto* const previousMotion = lite_widgets::switchMotion;
         auto* const previousImpact = lite_widgets::activeImpact;
-        lite_widgets::switchMotion = effects && !state.minimized ? &state.switchMotion : nullptr;
-        lite_widgets::activeImpact = effects && !state.minimized ? &state.impact : nullptr;
+        lite_widgets::switchMotion = nullptr;
+        lite_widgets::activeImpact = nullptr;
         const bool home = state.tab == Tab::Home;
-        const bool playVideo = view.interactive && !state.minimized && !view.startup.reducedMotion;
         const float cardHeight = ImMax(home ? 216.f * scale : 1.f, ImGui::GetContentRegionAvail().y);
         const bool skins=state.tab==Tab::Skins;
         const bool skinLibrary=skins && state.section==2;
         const float topHeight=cardHeight;
         const auto fit=[&](float){return topHeight;};
-        const float sideHeight=layout.narrow?(home ? 286.f : 326.f)*scale:topHeight;
-        const float cardGap=12.f*scale;
-        const int columns=layout.narrow || skinLibrary?1:2;
+        const int columns=1;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Controls", ImGuiTableColumnFlags_WidthStretch, 1.20f);
             if(columns>1) ImGui::TableSetupColumn("Session",ImGuiTableColumnFlags_WidthStretch,1.f);
             switch (state.tab) {
-                case Tab::Home: {
-                    float musicHeight = topHeight;
-                    if (layout.narrow) {
-                        const float remaining = topHeight - sideHeight - ImGui::GetStyle().ItemSpacing.y;
-                        musicHeight = state.music ? ImMax(270.f * scale, remaining) : 248.f * scale;
-                    }
-                    Panel("music", "", musicHeight, [&] {
-                        lite_ultima::HomeBanner(view.plan && *view.plan ? view.plan : "Free",
-                                                view.expiry && *view.expiry ? view.expiry : "No active license", scale);
-                        ImGui::Dummy({0.f, 8.f * scale});
+                case Tab::Home:
+                    if(state.section==0) Panel("quick","",topHeight,[&]{QuickAccess(state,view);});
+                    else if(state.section==1) Panel("music","Music",topHeight,[&] {
                         lite_widgets::Checkbox("Music player",&state.music);
-                        if (state.music && view.music) view.music();
-                        else ImGui::TextWrapped("Enable to browse Local, Cloud or Spotify.");
+                        if(state.music && view.music)view.music();
                     });
+                    else Panel("session","Session",topHeight,[&]{SessionDetails(view);});
                     break;
-                }
                 case Tab::Esp:
                     if (state.section == 0) Panel("players", "ESP", fit(430), [&] {
                         lite_widgets::Checkbox("ESP Line",&Config.ESPMenu.isPlayerLine);
@@ -865,13 +731,13 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             ImGui::PopID();
                             if(index<4) ImGui::SameLine(0,0);
                         }
-                        lite_widgets::Checkbox("Menu effects", &state.menuEffects);
+                        lite_widgets::Checkbox("Artwork", &state.artwork);
                         lite_widgets::Checkbox("Hide Record",&state.hideRecord);
                         lite_widgets::Checkbox("Clear Display",&Config.ExtraMenu.ClearDisplay);
                         lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
                         ImGui::Dummy({0,6.f*layout.scale});
                         if (lite_widgets::Button("Hide menu",{0,0})) state.minimized=true;
-                        ImGui::TextWrapped("Swipe up from the bottom to restore.");
+                        ImGui::TextWrapped("Tap the bottom logo or swipe up to restore.");
                     });
                     else if (state.section == 1) Panel("configs", "Configs", fit(320), [&] {
                         if(view.configs && !view.configs->empty()) {
@@ -904,12 +770,6 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
-            if (!skinLibrary && columns > 1) {
-                ImGui::TableNextColumn();
-                ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(cardGap, 0));
-                if (lite_widgets::BeginPanel("status", {0, sideHeight}, 0, "Session")) StatusPanel(view, home, layout.narrow, playVideo);
-                lite_widgets::EndPanel();
-            } else if(!skinLibrary) Panel("status", "Session", sideHeight, [&] { StatusPanel(view, home, layout.narrow, playVideo); });
             ImGui::EndTable();
         }
         lite_widgets::switchMotion = previousMotion;
@@ -919,26 +779,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::End();
         ImGui::PopStyleVar();
         ImGui::PopItemFlag();
-        if (effects && state.menuEffects && !state.minimized && !keyboard &&
-            state.visibility >= 1.f && view.startup.reveal >= 1.f && state.impact.item != 0) {
-            const float progress = state.impact.Progress(ImGui::GetTime());
-            if (progress < 1.f)
-                lite_ultima::DrawImpact(ImGui::GetForegroundDrawList(), canvas.bounds, state.impact.center,
-                    state.impact.scale, progress, state.impact.kind, state.impact.reversed, view.titleFont);
-            else
-                state.impact = {};
-        }
-        if (view.startup.reveal < 1.f || state.visibility<1.f) for (auto* window : GImGui->Windows) {
-            if (!window->Active) continue;
-            const char* root=window->RootWindow->Name;
-            if (std::strcmp(root, "SHAI##menu")) continue;
-            if(state.visibility<1.f) for(auto& command:window->DrawList->CmdBuffer)
-                command.ClipRect.w=ImMin(command.ClipRect.w,window->RootWindow->Pos.y+window->RootWindow->Size.y*Comic::Detail::Ease(state.visibility));
-            for (auto& vertex : window->DrawList->VtxBuffer) {
-                const unsigned alpha = static_cast<unsigned>((vertex.col>>24)*view.startup.reveal*state.visibility);
-                vertex.col = (vertex.col&0x00ffffffu)|(alpha<<24);
-            }
-        }
+
     }
     if (delayEditing >= 0) {
         const auto settings = PhantomTrigger::GetSettings();
@@ -968,3 +809,4 @@ inline bool EspEnabled() {
         value.EspStyle!=EspStyleTarget::EspStyleNone;
 }
 }
+

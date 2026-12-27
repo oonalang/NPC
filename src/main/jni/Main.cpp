@@ -41,7 +41,6 @@
 #include "Lite/Fonts.h"
 #include "Lite/Menu.h"
 #include "Lite/NativeBackend.h"
-#include "Lite/FrostedSidebar.h"
 #include "Lite/TouchInput.h"
 #include "Lite/InputRouting.h"
 #include "System/UI/ReducedMotion.h"
@@ -318,10 +317,8 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     const bool features=license::Allows(license::Capability::Features);
     if(authorized&&features&&g_LiteSetupProgress.load(std::memory_order_acquire)==0) RequestLicensedFeatures();
     const auto stage=g_LiteSetupProgress.load(std::memory_order_acquire);
-    static bool reducedLoaded = false, reducedMotion = false;
-    if (!reducedLoaded && VM) { reducedMotion=startup_ui::ReducedMotionEnabled(VM); reducedLoaded=true; }
     const auto presentation=g_LiteStartup.Update(std::chrono::duration<double>(now-appStartTime).count(),
-        authorized,authorized&&(!features||stage>=3),reducedMotion);
+        authorized,authorized&&(!features||stage>=3),true);
     const bool ready=presentation.showMenu;
     static bool wasAuthorized = false;
     if (wasAuthorized && !authorized) {
@@ -345,7 +342,7 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     ++frames;
     const float seconds=std::chrono::duration<float>(now-sampledAt).count();
     if(seconds>=1.f) {fps=frames/seconds;frames=0;sampledAt=now;}
-    sakuga::Configure(reducedMotion,fps);
+    sakuga::Configure(true,fps);
     char expiry[48]="No active license";
     const auto until=static_cast<time_t>(license::LicenseUntil());
     if(until>0) {std::tm date{};if(gmtime_r(&until,&date)) std::strftime(expiry,sizeof(expiry),"%Y-%m-%d %H:%M UTC",&date);}
@@ -378,11 +375,9 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     view.error=err.c_str();view.expiry=expiry;
     view.plan=license::Allows(license::Capability::Premium)?"Premium":"Free";
     view.titleFont=font::inter_title;view.skins=lite_backend::Skins;view.music=lite_backend::Music;
-    view.sessionVideo=[] {return lite_video::PanelFrame(VM);};
     const auto actions=lite_ui::Draw(g_LiteState,view,s,sizeof(s));
     if(actions.camosChanged) gunsmith_camos::Enable(actions.camosValue);
     if(gunsmith_camos::Enabled() && !gunsmith_camos::Ready()) Init_Thread2();
-    lite_video::EndFrame();
     if(actions.paste) {const auto value=getClipboard();std::snprintf(s,sizeof(s),"%s",value.c_str());err.clear();}
     if(actions.loadKey) {
         if(LoadTextFromFile()&&logintext[0]) {std::snprintf(s,sizeof(s),"%s",logintext);err.clear();}
@@ -605,3 +600,4 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     std::thread(Skins_Thread).detach();
     return JNI_VERSION_1_6;
 }
+

@@ -6,8 +6,8 @@
 namespace lite_ultima {
 
 inline constexpr char kName[] = "SHAI";
-inline constexpr char kEdition[] = "ULTIMA";
-inline constexpr char kTitle[] = "SHAI / ULTIMA";
+inline constexpr char kEdition[] = "ULTIMA LITE";
+inline constexpr char kTitle[] = "SHAI ULTIMA LITE";
 
 inline void Surface(ImDrawList *draw, ImRect rect, ImU32 fill, ImU32 border, float scale)
 {
@@ -51,29 +51,10 @@ inline void Wordmark(ImDrawList *draw, ImRect rect, float size, float scale)
 {
     if (rect.GetWidth() <= 1.f || rect.GetHeight() <= 1.f)
         return;
-    ImFont *font = ImGui::GetFont();
-    const ImVec2 name = font->CalcTextSizeA(size, FLT_MAX, 0.f, kName);
-    const ImVec2 edition = font->CalcTextSizeA(size, FLT_MAX, 0.f, kEdition);
-    const float markWidth = 33.f * scale;
-    const float gap = 23.f * scale;
-    const auto center = rect.GetCenter();
-    const float width = markWidth + name.x + gap + edition.x;
-    if (width > rect.GetWidth()) {
-        const float fit = ImMax(0.f, rect.GetWidth() / width);
-        size *= fit;
-        scale *= fit;
-    }
-    const float x = rect.Min.x + 33.f * scale;
-    const float nameWidth = font->CalcTextSizeA(size, FLT_MAX, 0.f, kName).x;
-    const ImU32 ink = ImGui::GetColorU32(lite_colors::TextBright);
-    const ImU32 accent = ImGui::GetColorU32(lite_colors::Accent);
-    ultima_icons::DrawMark(draw, ImVec2(rect.Min.x + 11.f * scale, center.y), 1.12f * scale, ink, accent);
-    draw->AddText(font, size, ImVec2(x, center.y - size * .5f), ink, kName);
-    const float slashX = x + nameWidth + 5.f * scale;
-    draw->AddLine(ImVec2(slashX, center.y + 6.f * scale),
-                  ImVec2(slashX + 8.f * scale, center.y - 6.f * scale),
-                  ImGui::GetColorU32(lite_colors::TextDim), 1.2f * scale);
-    draw->AddText(font, size, ImVec2(x + nameWidth + 23.f * scale, center.y - size * .5f), accent, kEdition);
+    ultima_icons::DrawMark(draw,{rect.Min.x+15.f*scale,rect.GetCenter().y},scale,
+        ImGui::GetColorU32(lite_colors::Accent),0);
+    rect.Min.x+=42.f*scale;
+    TextLine(draw,rect,kTitle,size,lite_colors::TextBright,0.f);
 }
 
 inline void PageTitle(ImDrawList *draw, ImVec2 pos, const char *label, float size, float opacity = 1.f)
@@ -129,3 +110,4 @@ inline void HomeBanner(const char *plan, const char *expiry, float scale)
 }
 
 }
+

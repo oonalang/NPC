@@ -92,8 +92,6 @@ FILE_LIST              += $(wildcard $(LOCAL_PATH)/*.c*)
 FILE_LIST              += $(LOCAL_PATH)/System/Audio/DriveMusic.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Audio/SpotifyWindow.cpp
 FILE_LIST              += $(LOCAL_PATH)/Lite/WidgetBindings.cpp
-FILE_LIST              += $(LOCAL_PATH)/Lite/FrostedSidebar.cpp
-FILE_LIST              += $(LOCAL_PATH)/Lite/SessionVideo.cpp
 FILE_LIST              += $(LOCAL_PATH)/Security/LicenseRuntime.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/Hitbox.cpp
 FILE_LIST              += $(LOCAL_PATH)/System/Hooks/GunsmithCamos.cpp
@@ -137,3 +135,4 @@ LOCAL_C_INCLUDES += $(LOCAL_PATH)/foxcheats/includes
 include $(BUILD_SHARED_LIBRARY)
 $(LOCAL_OBJS_DIR)/Assets/LiteFonts.o: $(LOCAL_PATH)/Assets/lite-body.ttf $(LOCAL_PATH)/Assets/lite-title.otf $(LOCAL_PATH)/Assets/lite-icons.ttf
 # ============================================================================
+

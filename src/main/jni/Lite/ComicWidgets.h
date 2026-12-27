@@ -16,19 +16,19 @@ struct Theme {
     ImU32 bg_control = IM_COL32(22, 22, 24, 255);
     ImU32 outline = IM_COL32(14, 12, 16, 255);
     ImU32 cream = IM_COL32(240, 237, 239, 255);
-    ImU32 accent = IM_COL32(230, 65, 81, 255);
+    ImU32 accent = IM_COL32(255,89,70,255);
     ImU32 accent_dark = IM_COL32(163, 43, 54, 255);
     ImU32 accent_soft = IM_COL32(48, 22, 27, 255);
     ImU32 text = IM_COL32(240, 237, 239, 255);
     ImU32 text_dim = IM_COL32(173, 168, 173, 255);
     ImU32 swatches[5] = {
-        IM_COL32(230, 65, 81, 255), IM_COL32(183, 154, 232, 255),
-        IM_COL32(130, 196, 234, 255), IM_COL32(143, 227, 168, 255),
-        IM_COL32(242, 208, 138, 255)
+        IM_COL32(255,89,70,255), IM_COL32(255,187,103,255),
+        IM_COL32(192,242,83,255), IM_COL32(158,188,252,255),
+        IM_COL32(201,182,255,255)
     };
     float scale = 1.f;
     float transition_seconds = .12f;
-    bool animate = true;
+    bool animate = false;
     ImFont* body_font = nullptr;
     ImFont* bold_font = nullptr;
     ImFont* comic_font = nullptr;
@@ -892,3 +892,4 @@ inline void DemoAppearance() {
     DemoAppearance(state);
 }
 }
+
