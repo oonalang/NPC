@@ -49,7 +49,7 @@ inline nlohmann::json Save() {
     state["ESPMenu"]["Airdrop"] = Config.ESPMenu.Airdrop;
     state["ESPMenu"]["Arsenal"] = Config.ESPMenu.Arsenal;
     state["ESPMenu"]["Chest"] = Config.ESPMenu.Chest;
-    state["ESPMenu"]["HideClosed"] = Config.ESPMenu.HideClosed;
+    state["ESPMenu"]["HideOpened"] = Config.ESPMenu.HideOpened;
     state["ExtraMenu"]["SmartReload"] = Config.ExtraMenu.SmartReload;
     state["ExtraMenu"]["NoGravity"] = Config.ExtraMenu.NoGravity;
     state["ExtraMenu"]["NoGravityScale"] = Config.ExtraMenu.NoGravityScale;
@@ -287,8 +287,8 @@ inline void Load(const nlohmann::json& state) {
     if(state.contains("ESPMenu") && state["ESPMenu"].contains("Chest")) {
         next.ESPMenu.Chest=state["ESPMenu"]["Chest"].get<bool>();
     }
-    if(state.contains("ESPMenu") && state["ESPMenu"].contains("HideClosed")) {
-        next.ESPMenu.HideClosed=state["ESPMenu"]["HideClosed"].get<bool>();
+    if(state.contains("ESPMenu") && state["ESPMenu"].contains("HideOpened")) {
+        next.ESPMenu.HideOpened=state["ESPMenu"]["HideOpened"].get<bool>();
     }
     if(state.contains("ExtraMenu") && state["ExtraMenu"].contains("SmartReload")) {
         next.ExtraMenu.SmartReload=state["ExtraMenu"]["SmartReload"].get<bool>();
