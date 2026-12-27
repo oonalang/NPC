@@ -557,6 +557,16 @@ inline void PreparePlacement(State& state,const View& view) {
 
 inline Actions Draw(State& state, const View& view, char* key, std::size_t capacity) {
     Actions actions;
+    const int tab = static_cast<int>(state.tab);
+    if (tab < 0 || tab >= IM_ARRAYSIZE(pages)) {
+        state.tab = Tab::Home;
+        state.section = 0;
+        state.pageMotion = {};
+        state.switchMotion = {};
+        state.impact = {};
+        keyboard = false;
+        CloseDelayEdit();
+    }
     const auto camoToggle=[&] {
         bool enabled=view.equippableCamos;
         if(lite_widgets::Checkbox("Equippable Camos",&enabled)) {

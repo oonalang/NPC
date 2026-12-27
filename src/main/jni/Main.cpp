@@ -121,6 +121,7 @@ namespace font {
 
 static int g_GlWidth, g_GlHeight;
 static bool g_App = false;
+static bool g_UiInitializationFailed = false;
 
 struct My_Patches
 {
@@ -203,6 +204,7 @@ static void PollLiteTouch(ImGuiIO& io) {
 
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (!old_eglSwapBuffers) return EGL_FALSE;
+    if (g_UiInitializationFailed) return old_eglSwapBuffers(dpy, surface);
     if (eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy ||
         !eglQuerySurface(dpy, surface, EGL_WIDTH, &g_GlWidth) ||
         !eglQuerySurface(dpy, surface, EGL_HEIGHT, &g_GlHeight) || g_GlWidth <= 0 || g_GlHeight <= 0)
@@ -215,15 +217,31 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         io.ConfigFlags|=ImGuiConfigFlags_NoMouseCursorChange;
         io.MouseDragThreshold=7.f;
         lite_touch::Input::Configure(io);
-        ImGui_ImplOpenGL3_Init("#version 300 es");
-        const auto fonts=lite_fonts::Load(*io.Fonts,lite_body_start,lite_body_end-lite_body_start,
+        if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+            ImGui::DestroyContext();
+            g_UiInitializationFailed = true;
+            LOGE("Menu OpenGL initialization failed");
+            return old_eglSwapBuffers(dpy, surface);
+        }
+        auto fonts=lite_fonts::Load(*io.Fonts,lite_body_start,lite_body_end-lite_body_start,
             lite_title_start,lite_title_end-lite_title_start,lite_icons_start,lite_icons_end-lite_icons_start);
-        font::inter_semibold=fonts.body?fonts.body:io.Fonts->AddFontDefault();
-        font::inter_title=fonts.title?fonts.title:font::inter_semibold;
+        if (!fonts.body) fonts.body = io.Fonts->AddFontDefault();
+        if (!fonts.title) fonts.title = fonts.body;
+        if (!fonts.body || !lite_fonts::Build(*io.Fonts)) {
+            Comic::GetTheme().body_font = Comic::GetTheme().comic_font = nullptr;
+            ImGui_ImplOpenGL3_Shutdown();
+            ImGui::DestroyContext();
+            g_UiInitializationFailed = true;
+            LOGE("Menu font atlas initialization failed");
+            return old_eglSwapBuffers(dpy, surface);
+        }
+        font::inter_semibold=fonts.body;
+        font::inter_title=fonts.title;
+        Comic::GetTheme().body_font=fonts.body;
+        Comic::GetTheme().comic_font=fonts.title;
         font::icomoon_page=font::inter_semibold;
         F50=F107=font::inter_semibold;
         io.FontDefault=font::inter_semibold;
-        lite_fonts::Build(*io.Fonts);
         Config={};
         Config.ExtraMenu.ClearDisplay = true;
         Config.sColorsESPPLAYER.LinePLAYER = CREATE_COLOR(255, 0, 0, 255);

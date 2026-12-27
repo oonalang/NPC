@@ -4078,13 +4078,18 @@ inline int rectIds[3]{-1,-1,-1};
 inline ImVec2 uv0[3]{},uv1[3]{};
 inline void Register(ImFontAtlas& atlas) {
     const int widths[3]{donWidth,zuzaWidth,shuWidth},heights[3]{donHeight,zuzaHeight,shuHeight};
-    for(int i=0;i<3;++i) if(rectIds[i]<0) rectIds[i]=atlas.AddCustomRectRegular(widths[i],heights[i]);
+    for(int i=0;i<3;++i) {
+        rectIds[i]=atlas.AddCustomRectRegular(widths[i],heights[i]);
+        uv0[i]=uv1[i]={};
+    }
 }
 inline void Build(ImFontAtlas& atlas) {
     unsigned char* pixels=nullptr;int width=0,height=0;atlas.GetTexDataAsRGBA32(&pixels,&width,&height);
+    if(!pixels || width<=0 || height<=0) return;
     const unsigned char* words[3]{donRle,zuzaRle,shuRle};
     const std::size_t sizes[3]{sizeof(donRle),sizeof(zuzaRle),sizeof(shuRle)};
     for(int i=0;i<3;++i) {
+        if(rectIds[i]<0 || rectIds[i]>=atlas.CustomRects.Size) continue;
         auto* rect=atlas.GetCustomRectByIndex(rectIds[i]);if(!rect->IsPacked())continue;
         unsigned x=rect->X,y=rect->Y;const unsigned char* at=words[i];
         for(std::size_t p=0;p<sizes[i];p+=5) for(unsigned n=0;n<at[p];++n) {

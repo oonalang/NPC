@@ -36,9 +36,10 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
     Comic::GetTheme().comic_font = heading;
     return {regular, heading};
 }
-inline void Build(ImFontAtlas& atlas) {
-    atlas.Build();
+inline bool Build(ImFontAtlas& atlas) {
+    if (!atlas.Build()) return false;
     sakuga_art::Build(atlas);
     ultima_artwork::Build(atlas);
+    return true;
 }
 }

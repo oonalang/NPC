@@ -85,6 +85,7 @@ inline const auto &SectorDirections()
 
 inline ImVec2 Navigation::ItemCenter(int index) const
 {
+    index = ImClamp(index, 0, count - 1);
     if (compact)
         return Row(index).GetCenter();
     const auto direction = SectorDirections()[index * kSectorSegments + kSectorSegments / 2];
@@ -109,6 +110,7 @@ inline Navigation MakeNavigation(const Canvas &canvas)
 
 inline void DrawRail(ImDrawList *draw, const Navigation &rail, int active, int hovered, float scale, ImU32 activeFill)
 {
+    active = ImClamp(active, 0, rail.count - 1);
     constexpr int guideSegments = 36;
     static const auto guideDirections = ArcDirections<guideSegments>(Navigation::start - .24f, Navigation::end + .24f);
     const auto &directions = SectorDirections();
