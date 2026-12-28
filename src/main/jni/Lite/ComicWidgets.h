@@ -786,17 +786,11 @@ inline bool InputText(const char* label, char* buffer, std::size_t capacity,
     const ImGuiID id = ImGui::GetID(label);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImRect rect(pos, Add(pos, size));
-    const auto oldHash = static_cast<ImGuiID>(Storage().GetInt(Key(id, 1910)));
-    const bool seen = Storage().GetInt(Key(id, 1911)) != 0;
-    std::size_t length = 0;
-    if (buffer) while (length < capacity && buffer[length]) ++length;
-    const auto hash = buffer ? ImHashData(buffer, length) : 0;
-    Storage().SetInt(Key(id, 1910), static_cast<int>(hash));
-    Storage().SetInt(Key(id, 1911), 1);
-    auto* draw = ImGui::GetWindowDrawList();
-    const bool focused = GImGui->ActiveId == id;
-    Frame(draw, rect, GetTheme().bg_control, focused ? GetTheme().accent : 0);
-    draw->AddLine(Add(rect.Min,{Px(5),Px(8)}),{rect.Min.x+Px(5),rect.Max.y-Px(8)},Color(GetTheme().accent),Px(3));
+    auto* draw=ImGui::GetWindowDrawList();
+    const bool focused=GImGui->ActiveId==id;
+    draw->AddRectFilled(rect.Min,rect.Max,Color(GetTheme().bg_control),Px(9));
+    draw->AddLine(Add(rect.Min,{Px(12),size.y-Px(1)}),Add(rect.Max,{-Px(12),-Px(1)}),
+        Color(focused?GetTheme().accent:GetTheme().outline),Px(focused?2:1));
     ImGui::PushStyleColor(ImGuiCol_FrameBg,0);
     ImGui::PushStyleColor(ImGuiCol_Border,0);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{Px(14),ImMax(Px(4),(size.y-ImGui::GetFontSize())*.5f)});
@@ -805,10 +799,6 @@ inline bool InputText(const char* label, char* buffer, std::size_t capacity,
     ImGui::PopItemWidth();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(2);
-    if (ImGui::IsItemVisible()) {
-        Impact(draw,rect,id,changed || (seen && oldHash!=hash) || ImGui::IsItemActivated());
-        Focus(draw,rect,id);
-    }
     return changed;
 }
 
@@ -892,5 +882,6 @@ inline void DemoAppearance() {
     DemoAppearance(state);
 }
 }
+
 
 

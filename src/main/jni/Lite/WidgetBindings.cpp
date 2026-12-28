@@ -35,8 +35,8 @@ bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGu
     const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
     const auto pos = ImGui::GetCursorScreenPos();
     const bool hasLabel = ImGui::FindRenderedTextEnd(label) > label;
-    const float labelHeight = hasLabel ? 18.f * scale : 0.f;
-    if (lite_widgets::Tap(ImGui::InvisibleButton(label, {width, labelHeight + 39.f * scale})))
+    const float labelHeight = hasLabel ? 25.f * scale : 0.f;
+    if (lite_widgets::Tap(ImGui::InvisibleButton(label, {width, labelHeight + 48.f * scale})))
         ImGui::OpenPopupEx(popup);
     const bool open = ImGui::IsPopupOpen(popup, 0);
     const ImGuiLastItemData item = GImGui->LastItemData;
@@ -45,15 +45,16 @@ bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGu
     if (ImGui::IsItemVisible()) {
         auto* draw = ImGui::GetWindowDrawList();
         const bool hot = open || ImGui::IsItemHovered();
-        lite_ultima::Surface(draw, rect, lite_colors::Rail,
-                             hot ? lite_colors::Accent : lite_colors::CardBorder, scale);
+        draw->AddRectFilled(rect.Min,rect.Max,lite_widgets::Fade(lite_colors::Card),9.f*scale);
+        draw->AddRectFilled(ImVec2(rect.Max.x-44.f*scale,rect.Min.y+5.f*scale),rect.Max-ImVec2(5,5)*scale,
+            lite_widgets::Fade(hot?Comic::GetTheme().accent_soft:lite_colors::InputBg),7.f*scale);
         if (hasLabel)
-            lite_ultima::TextLine(draw, {pos, {rect.Max.x, rect.Min.y}}, label, 12.f * scale, lite_colors::TextDim, 0.f);
+            lite_ultima::TextLine(draw, {pos, {rect.Max.x, rect.Min.y}}, label, 16.f * scale, lite_colors::TextDim, 0.f);
         const ImVec2 previewPos = rect.Min + ImVec2(10.f * scale, 0.f);
         lite_ultima::TextLine(draw, {previewPos, rect.Max - ImVec2(27.f * scale, 0.f)}, preview,
-                               13.f * scale, lite_colors::Text, 0.f);
+                               18.f * scale, lite_colors::Text, 0.f);
         ultima_icons::Draw(draw, ultima_icons::Icon::Chevron,
-                           ImVec2(rect.Max.x - 15.f * scale, rect.GetCenter().y), scale, lite_widgets::Fade(lite_colors::TextDim));
+                           ImVec2(rect.Max.x - 24.f * scale, rect.GetCenter().y), scale, lite_widgets::Fade(lite_colors::TextDim));
         ImGui::RenderNavHighlight(rect, id);
     } else if (open) {
         ImGui::ClosePopupToLevel(GImGui->BeginPopupStack.Size, true);
@@ -65,7 +66,7 @@ bool BeginCombo(const char* label, const char* preview, int maxItems, bool, ImGu
     const auto* viewport = ImGui::GetMainViewport();
     const ImVec2 minimum = viewport->WorkPos + ImVec2(6.f, 6.f) * scale;
     const ImVec2 maximum = viewport->WorkPos + viewport->WorkSize - ImVec2(6.f, 6.f) * scale;
-    const float desired = (ImClamp(maxItems, 1, 8) * 42.f + 12.f) * scale;
+    const float desired = (ImClamp(maxItems, 1, 8) * 48.f + 12.f) * scale;
     const float below = maximum.y - rect.Max.y - 4.f * scale;
     const float above = rect.Min.y - minimum.y - 4.f * scale;
     const bool upward = below < ImMin(desired, 145.f * scale) && above > below;
@@ -134,7 +135,7 @@ bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, co
     if (ImGui::GetIO().MouseSource == ImGuiMouseSource_TouchScreen)
         flags &= ~(ImGuiSelectableFlags_SelectOnClick | ImGuiSelectableFlags_SelectOnRelease | ImGuiSelectableFlags_AllowDoubleClick);
     const ImVec2 start = ImGui::GetCursorScreenPos();
-    const ImVec2 rowSize(size.x > 0.f ? size.x : ImGui::GetContentRegionAvail().x, size.y > 0.f ? size.y : 42.f * scale);
+    const ImVec2 rowSize(size.x > 0.f ? size.x : ImGui::GetContentRegionAvail().x, size.y > 0.f ? size.y : 48.f * scale);
     ImGui::PushStyleColor(ImGuiCol_Text, 0);
     ImGui::PushStyleColor(ImGuiCol_Header, 0);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, 0);
@@ -150,7 +151,7 @@ bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, co
                                  selected ? lite_colors::Accent : lite_colors::CardBorder, scale);
         const float inset = (decorated ? 42.f : 10.f) * scale;
         lite_ultima::TextLine(draw, {row.Min + ImVec2(inset, 0.f), row.Max - ImVec2(5.f * scale, 0.f)},
-                               label, 13.f * scale, lite_colors::Text, 0.f);
+                               label, 18.f * scale, lite_colors::Text, 0.f);
     }
     if (decorated && ImGui::IsItemVisible()) {
         auto* draw = ImGui::GetWindowDrawList();
@@ -189,3 +190,4 @@ bool ColorEdit4(const char* label, float color[4], ImGuiColorEditFlags flags) { 
 void Separator_line() { ImGui::Separator(); }
 void Separator() { ImGui::Separator(); }
 }
+

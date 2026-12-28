@@ -41,7 +41,6 @@ struct State {
     lite_ultima::PageMotion pageMotion;
     lite_ultima::SwitchMotion switchMotion;
     lite_ultima::Impact impact;
-    lite_restore::Swipe restore;
     lite_placement::Placement placement;
     char configName[64] = "lite";
     bool configAutoload=false;
@@ -224,16 +223,16 @@ inline void Theme() {
     auto& style = ImGui::GetStyle();
     style.WindowRounding = 0.f;
     style.ChildRounding = 0.f;
-    style.FrameRounding = 2.f;
-    style.PopupRounding = 2.f;
+    style.FrameRounding = 9.f;
+    style.PopupRounding = 10.f;
     style.WindowBorderSize = 0.f;
-    style.ChildBorderSize = style.FrameBorderSize = 1.f;
+    style.ChildBorderSize = style.FrameBorderSize = 0.f;
     style.ScrollbarSize = 6.f;
     style.ScrollbarRounding = 3.f;
     style.GrabRounding = 0.f;
     style.AntiAliasedLines = true;
     style.AntiAliasedFill = true;
-    style.ItemSpacing = {0, 6};
+    style.ItemSpacing = {0, 8};
     style.FramePadding = {10, 6};
     style.Colors[ImGuiCol_WindowBg] = ImGui::ColorConvertU32ToFloat4(lite_colors::Bg);
     style.Colors[ImGuiCol_ChildBg] = ImGui::ColorConvertU32ToFloat4(lite_colors::Bg);
@@ -276,15 +275,19 @@ inline void Panel(const char* label, const char* title, float height, Draw draw)
 }
 
 inline shai_lite::Canvas HorizonCanvas(const lite_ultima::Canvas& canvas) {
-    return {ImGui::GetWindowDrawList(),shai_lite::artwork,ImGui::GetFont(),ImGui::GetFont(),
+    return {ImGui::GetWindowDrawList(),shai_lite::artwork,ImGui::GetFont(),
+        Comic::GetTheme().bold_font?Comic::GetTheme().bold_font:ImGui::GetFont(),
         canvas.bounds.Min,canvas.scale};
 }
 inline float DrawNavigation(State& state,const lite_ultima::Canvas& canvas,bool) {
     auto c=HorizonCanvas(canvas);
     c.origin.y+=140.f*c.s;
     const auto accent=lite_colors::Accent;
-    c.dot(448,320,66,accent);
-    if(state.artwork && c.art.ready) c.sprite(0,234,896,226,0,0,896,226,IM_COL32_WHITE);
+    c.dot(448,335,48,accent);
+    if(state.artwork && c.art.ready) {
+        c.sprite(0,274,896,81,0,0,896,121,IM_COL32_WHITE);
+        c.sprite(0,355,896,105,0,121,896,105,IM_COL32_WHITE);
+    }
     else { c.box(0,355,896,105,shai_lite::dock,16);c.dot(448,374,65,shai_lite::dock); }
     const int active=static_cast<int>(state.tab);
     c.dot(448,366,40,active==0?accent:shai_lite::tile);
@@ -295,7 +298,7 @@ inline float DrawNavigation(State& state,const lite_ultima::Canvas& canvas,bool)
         state.tab=static_cast<Tab>(index);state.section=0;keyboard=false;
         CloseDelayEdit();
     };
-    if(c.tap(100,378,254,140,206))select(0);
+    if(c.tap(100,378,274,140,186))select(0);
     constexpr float centers[]={0,65,189,313,583,707,831};
     for(int index=1;index<7;++index) {
         float x=centers[index];const bool on=active==index;
@@ -437,7 +440,7 @@ inline void PreparePlacement(State& state,const View& view) {
     const auto pos=state.placement.Position(io.DisplaySize,layout.size);
     const ImRect header(pos+ImVec2(12,8)*layout.scale,
         pos+ImVec2(layout.size.x-64.f*layout.scale,layout.header-8.f*layout.scale));
-    state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized && !state.restore.Captures(),
+    state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized,
         io.DisplaySize,layout.size,header,io.MousePos,io.MouseClicked[0],io.MouseDown[0],ImMax(7.f,7.f*layout.scale));
     if(state.placement.Tracking()) custom::CancelTouchScroll();
 }
@@ -463,37 +466,14 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
     Comic::GetTheme().scale=layout.scale;
     Comic::GetTheme().animate=false;
     Comic::GetTheme().comic_font=view.titleFont;
-    const auto& pointer=ImGui::GetIO();
-    const auto restore=lite_restore::Fit(pointer.DisplaySize,layout.scale);
-    if(state.restore.Update(view.ready && view.interactive && state.minimized,restore,pointer.MousePos,
-        pointer.MouseClicked[0],pointer.MouseDown[0],pointer.MouseReleased[0])) {
-        state.minimized=false;keyboard=false;ImGui::ClearActiveID();
-    }
     state.visibility=state.minimized?0.f:1.f;
     state.menuEffects=false;
     state.pageMotion={};state.switchMotion={};state.impact={};
 #if defined(ETHNIR_LITE) && ETHNIR_LITE
     lite_keyboard::effectsEnabled=false;
 #endif
-    if (view.ready && state.minimized && state.visibility<=0.f) {
-        ImGui::SetNextWindowPos(restore.hit.Min,ImGuiCond_Always);
-        ImGui::SetNextWindowSize(restore.hit.GetSize(),ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0,0});
-        ImGui::Begin("##lite_restore", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove);
-        ImGui::SetWindowFontScale(1.f);
-        if (!state.handcam) {
-            const auto center=restore.hit.GetCenter();
-            auto c=ultima_icons::Ink(ImGui::GetWindowDrawList());
-            c.dot(center.x,center.y,20.f,shai_lite::tile);
-            c.logo(center.x,center.y,28.f,lite_colors::Accent);
-            ImGui::SetCursorScreenPos(restore.hit.Min);
-            if(lite_widgets::Tap(ImGui::InvisibleButton("##restore_horizon",restore.hit.GetSize()))) {
-                state.minimized=false;keyboard=false;
-            }
-        }
-        ImGui::End();
-        ImGui::PopStyleVar();
+    if(view.ready && state.minimized) {
+        keyboard=false;CloseDelayEdit();
         return actions;
     }
 
@@ -547,7 +527,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         ImGui::End();
         ImGui::PopStyleVar(2);
     } else {
-        ImGui::PushItemFlag(ImGuiItemFlags_Disabled,!view.interactive || state.restore.Captures() || state.minimized || state.visibility<1.f);
+        ImGui::PushItemFlag(ImGuiItemFlags_Disabled,!view.interactive || state.minimized || state.visibility<1.f);
         const auto menuPos=state.placement.Position(ImGui::GetIO().DisplaySize,layout.size);
         const float scale=layout.scale;
         const ImGuiWindowFlags windowFlags = (state.minimized || state.visibility < 1.f ? ImGuiWindowFlags_NoMouseInputs : 0) |
@@ -569,7 +549,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         draw->PopClipRect();
 
         const ImVec2 contentPos(canvas.At(24.f,132.f));
-        const ImVec2 contentSize(848.f*scale,235.f*scale);
+        const ImVec2 contentSize(848.f*scale,275.f*scale);
         ImGui::SetCursorScreenPos(contentPos);
         ImGui::BeginChild("##content", contentSize, false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
@@ -767,7 +747,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
                         ImGui::Dummy({0,6.f*layout.scale});
                         if (lite_widgets::Button("Hide menu",{0,0})) state.minimized=true;
-                        ImGui::TextWrapped("Tap the bottom logo or swipe up to restore.");
+                        ImGui::TextWrapped("Double-tap the same spot anywhere to restore.");
                     });
                     else if (state.section == 1) Panel("configs", "Configs", fit(320), [&] {
                         if(view.configs && !view.configs->empty()) {
@@ -839,5 +819,6 @@ inline bool EspEnabled() {
         value.EspStyle!=EspStyleTarget::EspStyleNone;
 }
 }
+
 
 

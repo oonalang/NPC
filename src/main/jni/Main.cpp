@@ -179,6 +179,14 @@ std::string md5(std::string s);
 uintptr_t g_il2cpp;
 EGLBoolean (*old_eglSwapBuffers)(EGLDisplay dpy, EGLSurface surface);
 static void PollLiteTouch(ImGuiIO& io) {
+    static lite_restore::DoubleTap restore;
+    const auto observe=[&](int count,int finger,ImVec2 pos,lite_touch::Phase phase) {
+        const double time=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if(restore.Update(g_LiteState.minimized,count,finger,pos.x,pos.y,
+            phase==lite_touch::Phase::Ended,phase==lite_touch::Phase::Canceled,time,io.DisplaySize.x,io.DisplaySize.y)) {
+            g_LiteState.minimized=false;
+        }
+    };
     static lite_touch::Input input;
     if(!m_unity || !api1 || !api2 || !api4 || !api5) { input.Update(io,nullptr,{}); return; }
     const int width=get_width(),height=get_height();
@@ -192,6 +200,8 @@ static void PollLiteTouch(ImGuiIO& io) {
         const auto touch = getTouch(Config.ImGuiMenu.thiz,0);
         const auto phase=touch.m_Phase>=TouchPhase::Began && touch.m_Phase<=TouchPhase::Canceled ?
             static_cast<lite_touch::Phase>(touch.m_Phase) : lite_touch::Phase::Canceled;
+        observe(touches,touch.m_FingerId,{touch.m_Position.x*io.DisplaySize.x/width,
+            (1.f-touch.m_Position.y/height)*io.DisplaySize.y},phase);
         const bool captured=g_LiteRouting.Filter(touches,touch.m_FingerId,
             {touch.m_Position.x/width,1.f-touch.m_Position.y/height},phase)==0;
         const lite_touch::Sample sample{touch.m_FingerId,{touch.m_Position.x,touch.m_Position.y},phase};
@@ -200,6 +210,7 @@ static void PollLiteTouch(ImGuiIO& io) {
         if(captured) input.Update(io,&sample,{static_cast<float>(width),static_cast<float>(height)});
         else input.Ignore(io);
     } else {
+        observe(0,0,{},lite_touch::Phase::Ended);
         g_LiteRouting.Filter(0,0,{},lite_touch::Phase::Ended);
         input.Update(io,nullptr,{});
     }
@@ -616,4 +627,5 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     std::thread(Skins_Thread).detach();
     return JNI_VERSION_1_6;
 }
+
 
