@@ -21,9 +21,9 @@ inline Fonts Load(ImFontAtlas& atlas, const void* body, std::size_t bodySize,
     config.FontDataOwnedByAtlas = false;
     config.OversampleH = config.OversampleV = 1;
     config.PixelSnapH = true;
-    auto* regular = atlas.AddFontFromMemoryTTF(const_cast<void*>(body), static_cast<int>(bodySize), 17.f,
+    auto* regular = atlas.AddFontFromMemoryTTF(const_cast<void*>(body), static_cast<int>(bodySize), 21.f,
         &config, atlas.GetGlyphRangesDefault());
-    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(body), static_cast<int>(bodySize), 34.f,
+    auto* heading = atlas.AddFontFromMemoryTTF(const_cast<void*>(title), static_cast<int>(titleSize), 32.f,
         &config, atlas.GetGlyphRangesDefault());
     Comic::GetTheme().body_font = regular;
     Comic::GetTheme().comic_font = heading;
@@ -35,4 +35,6 @@ inline bool Build(ImFontAtlas& atlas) {
     return shai_lite::artwork.paint(atlas);
 }
 }
+
+
 

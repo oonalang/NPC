@@ -62,52 +62,33 @@ inline bool Checkbox(const char* label, bool* value)
     const auto id = ImGui::GetID(label);
     const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
     ImGui::BeginDisabled(value == nullptr);
-    const bool pressed = Tap(ImGui::InvisibleButton(label, {width, 44.f * scale}));
+    const bool pressed = Tap(ImGui::InvisibleButton(label, {width, 56.f * scale}));
     const bool changed = pressed && value;
     if (changed) {
         *value = !*value;
         ImGui::MarkItemEdited(id);
     }
     if (ImGui::IsItemVisible()) {
-        auto *draw = ImGui::GetWindowDrawList();
-        const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-        const bool hot = ImGui::IsItemHovered();
-        const float trackWidth = ImMin(width * .34f, 42.f * scale);
-        const float radius = ImMin(trackWidth * .22f, 8.5f * scale);
-        const bool on = value && *value;
-        if (changed) {
-            const float end = bounds.Max.x - 11.f * scale - (on ? radius : trackWidth - radius);
-            PlayImpact(id, ImVec2(end, bounds.GetCenter().y), lite_ultima::ImpactKind::Toggle, !on);
+        auto* draw=ImGui::GetWindowDrawList();
+        const ImRect row(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+        const float y=row.GetCenter().y;
+        const float right=row.Max.x-4.f*scale;
+        const bool on=value && *value;
+        const ImRect track(ImVec2(right-56.f*scale,y-15.f*scale),ImVec2(right,y+15.f*scale));
+        draw->AddLine({row.Min.x,row.Max.y},{row.Max.x,row.Max.y},Fade(lite_colors::CardBorder),scale);
+        draw->AddRectFilled(track.Min,track.Max,Fade(on?lite_colors::Accent:IM_COL32(49,51,56,255)),8.f*scale);
+        const float x=on?track.Max.x-26.f*scale:track.Min.x+4.f*scale;
+        draw->AddRectFilled({x,y-11.f*scale},{x+22.f*scale,y+11.f*scale},
+            Fade(on?lite_colors::Bg:lite_colors::TextDim),5.f*scale);
+        if(on) {
+            draw->AddLine({x+6.f*scale,y},{x+10.f*scale,y+4.f*scale},Fade(lite_colors::Accent),1.8f*scale);
+            draw->AddLine({x+10.f*scale,y+4.f*scale},{x+17.f*scale,y-5.f*scale},Fade(lite_colors::Accent),1.8f*scale);
         }
-        const float progress = ImpactProgress(id);
-        const bool flash = progress < .082f;
-        const ImRect card = lite_ultima::ImpactPose(bounds, activeImpact && ImGui::IsItemActive(), progress, scale);
-        const ImU32 background = flash ? lite_colors::TextBright : hot ? lite_colors::Card : lite_colors::Rail;
-        lite_ultima::Surface(draw, card, background,
-                             flash ? lite_colors::Accent : hot ? lite_colors::TextDim : lite_colors::CardBorder, scale);
-        const float right = card.Max.x - 11.f * scale;
-        const float y = card.GetCenter().y;
-        const float left = right - trackWidth;
-        float position = on ? 1.f : 0.f;
-        if (switchMotion && (changed || switchMotion->id == id))
-            position = switchMotion->Position(id, on, changed, ImGui::GetTime());
-        const bool moving = position > 0.f && position < 1.f;
-        const ImU32 fill = moving ? Comic::Detail::Mix(lite_colors::ToggleOff, lite_colors::Accent, position) :
-                                   position == 1.f ? lite_colors::Accent : lite_colors::ToggleOff;
-        draw->AddRectFilled(ImVec2(left, y - radius), ImVec2(right, y + radius), Fade(fill), radius);
-        const float knob = ImLerp(left + radius, right - radius, position);
-        if (moving) {
-            const float speed = 4.f * position * (1.f - position);
-            const float tail = knob + (on ? -1.f : 1.f) * trackWidth * .52f * speed;
-            draw->AddRectFilled(ImVec2(ImMin(tail, knob), y - radius * .63f),
-                                ImVec2(ImMax(tail, knob), y + radius * .63f),
-                                lite_ultima::ImpactInk(lite_colors::TextBright, speed * .86f), radius);
-        }
-        draw->AddCircleFilled(ImVec2(knob, y), ImMax(.5f, radius - 1.8f * scale),
-                              Fade(position > .5f ? lite_colors::TextBright : lite_colors::TextDim), 20);
-        lite_ultima::TextLine(draw, {card.Min + ImVec2(12.f * scale, 0.f), ImVec2(left - 7.f * scale, card.Max.y)},
-                               label, 14.f * scale, flash ? lite_colors::Ink : lite_colors::Text, 0.f);
-        ImGui::RenderNavHighlight(bounds, id);
+        lite_ultima::TextLine(draw,{ImVec2(track.Min.x-49.f*scale,row.Min.y),ImVec2(track.Min.x-10.f*scale,row.Max.y)},
+            on?"ON":"OFF",12.f*scale,on?lite_colors::Accent:lite_colors::TextDim,1.f);
+        lite_ultima::TextLine(draw,{row.Min,ImVec2(track.Min.x-59.f*scale,row.Max.y)},
+            label,19.f*scale,lite_colors::Text,0.f);
+        ImGui::RenderNavHighlight(row,id);
     }
     ImGui::EndDisabled();
     return changed;
@@ -124,12 +105,12 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
     const bool valid = value && std::isfinite(minimum) && std::isfinite(maximum) && maximum > minimum;
     const float width = ImMax(1.f, ImGui::GetContentRegionAvail().x);
     ImGui::BeginDisabled(!valid);
-    const bool pressed = ImGui::InvisibleButton(label, {width, 61.f * scale});
+    const bool pressed = ImGui::InvisibleButton(label, {width, 76.f * scale});
     const bool active = ImGui::IsItemActive();
     const ImRect card(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     const float inset = ImMin(12.f * scale, width * .18f);
-    const float valueWidth = ImMin(72.f * scale, width * .34f);
-    const ImRect tag(ImVec2(card.Max.x - valueWidth, card.Min.y + 31.f * scale), card.Max - ImVec2(5.f, 5.f) * scale);
+    const float valueWidth = ImMin(96.f * scale, width * .34f);
+    const ImRect tag(ImVec2(card.Max.x - valueWidth, card.Min.y), ImVec2(card.Max.x,card.Min.y+30.f*scale));
     bool tagHeld = false;
     if (editRequested) {
         const auto key = ImHashStr("##number_edit", 0, id);
@@ -143,8 +124,8 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
     }
 
     const float left = card.Min.x + inset;
-    const float right = ImMax(left + 1.f, card.Max.x - inset - (editRequested ? valueWidth : 0.f));
-    const float y = card.Min.y + 43.f * scale;
+    const float right = ImMax(left + 1.f, card.Max.x - inset);
+    const float y = card.Min.y + 53.f * scale;
     const double range = double(maximum) - minimum;
     float amount = valid && std::isfinite(*value) ? ImClamp(float((double(*value) - minimum) / range), 0.f, 1.f) : 0.f;
     bool changed = false;
@@ -165,32 +146,23 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
         }
     }
     if (ImGui::IsItemVisible()) {
-        auto *draw = ImGui::GetWindowDrawList();
-        lite_ultima::Surface(draw, card, lite_colors::Rail, lite_colors::CardBorder, scale);
+        auto* draw=ImGui::GetWindowDrawList();
         char text[48]{};
-        std::snprintf(text, sizeof(text), format ? format : "%.2f",
-                      double(valid && std::isfinite(*value) ? *value : minimum));
-        const ImRect title(card.Min + ImVec2(inset, 3.f * scale),
-                           ImVec2(card.Max.x - inset, card.Min.y + 29.f * scale));
-        lite_ultima::TextLine(draw, {title.Min, ImVec2(title.Max.x - (editRequested ? 0.f : valueWidth), title.Max.y)},
-                               label, 14.f * scale, lite_colors::Text, 0.f);
-        if (editRequested) {
-            lite_ultima::Surface(draw, tag, lite_colors::Card,
-                                 editing ? lite_colors::Accent : lite_colors::CardBorder, scale);
-            lite_ultima::TextLine(draw, tag, editText ? editText : text, 13.f * scale, lite_colors::TextBright);
-        } else {
-            lite_ultima::TextLine(draw, {ImVec2(title.Max.x - valueWidth, title.Min.y), title.Max},
-                                   text, 14.f * scale, lite_colors::TextBright, 1.f);
-        }
-        const float marker = ImLerp(left, right, amount);
-        if (valid && !editing && !tagHeld && (ImGui::IsItemDeactivatedAfterEdit() || (changed && !active)))
-            PlayImpact(id, ImVec2(marker, y), lite_ultima::ImpactKind::Slider);
-        const float thickness = 5.f * scale;
-        draw->AddLine(ImVec2(left, y), ImVec2(right, y), Fade(lite_colors::SliderTrack), thickness);
-        draw->AddLine(ImVec2(left, y), ImVec2(marker, y), Fade(lite_colors::Accent), thickness);
-        draw->AddCircleFilled(ImVec2(marker, y), (active ? 6.1f : 5.3f) * scale,
-                              Fade(lite_colors::TextBright), 18);
-        ImGui::RenderNavHighlight(card, id);
+        std::snprintf(text,sizeof(text),format?format:"%.2f",double(valid && std::isfinite(*value)?*value:minimum));
+        const ImRect title(card.Min,ImVec2(card.Max.x,card.Min.y+30.f*scale));
+        const ImRect valueTag(ImVec2(card.Max.x-valueWidth,card.Min.y),ImVec2(card.Max.x,card.Min.y+30.f*scale));
+        draw->AddRectFilled(valueTag.Min,valueTag.Max,Fade(editing?Comic::GetTheme().accent_soft:lite_colors::Card),7.f*scale);
+        lite_ultima::TextLine(draw,{title.Min,ImVec2(valueTag.Min.x-12.f*scale,title.Max.y)},label,19.f*scale,lite_colors::Text,0.f);
+        lite_ultima::TextLine(draw,valueTag,editText?editText:text,17.f*scale,editing?lite_colors::Accent:lite_colors::TextBright);
+        draw->AddLine({left,y},{right,y},Fade(lite_colors::SliderTrack),6.f*scale);
+        const float marker=ImLerp(left,right,amount);
+        if(marker>left)draw->AddLine({left,y},{marker,y},Fade(lite_colors::Accent),6.f*scale);
+        const float radius=8.f*scale;
+        const ImVec2 diamond[]={{marker,y-radius},{marker+radius,y},{marker,y+radius},{marker-radius,y}};
+        draw->AddConvexPolyFilled(diamond,4,Fade(lite_colors::TextBright));
+        draw->AddCircleFilled({marker,y},2.f*scale,Fade(lite_colors::Accent),8);
+        draw->AddLine({card.Min.x,card.Max.y},{card.Max.x,card.Max.y},Fade(lite_colors::CardBorder),scale);
+        ImGui::RenderNavHighlight(card,id);
     }
     ImGui::EndDisabled();
     return changed;
@@ -199,24 +171,17 @@ inline bool SliderFloat(const char* label, float* value, float minimum, float ma
 inline bool Button(const char* label, ImVec2 size, bool selected = false)
 {
     if (size.x <= 0) size.x = ImGui::GetContentRegionAvail().x;
-    if (size.y <= 0) size.y = 38.f * scale;
+    if (size.y <= 0) size.y = 46.f * scale;
     const bool pressed = Tap(ImGui::InvisibleButton(label, size));
-    if (ImGui::IsItemVisible()) {
-        auto *draw = ImGui::GetWindowDrawList();
-        const ImRect bounds(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-        const ImGuiID id = GImGui->LastItemData.ID;
-        const bool hot = ImGui::IsItemHovered() || selected;
-        if (pressed)
-            PlayImpact(id, bounds.GetCenter() + ImVec2(bounds.GetWidth() * .27f, 0.f), lite_ultima::ImpactKind::Button);
-        const float progress = ImpactProgress(id);
-        const bool flash = progress < .082f;
-        const ImRect rect = lite_ultima::ImpactPose(bounds, activeImpact && ImGui::IsItemActive(), progress, scale);
-        const ImU32 background = flash ? lite_colors::TextBright : hot ? Comic::GetTheme().accent_soft : lite_colors::Rail;
-        lite_ultima::Surface(draw, rect, background,
-                             flash || hot ? lite_colors::Accent : lite_colors::CardBorder, scale);
-        lite_ultima::TextLine(draw, {rect.Min + ImVec2(4.f * scale, 0.f), rect.Max - ImVec2(4.f * scale, 0.f)},
-                               label, 13.f * scale, flash ? lite_colors::Ink : lite_colors::TextBright);
-        ImGui::RenderNavHighlight(bounds, id);
+    if(ImGui::IsItemVisible()) {
+        auto* draw=ImGui::GetWindowDrawList();
+        const ImRect rect(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+        const bool hot=selected || ImGui::IsItemHovered() || ImGui::IsItemActive();
+        draw->AddRectFilled(rect.Min,rect.Max,Fade(hot?Comic::GetTheme().accent_soft:lite_colors::Card),9.f*scale);
+        draw->AddRectFilled(rect.Min,ImVec2(rect.Min.x+3.f*scale,rect.Max.y),Fade(hot?lite_colors::Accent:lite_colors::CardBorder),1.5f*scale);
+        lite_ultima::TextLine(draw,{rect.Min+ImVec2(12.f*scale,0),rect.Max-ImVec2(12.f*scale,0)},label,18.f*scale,
+            selected?lite_colors::Accent:lite_colors::TextBright);
+        ImGui::RenderNavHighlight(rect,GImGui->LastItemData.ID);
     }
     return pressed;
 }
@@ -227,11 +192,13 @@ inline bool InputText(const char* label, char* buffer, std::size_t capacity,
     if (ImGui::GetCurrentWindow()->SkipItems)
         return false;
     if (size.x <= 0.f) size.x = ImMax(1.f, ImGui::GetContentRegionAvail().x);
-    if (size.y <= 0.f) size.y = 42.f * scale;
+    if (size.y <= 0.f) size.y = 48.f * scale;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const bool focused = GImGui->ActiveId == ImGui::GetID(label);
-    lite_ultima::Surface(ImGui::GetWindowDrawList(), {pos, pos + size}, lite_colors::Rail,
-                         focused ? lite_colors::Accent : lite_colors::CardBorder, scale);
+    auto* draw=ImGui::GetWindowDrawList();
+    draw->AddRectFilled(pos,pos+size,Fade(lite_colors::Card),9.f*scale);
+    draw->AddLine(pos+ImVec2(12.f*scale,size.y-1.f*scale),pos+ImVec2(size.x-12.f*scale,size.y-1.f*scale),
+        Fade(focused?lite_colors::Accent:lite_colors::CardBorder),(focused?2.f:1.f)*scale);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.f * scale, ImMax(2.f, (size.y - ImGui::GetFontSize()) * .5f)));
@@ -281,24 +248,17 @@ inline bool BeginPanel(const char* name, ImVec2 size, ImGuiWindowFlags flags = 0
     SetFontScale();
     auto* window = ImGui::GetCurrentWindow();
     auto* draw = window->DrawList;
-    if (visible) {
-        draw->PushClipRect(window->OuterRectClipped.Min, window->OuterRectClipped.Max, false);
-        lite_ultima::Surface(draw, {window->Pos, window->Pos + window->Size}, lite_colors::Rail,
-                             lite_colors::CardBorder, scale);
-        draw->PopClipRect();
-    }
     const char* header = title ? title : name;
     if (*header && ImGui::FindRenderedTextEnd(header) > header) {
         const auto origin = ImGui::GetCursorScreenPos();
         const float available = ImGui::GetContentRegionAvail().x;
-        draw->AddText(ImGui::GetFont(), 16.f * scale, origin + ImVec2(0.f, 2.f) * scale,
-                      Fade(lite_colors::TextBright), header, ImGui::FindRenderedTextEnd(header));
-        const ImVec2 rule = origin + ImVec2(0.f, 27.f) * scale;
-        draw->AddLine(rule, rule + ImVec2(available, 0.f), Fade(lite_colors::CardBorder), scale);
-        draw->AddLine(rule, rule + ImVec2(ImMin(available, 24.f * scale), 0.f), Fade(lite_colors::Accent), scale);
-        ImGui::Dummy({0, 38.f * scale});
+        const float fs=18.f*scale;
+        auto* font=Comic::GetTheme().bold_font?Comic::GetTheme().bold_font:ImGui::GetFont();
+        draw->AddText(font,fs,origin,Fade(lite_colors::TextDim),header,ImGui::FindRenderedTextEnd(header));
+        ImGui::Dummy({0,30.f*scale});
     }
     return visible;
 }
 inline void EndPanel() { ImGui::EndChild(); ImGui::PopStyleVar(); }
 }
+

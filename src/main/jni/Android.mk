@@ -72,9 +72,9 @@ LOCAL_CPPFLAGS         := -Wno-error=format-security -fvisibility=hidden -ffunct
 LOCAL_CPPFLAGS         += -fstack-protector-strong -D_FORTIFY_SOURCE=2
 LOCAL_CPPFLAGS         += -Wno-error=c++11-narrowing -fms-extensions -fno-rtti -fno-exceptions -fpermissive
 LOCAL_CPPFLAGS         += -DETHNIR_LITE=1
-LOCAL_ASFLAGS          += -DLITE_BODY_FILE='"$(LOCAL_PATH)/Assets/lite-body.ttf"'
+LOCAL_ASFLAGS          += -DLITE_BODY_FILE='"$(LOCAL_PATH)/Assets/horizon-body.ttf"'
 LOCAL_ASFLAGS          += -DLITE_ICONS_FILE='"$(LOCAL_PATH)/Assets/lite-icons.ttf"'
-LOCAL_ASFLAGS          += -DLITE_TITLE_FILE='"$(LOCAL_PATH)/Assets/lite-title.otf"'
+LOCAL_ASFLAGS          += -DLITE_TITLE_FILE='"$(LOCAL_PATH)/Assets/horizon-bold.ttf"'
 
 
 LOCAL_LDFLAGS          += -Wl,--gc-sections,--strip-all,--exclude-libs,ALL,-z,relro,-z,now,-z,noexecstack
@@ -133,6 +133,5 @@ LOCAL_C_INCLUDES += $(LOCAL_PATH)/foxcheats/includes
 
                      
 include $(BUILD_SHARED_LIBRARY)
-$(LOCAL_OBJS_DIR)/Assets/LiteFonts.o: $(LOCAL_PATH)/Assets/lite-body.ttf $(LOCAL_PATH)/Assets/lite-title.otf $(LOCAL_PATH)/Assets/lite-icons.ttf
+$(LOCAL_OBJS_DIR)/Assets/LiteFonts.o: $(LOCAL_PATH)/Assets/horizon-body.ttf $(LOCAL_PATH)/Assets/horizon-bold.ttf $(LOCAL_PATH)/Assets/lite-icons.ttf
 # ============================================================================
-
