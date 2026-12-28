@@ -1,36 +1,29 @@
 LOCAL_PATH := $(call my-dir)
 MAIN_LOCAL_PATH := $(call my-dir)
 
-# ============================================================================ #
 include $(CLEAR_VARS)
 LOCAL_MODULE := libcurl
 LOCAL_SRC_FILES := curl/curl-android-$(TARGET_ARCH_ABI)/lib/libcurl.a
 include $(PREBUILT_STATIC_LIBRARY)
-# ============================================================================ #
 include $(CLEAR_VARS)
 LOCAL_MODULE := libssl
 LOCAL_SRC_FILES := curl/openssl-android-$(TARGET_ARCH_ABI)/lib/libssl.a
 include $(PREBUILT_STATIC_LIBRARY)
-# ============================================================================ #
 include $(CLEAR_VARS)
 LOCAL_MODULE := libcrypto
 LOCAL_SRC_FILES := curl/openssl-android-$(TARGET_ARCH_ABI)/lib/libcrypto.a
 include $(PREBUILT_STATIC_LIBRARY)
 
-# ============================================================================#
-# ============================================================================
 include $(CLEAR_VARS)
 LOCAL_MODULE            := libdobby
 LOCAL_SRC_FILES         := IL2CppSDKGenerator/Dobby/libraries/$(TARGET_ARCH_ABI)/libdobby.a
 LOCAL_EXPORT_C_INCLUDES := $(LOCAL_PATH)/IL2CppSDKGenerator/Dobby/
 include $(PREBUILT_STATIC_LIBRARY)
 
-# ============================================================================ #
 include $(CLEAR_VARS)
 LOCAL_MODULE := libfoxcheats
 LOCAL_SRC_FILES := foxcheats/libs/$(TARGET_ARCH_ABI)/libfoxcheats.a
 include $(PREBUILT_STATIC_LIBRARY)
-# ============================================================================#
 
 include $(CLEAR_VARS)
 LOCAL_MODULE    := libctorHook
@@ -39,14 +32,9 @@ include $(PREBUILT_STATIC_LIBRARY)
 
 include $(CLEAR_VARS)
 
-# ============================================================================
 
-# ============================================================================#
 
-# ============================================================================#
-# Your existing code remains unchanged above this point
 
-# ============================================================================#
 include $(CLEAR_VARS)
 LOCAL_MODULE := libxhook
 LOCAL_SRC_FILES := \
@@ -134,4 +122,3 @@ LOCAL_C_INCLUDES += $(LOCAL_PATH)/foxcheats/includes
                      
 include $(BUILD_SHARED_LIBRARY)
 $(LOCAL_OBJS_DIR)/Assets/LiteFonts.o: $(LOCAL_PATH)/Assets/horizon-body.ttf $(LOCAL_PATH)/Assets/horizon-bold.ttf $(LOCAL_PATH)/Assets/lite-icons.ttf
-# ============================================================================
