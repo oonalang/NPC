@@ -27,11 +27,9 @@ struct State {
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
     bool menuEffects = false;
-    bool artwork = true;
-    float zoom = 1.f;
-    float resizeZoom = 1.f;
-    ImVec2 resizeDisplay{};
-    bool sizing = false;
+    bool open=false, launch=false, smooth=true, preview=false;
+    int navigation=0, resizeFrame=-1;
+    float zoom=1.f, renderedZoom=1.f, progress=0.f;
     int skinCategory = 0;
     int accentIndex = 0;
     float visibility = 1.f;
@@ -69,7 +67,7 @@ struct Layout {
     ImVec2 size;
     float scale = 1.f;
     float header = 56.f;
-    float zoom = 1.f, maximumZoom = 1.35f;
+    float zoom = 1.f, maximumZoom = 1.25f;
     bool narrow = false;
 };
 struct Page {
@@ -88,12 +86,12 @@ inline constexpr Page pages[]{
 };
 static_assert(IM_ARRAYSIZE(pages) == lite_ultima::kNavigationSlots);
 inline const char* const sectionsHome[]{"Quick","Music","Session"};
-inline const char* const sectionsEsp[]{"ESP","Display","Extra"};
+inline const char* const sectionsEsp[]{"Players","Display","World objects"};
 inline const char* const sectionsAim[]{"Aimbot","Combat"};
 inline const char* const sectionsTrigger[]{"Triggerbot","Crosshair"};
 inline const char* const sectionsMemory[]{"Movement","Tuning","Weapon","World"};
 inline const char* const sectionsSkins[]{"Blueprints","Category","SKIN"};
-inline const char* const sectionsSettings[]{"Menu","Configs","FPS"};
+inline const char* const sectionsSettings[]{"Appearance","Configs","FPS"};
 inline const char* const* Sections(Tab tab,int& count) {
     switch(tab) {
         case Tab::Home: count=3; return sectionsHome;
@@ -112,15 +110,15 @@ inline Layout Fit(ImVec2 display,float zoom=1.f) {
     layout.narrow = display.x < 620.f;
     const ImVec2 available(ImMax(1.f,display.x-24.f),ImMax(1.f,display.y-24.f));
     layout.scale=ImMin(available.x/896.f,available.y/600.f);
-    layout.maximumZoom=1.2f;
-    layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.85f,layout.maximumZoom);
-    layout.scale*=layout.zoom/1.2f;
+    layout.maximumZoom=1.25f;
+    layout.zoom=ImClamp(std::isfinite(zoom)?zoom:1.f,.5f,layout.maximumZoom);
+    layout.scale*=layout.zoom/1.25f;
     layout.size=ImVec2(896,600)*layout.scale;
     layout.header = 75.f * layout.scale;
     return layout;
 }
 inline Layout MenuLayout(const State& state,ImVec2 display) {
-    return Fit(display,state.sizing?state.resizeZoom:state.zoom);
+    return Fit(display,state.renderedZoom);
 }
 inline char* editBuffer = nullptr;
 inline std::size_t editCapacity = 0;
@@ -274,56 +272,108 @@ inline shai_lite::Canvas HorizonCanvas(const lite_ultima::Canvas& canvas) {
         Comic::GetTheme().bold_font?Comic::GetTheme().bold_font:ImGui::GetFont(),
         canvas.bounds.Min,canvas.scale};
 }
-inline float DrawNavigation(State& state,const lite_ultima::Canvas& canvas,bool) {
+inline int Navigation(const State& state) {
+    return state.navigation ? state.navigation : state.zoom>1.125f?1:state.zoom>.875f?2:3;
+}
+inline void SelectPage(State& state,int i) {
+    state.open=false;
+    if(i<0 || i>=7 || int(state.tab)==i)return;
+    state.tab=Tab(i);
+    state.section=0;
+    keyboard=false;
+    CloseDelayEdit();
+}
+inline bool DrawNavigation(State& state,const lite_ultima::Canvas& canvas,bool interactive) {
     auto c=HorizonCanvas(canvas);
-    c.origin.y+=140.f*c.s;
     const auto accent=lite_colors::Accent;
-    c.dot(448,335,48,accent);
-    if(state.artwork && c.art.ready) {
-        c.sprite(0,274,896,81,0,0,896,121,IM_COL32_WHITE);
-        c.sprite(0,355,896,105,0,121,896,105,IM_COL32_WHITE);
+    const auto paper=shai_lite::paper;
+    const int mode=Navigation(state);
+    const auto& io=ImGui::GetIO();
+    if(!interactive || state.minimized || mode==1)state.open=false;
+    c.label(25,38,"ULTIMATUM",30,paper);
+    char percent[12];
+    std::snprintf(percent,sizeof(percent),"%.0f%%",state.zoom*100);
+    c.label(750,38,percent,23,paper,.5f);
+    c.box(830,36,32,4,paper,2);
+    if(!state.open && c.tap(202,800,0,94,72)){state.minimized=true;keyboard=false;}
+    if(mode==1) {
+        constexpr float w=120;
+        for(int i=0;i<7;i++){
+            float x=24+i*w;
+            bool active=int(state.tab)==i;
+            float y=active?137:130;
+            c.draw->AddQuadFilled(c.pt(x+9,72),c.pt(x+w+6,72),c.pt(x+w-3,y),c.pt(x,y),active?accent:paper);
+            const auto ink=active?paper:shai_lite::ink;
+            char number[]={'0',char('1'+i),0};
+            c.label(x+13,83,number,13,ink);
+            c.label(x+62,106,pages[i].heading,18,ink,.5f);
+            if(c.tap(100+i,x,72,w,58))SelectPage(state,i);
+        }
+        c.box(24,130,841,3,accent);
+        return false;
     }
-    else { c.box(0,355,896,105,shai_lite::dock,16);c.dot(448,374,65,shai_lite::dock); }
-    const int active=static_cast<int>(state.tab);
-    c.dot(448,366,40,active==0?accent:shai_lite::tile);
-    c.logo(448,366,45,active==0?shai_lite::ink:shai_lite::paper);
-    c.label(448,430,"Quick",21,active==0?accent:shai_lite::paper,.5f);
-    const auto select=[&](int index) {
-        if(index==static_cast<int>(state.tab))return;
-        state.tab=static_cast<Tab>(index);state.section=0;keyboard=false;
+    c.box(280,7,395,62,shai_lite::tile,15);
+    c.dot(316,38,27,accent);
+    c.label(316,38,"U",33,paper,.5f);
+    c.label(478,38,pages[int(state.tab)].heading,26,paper,.5f);
+    c.draw->AddTriangleFilled(c.pt(625,33),c.pt(649,33),c.pt(637,46),paper);
+    if(!state.open) {
+        c.tap(201,280,7,395,62);
+        if(!interactive || !ImGui::IsItemActivated())return false;
+        state.open=true;
+        state.launch=true;
+        state.progress=0;
+        keyboard=false;
         CloseDelayEdit();
-    };
-    if(c.tap(100,378,274,140,186))select(0);
-    constexpr float centers[]={0,65,189,313,583,707,831};
-    for(int index=1;index<7;++index) {
-        float x=centers[index];const bool on=active==index;
-        c.icon(index,x,389,35,on?accent:shai_lite::paper);
-        c.label(x,428,pages[index].title,21,on?accent:shai_lite::paper,.5f);
-        if(on)c.box(x-25,354,50,4,accent,2);
-        if(c.tap(100+index,x-62,355,124,105))select(index);
+        custom::CancelTouchScroll();
     }
-    return 1.f;
+    state.progress=state.smooth?ImMin(1.f,state.progress+io.DeltaTime/.22f):1.f;
+    float t=1-state.progress;
+    float p=1-t*t*t;
+    const bool orbit=mode==2;
+    float mx=(io.MousePos.x-c.origin.x)/c.s,my=(io.MousePos.y-c.origin.y)/c.s;
+    int hover=-1;
+    if(orbit){
+        c.dot(448,337,58,accent);
+        c.label(448,337,"U",64,paper,.5f);
+    }
+    for(int i=0;i<7;i++){
+        float angle=(i-1)*.8975979f;
+        float x=448+320*std::sin(angle),y=337-199*std::cos(angle);
+        float w=178,h=66;
+        if(!orbit){x=448;y=115+i*70;w=610;h=64;}
+        bool hit=std::abs(mx-x)<w*.5f && std::abs(my-y)<h*.5f;
+        if(hit)hover=i;
+        if(orbit && p<1){
+            x=448+320*p*std::sin(angle-1.5f*(1-p));
+            y=337-199*p*std::cos(angle-1.5f*(1-p));
+            w*=p;h*=p;
+        }
+        if(!orbit)y-=30*(1-p);
+        bool active=int(state.tab)==i || hit;
+        if(orbit)c.draw->AddQuadFilled(c.pt(x-w*.43f,y-h*.5f),c.pt(x+w*.54f,y-h*.5f),
+            c.pt(x+w*.43f,y+h*.5f),c.pt(x-w*.54f,y+h*.5f),active?accent:paper);
+        else c.box(x-w*.5f,y-h*.5f,w,h,active?accent:shai_lite::tile,9);
+        if(!orbit || p>.75f)c.label(x,y,pages[i].heading,orbit?23*p:29,active||!orbit?paper:shai_lite::ink,.5f);
+    }
+    if(io.MouseReleased[0]){
+        if(!state.launch || my>76)SelectPage(state,hover);
+        state.launch=false;
+    }
+    return true;
 }
-inline void DrawHeader(State& state,const lite_ultima::Canvas& canvas) {
-    auto c=HorizonCanvas(canvas);
-    c.logo(48,38,33,lite_colors::Accent);
-    c.label(77,40,shai_lite::name,21);
-    c.label(527,40,pages[static_cast<int>(state.tab)].title,32,shai_lite::paper,.5f);
-    c.box(834,38,26,3,shai_lite::muted,1.5f);
-    if(c.tap(202,800,0,96,75)){state.minimized=true;keyboard=false;}
-    c.box(24,75,848,1,shai_lite::rule);
-}
-inline void DrawSections(State& state,const lite_ultima::Canvas& canvas,float) {
+inline void DrawSections(State& state,const lite_ultima::Canvas& canvas,float offset) {
     int count=0;
     const auto labels=Sections(state.tab,count);
     state.section=ImClamp(state.section,0,count-1);
     if(count<=1)return;
     auto c=HorizonCanvas(canvas);
+    c.origin.y+=offset*c.s;
     const float width=848.f/count;
     for(int index=0;index<count;++index) {
         float x=24.f+index*width;
-        if(c.tap(210+index,x,80,width,44)){state.section=index;keyboard=false;CloseDelayEdit();}
-        c.label(x+width*.5f,102,labels[index],18,
+        if(c.tap(210+index,x,77,width,52)){state.section=index;keyboard=false;CloseDelayEdit();}
+        c.label(x+width*.5f,102,labels[index],state.zoom<1.f?24.f:20.f,
             index==state.section?lite_colors::Accent:shai_lite::muted,.5f);
         if(index==state.section)c.box(x+16,123,width-32,3,lite_colors::Accent,1.5f);
     }
@@ -351,7 +401,7 @@ inline void QuickAccess(State& state,const View&) {
     if(tile(0,0,0,"Menu size",size,7)){state.tab=Tab::Settings;state.section=0;}
     if(tile(1,1,0,"Accent","Choose color",8)){state.tab=Tab::Settings;state.section=0;}
     if(tile(2,0,1,"Configurations",state.configName,9)){state.tab=Tab::Settings;state.section=1;}
-    if(tile(3,1,1,"Artwork",state.artwork?"On":"Off",5))state.artwork=!state.artwork;
+    if(tile(3,1,1,"Smooth mode",state.smooth?"On":"Off",5))state.smooth=!state.smooth;
     ImGui::SetCursorScreenPos(origin+ImVec2(0,184.f*s));
     ImGui::Dummy({1,1});
 }
@@ -424,18 +474,74 @@ inline void EspColors(const char* label, float* line, float* box, float* name, f
     }
 }
 
+inline void SamplePreview(bool objects,float height) {
+    const auto& e=Config.ESPMenu;
+    auto* d=ImGui::GetWindowDrawList();
+    float w=ImGui::GetContentRegionAvail().x;
+    float s=ImMin(w/360.f,height/230.f);
+    if(s<=0)return;
+    ImVec2 start=ImGui::GetCursorScreenPos();
+    shai_lite::Canvas c{d,shai_lite::artwork,ImGui::GetFont(),ImGui::GetFont(),
+        start+ImVec2((w-360*s)/2,0),s};
+    auto white=shai_lite::paper,gray=shai_lite::muted,blue=lite_colors::Accent;
+    c.box(0,0,360,230,shai_lite::dock,12);
+    if(objects){
+        const char* names[]={"CHEST","ARSENAL","AIRDROP"};
+        const char* dist[]={"18 m","32 m","65 m"};
+        bool enabled[]={bool(e.Chest),bool(e.Arsenal),bool(e.Airdrop)};
+        for(int i=0;i<3;i++){
+            float x=60+i*120,h=i==1?100:50;
+            auto col=enabled[i]?(i==0?blue:i==1?IM_COL32(255,185,55,255):IM_COL32(185,130,255,255)):shai_lite::rule;
+            c.label(x,27,names[i],18,enabled[i]?white:gray,.5f);
+            c.box(x-35,169-h,70,h,col,5);
+            c.box(x-30,174-h,60,h-10,shai_lite::tile,3);
+            if(i==0)c.box(x-34,137,68,4,col);
+            else if(i==1)c.box(x-2,72,4,96,col);
+            else {
+                d->PathArcTo(c.pt(x,88),36*s,IM_PI,2*IM_PI,16);
+                d->PathFillConvex(col);
+                for(int side=-1;side<=1;side++){
+                    d->AddLine(c.pt(x+35*side,88),c.pt(x+21*side,120),col,2*s);
+                    c.box(x+21*side-2,119,4,50,col);
+                }
+            }
+            c.label(x,197,enabled[i]?dist[i]:"OFF",19,gray,.5f);
+        }
+    }else{
+        if(e.Name)c.label(180,17,"PLAYER",18,white,.5f);
+        if(e.Box)d->AddRect(c.pt(124,32),c.pt(236,197),blue,0,0,2*s);
+        if(e.Health){c.box(113,32,5,165,shai_lite::rule);c.box(113,60,5,137,IM_COL32(99,219,150,255));}
+        c.dot(180,56,15,gray);
+        c.box(159,72,42,66,gray,12);
+        for(int i=-1;i<=1;i+=2){
+            d->AddLine(c.pt(180+i*18,82),c.pt(180+i*37,132),gray,13*s);
+            d->AddLine(c.pt(180+i*11,129),c.pt(180+i*19,189),gray,16*s);
+            if(e.Skeleton){
+                d->AddLine(c.pt(180,81),c.pt(180+i*37,132),blue,2*s);
+                d->AddLine(c.pt(180,130),c.pt(180+i*19,189),blue,2*s);
+            }
+        }
+        if(e.Skeleton)c.box(179,57,2,74,blue);
+        if(e.Distance)c.label(180,213,"24 m",18,white,.5f);
+    }
+    ImGui::Dummy({w,230*s});
+}
+
 inline void PreparePlacement(State& state,const View& view) {
     const auto& io=ImGui::GetIO();
-    const auto limits=Fit(io.DisplaySize);
-    state.zoom=ImClamp(std::isfinite(state.zoom)?state.zoom:1.f,.85f,limits.maximumZoom);
-    if(state.sizing && (!view.ready || !view.interactive || state.minimized || state.tab!=Tab::Settings ||
-        (!io.MouseDown[0] && !io.MouseReleased[0]) ||
-        state.resizeDisplay.x!=io.DisplaySize.x || state.resizeDisplay.y!=io.DisplaySize.y)) state.sizing=false;
+    state.zoom=ImClamp(std::isfinite(state.zoom)?state.zoom:1.f,.5f,1.25f);
+    if(!view.ready || !view.interactive || state.minimized)state.open=false;
+    if(state.resizeFrame!=ImGui::GetFrameCount()){
+        state.resizeFrame=ImGui::GetFrameCount();
+        const float diff=state.zoom-state.renderedZoom;
+        if(!state.smooth || std::abs(diff)<.001f)state.renderedZoom=state.zoom;
+        else if(!state.open)state.renderedZoom+=diff*ImMin(1.f,io.DeltaTime*22.f);
+    }
     const auto layout=MenuLayout(state,io.DisplaySize);
     const auto pos=state.placement.Position(io.DisplaySize,layout.size);
     const ImRect header(pos+ImVec2(12,8)*layout.scale,
-        pos+ImVec2(layout.size.x-64.f*layout.scale,layout.header-8.f*layout.scale));
-    state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized,
+        pos+ImVec2(260.f*layout.scale,layout.header-8.f*layout.scale));
+    state.placement.Update(ImGui::GetFrameCount(),view.ready && view.interactive && !state.minimized && !state.open,
         io.DisplaySize,layout.size,header,io.MousePos,io.MouseClicked[0],io.MouseDown[0],ImMax(7.f,7.f*layout.scale));
     if(state.placement.Tracking()) custom::CancelTouchScroll();
 }
@@ -477,6 +583,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         return actions;
     }
 
+    Comic::GetTheme().swatches[0]=IM_COL32(38,91,255,255);
     Comic::SetAccent(Comic::GetTheme().swatches[ImClamp(state.accentIndex,0,4)]);
     Theme();
     if (!view.ready) {
@@ -543,13 +650,24 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                                         scale, layout.narrow};
         draw->PushClipRect(canvas.bounds.Min, canvas.bounds.Max, true);
         draw->AddRectFilled(canvas.bounds.Min,canvas.bounds.Max,shai_lite::ink,22.f*scale);
-        DrawHeader(state, canvas);
-        DrawNavigation(state, canvas, false);
-        DrawSections(state, canvas, 1.f);
+        const float shift=Navigation(state)==1?64.f:0.f;
+        const bool choosing=DrawNavigation(state,canvas,view.interactive);
+        if(!choosing)DrawSections(state,canvas,shift);
         draw->PopClipRect();
 
-        const ImVec2 contentPos(canvas.At(24.f,132.f));
-        const ImVec2 contentSize(848.f*scale,275.f*scale);
+        if(choosing){
+            ImGui::End();
+            ImGui::PopStyleVar();
+            ImGui::PopItemFlag();
+            return actions;
+        }
+        const ImVec2 contentPos(canvas.At(24.f,132.f+shift));
+        const ImVec2 contentSize(848.f*scale,(452.f-shift)*scale);
+        const float controlScale=scale*ImClamp(.91f/layout.zoom,1.f,1.48f);
+        lite_widgets::scale=controlScale;
+        c::scale=controlScale;
+        Comic::GetTheme().scale=controlScale;
+        lite_widgets::SetFontScale();
         ImGui::SetCursorScreenPos(contentPos);
         ImGui::BeginChild("##content", contentSize, false,
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysUseWindowPadding);
@@ -564,11 +682,18 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
         const bool skinLibrary=skins && state.section==2;
         const float topHeight=cardHeight;
         const auto fit=[&](float){return topHeight;};
-        const int columns=1;
+        const bool split=state.tab==Tab::Esp && state.zoom>=1.f;
+        const auto compactPreview=[&]{
+            if(split)return;
+            if(lite_widgets::Button(state.preview?"Hide preview":"Show preview",{0,46*controlScale}))
+                state.preview=!state.preview;
+            if(state.preview)SamplePreview(state.section==2,180*controlScale);
+        };
+        const int columns=split?2:1;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
         if (ImGui::BeginTable("##cards", columns, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Controls", ImGuiTableColumnFlags_WidthStretch, 1.20f);
-            if(columns>1) ImGui::TableSetupColumn("Session",ImGuiTableColumnFlags_WidthStretch,1.f);
+            if(columns>1) ImGui::TableSetupColumn("Preview",ImGuiTableColumnFlags_WidthStretch,1.f);
             switch (state.tab) {
                 case Tab::Home:
                     if(state.section==0) Panel("quick","",topHeight,[&]{QuickAccess(state,view);});
@@ -580,6 +705,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     break;
                 case Tab::Esp:
                     if (state.section == 0) Panel("players", "ESP", fit(430), [&] {
+                        compactPreview();
                         lite_widgets::Checkbox("ESP Line",&Config.ESPMenu.isPlayerLine);
                         lite_widgets::Checkbox("ESP Box",&Config.ESPMenu.Box);
                         lite_widgets::Checkbox("ESP Skeleton",&Config.ESPMenu.Skeleton);
@@ -593,6 +719,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("Show AimLine",&Config.ESPMenu.Aimline);
                     });
                     else if (state.section == 1) Panel("display options", "Display", fit(410), [&] {
+                        compactPreview();
                         static const char* boxTypes[]{"Fill","Outline","Corner","3D"};
                         static const char* positions[]{"Top","Center","Bottom"};
                         static const char* healthPositions[]{"Top","Side"};
@@ -611,6 +738,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             Config.sColorsESPBOT.NameBOT,Config.sColorsESPBOT.HealthBOT,Config.sColorsESPBOT.DistanceBOT,Config.sColorsESPBOT.SkeletonBOT);
                     });
                     else Panel("extras", "Extra", fit(240), [&] {
+                        compactPreview();
                         lite_widgets::Checkbox("Yellow Wallhack",&Config.ExtraMenu.WallHack);
                         lite_widgets::Checkbox("Red Wallhack",&Config.ExtraMenu.RedWallhack);
                         if (Config.ExtraMenu.RedWallhack) {
@@ -696,12 +824,14 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
                 case Tab::Settings:
-                    if (state.section == 0) Panel("menu", "Menu", fit(340), [&] {
-                        lite_widgets::SliderFloat("Menu size",&state.zoom,.85f,layout.maximumZoom,"%.2fx");
-                        if(ImGui::IsItemActive() && ImGui::GetIO().MouseDown[0] && !state.sizing) {
-                            state.resizeZoom=layout.zoom;state.resizeDisplay=ImGui::GetIO().DisplaySize;state.sizing=true;
-                        }
-                        if(!ImGui::GetIO().MouseDown[0]) state.sizing=false;
+                    if (state.section == 0) Panel("menu", "Appearance", fit(340), [&] {
+                        static const char* sizes[]={"50%","75%","100%","125%"};
+                        static const char* modes[]={"Adaptive","Ribbon","Orbit","Dropdown"};
+                        int size=int(state.zoom*4+.5f)-2;
+                        Combo("Menu size",size,sizes,4);
+                        state.zoom=(size+2)*.25f;
+                        Combo("Navigation",state.navigation,modes,4);
+                        lite_widgets::Checkbox("Smooth mode",&state.smooth);
                         if (lite_widgets::Checkbox("Handcam Mode",&state.handcam) && state.handcam)
                             EnableHandcam(state);
                         ImGui::TextUnformatted("Accent color");
@@ -711,7 +841,6 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                             ImGui::PopID();
                             if(index<4) ImGui::SameLine(0,0);
                         }
-                        lite_widgets::Checkbox("Artwork", &state.artwork);
                         lite_widgets::Checkbox("Hide Record",&state.hideRecord);
                         lite_widgets::Checkbox("Clear Display",&Config.ExtraMenu.ClearDisplay);
                         lite_widgets::Checkbox("Reset Guest",&Config.ExtraMenu.ResetGuest);
@@ -750,6 +879,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     });
                     break;
             }
+            if(split)Panel("sample","SAMPLE PREVIEW",cardHeight,[&]{
+                SamplePreview(state.section==2,cardHeight-65*scale);
+            });
             ImGui::EndTable();
         }
         lite_widgets::switchMotion = previousMotion;
