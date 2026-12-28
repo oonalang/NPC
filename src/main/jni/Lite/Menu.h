@@ -24,7 +24,25 @@ using lite_widgets::Fade;
 
 
 enum class Tab { Home, Esp, Aim, Trigger, Memory, Skins, Settings };
+struct ObjectStyle {
+    float rgb[3];
+    int shape=1;
+    float weight=2.f, opacity=20.f;
+    bool fill=false, name=true, distance=true;
+};
+struct ObjectSamples {
+    int selected=0;
+    bool editing=false;
+    ObjectStyle styles[4]{
+        {{.15f,.42f,1.f}},{{1.f,.72f,.18f}},{{.73f,.46f,1.f}},{{.21f,.84f,.53f}}
+    };
+    void ApplyAll(){
+        const auto source=styles[selected];
+        for(auto& style:styles)style=source;
+    }
+};
 struct State {
+    ObjectSamples samples;
     Tab tab = Tab::Home;
     int section = 0;
     bool minimized = false, music = false, hideRecord = false, handcam = false;
@@ -479,7 +497,24 @@ inline void EspColors(const char* label, float* line, float* box, float* name, f
     }
 }
 
-inline void SamplePreview(bool objects,float height) {
+inline void ObjectEditor(ObjectSamples& samples) {
+    static const char* names[]={"Chest","Arsenal","Airdrop","Lootbox"};
+    static const char* shapes[]={"Full","Corner","Rounded","None"};
+    Combo("Sample object",samples.selected,names,4);
+    ImGui::PushID(samples.selected);
+    auto& style=samples.styles[samples.selected];
+    Combo("Box style",style.shape,shapes,4);
+    ImGui::ColorEdit3("Box color",style.rgb,ImGuiColorEditFlags_NoInputs);
+    if(style.shape!=3)lite_widgets::SliderFloat("Line thickness",&style.weight,1.f,6.f,"%.1f px");
+    lite_widgets::Checkbox("Background fill",&style.fill);
+    if(style.fill)lite_widgets::SliderFloat("Fill opacity",&style.opacity,0.f,100.f,"%.0f%%");
+    lite_widgets::Checkbox("Name label",&style.name);
+    lite_widgets::Checkbox("Distance label",&style.distance);
+    if(lite_widgets::Button("Apply style to all",{0,0}))samples.ApplyAll();
+    ImGui::PopID();
+}
+
+inline void SamplePreview(const ObjectSamples& samples,bool objects,float height) {
     const auto& e=Config.ESPMenu;
     auto* d=ImGui::GetWindowDrawList();
     float w=ImGui::GetContentRegionAvail().x;
@@ -491,26 +526,55 @@ inline void SamplePreview(bool objects,float height) {
     auto white=shai_lite::paper,gray=shai_lite::muted,blue=lite_colors::Accent;
     c.box(0,0,360,230,shai_lite::dock,12);
     if(objects){
-        const char* names[]={"CHEST","ARSENAL","AIRDROP"};
-        const char* dist[]={"18 m","32 m","65 m"};
-        bool enabled[]={bool(e.Chest),bool(e.Arsenal),bool(e.Airdrop)};
-        for(int i=0;i<3;i++){
-            float x=60+i*120,h=i==1?100:50;
-            auto col=enabled[i]?(i==0?blue:i==1?IM_COL32(255,185,55,255):IM_COL32(185,130,255,255)):shai_lite::rule;
-            c.label(x,27,names[i],18,enabled[i]?white:gray,.5f);
-            c.box(x-35,169-h,70,h,col,5);
-            c.box(x-30,174-h,60,h-10,shai_lite::tile,3);
-            if(i==0)c.box(x-34,137,68,4,col);
-            else if(i==1)c.box(x-2,72,4,96,col);
-            else {
-                d->PathArcTo(c.pt(x,88),36*s,IM_PI,2*IM_PI,16);
-                d->PathFillConvex(col);
-                for(int side=-1;side<=1;side++){
-                    d->AddLine(c.pt(x+35*side,88),c.pt(x+21*side,120),col,2*s);
-                    c.box(x+21*side-2,119,4,50,col);
-                }
+        static const char* names[]={"CHEST","ARSENAL","AIRDROP","LOOTBOX"};
+        static const char* distances[]={"18 m","32 m","65 m","12 m"};
+        const int i=samples.selected;
+        const auto& style=samples.styles[i];
+        const auto tint=[&](float alpha){
+            return ImGui::ColorConvertFloat4ToU32(ImVec4(style.rgb[0],style.rgb[1],style.rgb[2],alpha));
+        };
+        const auto col=tint(1.f);
+        const float x=i==1?133.f:i==3?110.f:102.f;
+        const float y=i==1||i==2?41.f:i==3?78.f:62.f;
+        const float bottom=230-y;
+        const float r=style.shape==2?12*s:0;
+        const float stroke=style.weight*s;
+        if(style.fill)c.box(x,y,360-2*x,bottom-y,tint(style.opacity*.01f),r/s);
+        if(style.shape==1){
+            for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2){
+                float px=a==1?x:360-x,py=b==1?y:bottom;
+                d->AddLine(c.pt(px,py),c.pt(px+21*a,py),col,stroke);
+                d->AddLine(c.pt(px,py),c.pt(px,py+18*b),col,stroke);
             }
-            c.label(x,197,enabled[i]?dist[i]:"OFF",19,gray,.5f);
+        }else if(style.shape!=3)d->AddRect(c.pt(x,y),c.pt(360-x,bottom),col,r,0,stroke);
+        if(style.name)c.label(180,y-19,names[i],19,col,.5f);
+        if(style.distance)c.label(180,bottom+18,distances[i],17,white,.5f);
+        const auto dark=shai_lite::tile;
+        if(i==1){
+            c.box(148,55,64,120,gray,4);
+            for(int side=0;side<2;side++){
+                float left=152+side*30;
+                c.box(left,59,26,112,dark,2);
+                for(int j=0;j<3;j++)c.box(left+4,66+j*6,18,2,gray);
+                c.box(left+(side?4:19),108,3,15,gray);
+            }
+        }else if(i==2){
+            d->PathArcTo(c.pt(180,99),45*s,IM_PI,2*IM_PI,24);
+            d->PathFillConvex(gray);
+            for(int a=-1;a<=1;a++)d->AddLine(c.pt(180+44*a,99),c.pt(180+23*a,132),gray,1.5f*s);
+            c.box(144,131,72,43,gray,3);
+            c.box(144,144,72,4,dark);
+            for(int a=-1;a<=1;a+=2)c.box(177+20*a,131,6,43,dark);
+        }else if(i==0){
+            c.box(120,77,120,76,gray,10);
+            c.box(120,103,120,5,dark);
+            c.box(170,97,20,20,dark,3);
+            c.dot(180,106,3,white);
+        }else{
+            c.box(125,96,110,43,gray,5);
+            c.box(160,90,40,7,gray,3);
+            c.box(125,109,110,4,dark);
+            for(int a=-1;a<=1;a+=2)c.box(176+31*a,96,8,43,dark);
         }
     }else{
         if(e.Name)c.label(180,17,"PLAYER",18,white,.5f);
@@ -687,7 +751,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
             if(split)return;
             if(lite_widgets::Button(state.preview?"Hide preview":"Show preview",{0,46*controlScale}))
                 state.preview=!state.preview;
-            if(state.preview)SamplePreview(state.section==2,180*controlScale);
+            if(state.preview)SamplePreview(state.samples,state.section==2,180*controlScale);
         };
         const int columns=split?2:1;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0,0));
@@ -737,7 +801,24 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         EspColors("Bot color",Config.sColorsESPBOT.LineBOT,Config.sColorsESPBOT.BoxBOT,
                             Config.sColorsESPBOT.NameBOT,Config.sColorsESPBOT.HealthBOT,Config.sColorsESPBOT.DistanceBOT,Config.sColorsESPBOT.SkeletonBOT);
                     });
-                    else Panel("extras", "Extra", fit(240), [&] {
+                    else Panel("extras", "World objects", fit(240), [&] {
+                        if(lite_widgets::Button(state.samples.editing?"Back to objects":"Customize sample boxes",{0,0})){
+                            state.samples.editing=!state.samples.editing;
+                            if(state.samples.editing)state.preview=true;
+                        }
+                        if(state.samples.editing){
+                            if(split)ObjectEditor(state.samples);
+                            else {
+                                const float h=ImGui::GetContentRegionAvail().y*.4f;
+                                if(ImGui::BeginChild("##sampleControls",{0,ImMax(1.f,ImGui::GetContentRegionAvail().y-h-10.f)},false,ImGuiWindowFlags_NoBackground)){
+                                    lite_widgets::SetFontScale();
+                                    ObjectEditor(state.samples);
+                                }
+                                ImGui::EndChild();
+                                SamplePreview(state.samples,true,h);
+                            }
+                            return;
+                        }
                         compactPreview();
                         lite_widgets::Checkbox("Yellow Wallhack",&Config.ExtraMenu.WallHack);
                         lite_widgets::Checkbox("Red Wallhack",&Config.ExtraMenu.RedWallhack);
@@ -910,7 +991,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                     break;
             }
             if(split)Panel("sample","SAMPLE PREVIEW",cardHeight,[&]{
-                SamplePreview(state.section==2,cardHeight-65*scale);
+                SamplePreview(state.samples,state.section==2,cardHeight-65*scale);
             });
             ImGui::EndTable();
         }
