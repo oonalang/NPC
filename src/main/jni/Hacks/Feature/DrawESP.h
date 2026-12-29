@@ -223,12 +223,37 @@ static void ForEachVehicle(BaseGame *game, Fn &&fn) {
 }
 
 static bool AimPointForTarget(uintptr_t target, bool vehicle, Vector3 &point) {
+    if (!Tools::IsPtrValid((void *)target)) return false;
     if (vehicle) return VehicleAimPoint((PhysicsVehicle *)target, point);
     auto m_HeadBone = *(Transform **)(target + Class_Pawn_m_HeadBone);
-    if (!m_HeadBone) return false;
+    if (!Tools::IsPtrValid(m_HeadBone)) return false;
     point = m_HeadBone->get_position();
+    if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)) return false;
     if (Config.Aim.Target == EAimTarget::Chests) point.y -= 0.2f;
     else if (Config.Aim.Target == EAimTarget::Body) point.y -= 0.4f;
+    return true;
+}
+
+// Returns the enemy pawn array only after the list, its backing array and the
+// array length all pass bounds checks. The game mutates EnemyPawns while a
+// match loads, so read size and items together and cap the count.
+static bool GetEnemyPawnList(BaseGame *game, Pawn ***pawnsOut, int &countOut) {
+    if (pawnsOut) *pawnsOut = nullptr;
+    countOut = 0;
+    if (!pawnsOut || !Tools::IsPtrValid(game)) return false;
+    auto listPtr = reinterpret_cast<List<Pawn *> **>((uintptr_t)game + Class_BaseGame_EnemyPawns);
+    if (!Tools::IsPtrValid(listPtr)) return false;
+    List<Pawn *> *list = *listPtr;
+    if (!Tools::IsPtrValid(list)) return false;
+    const int count = list->getSize();
+    if (count <= 0 || count > 512) return false;
+    if (!Tools::IsPtrValid(list->items)) return false;
+    const int capacity = list->items->getLength();
+    if (capacity < count || capacity > 4096) return false;
+    Pawn **pawns = list->getItems();
+    if (!Tools::IsPtrValid(pawns)) return false;
+    *pawnsOut = pawns;
+    countOut = count;
     return true;
 }
 
@@ -243,29 +268,31 @@ AimTargetRef GetClosestTarget() {
         if (LocalPawn) {
             Vector3 MyPos{0, 0, 0};
             auto local_m_Mesh = *(Transform **) (LocalPawn + Class_Pawn_m_Mesh);
-            if (local_m_Mesh) {
+            if (Tools::IsPtrValid(local_m_Mesh)) {
                 MyPos = local_m_Mesh->get_position();
             }
-            auto EnemyPawns = *(List<uintptr_t> **) (get_MatchGame + Class_BaseGame_EnemyPawns);
-            if (EnemyPawns) {
-                auto Items = EnemyPawns->getItems();
-                if (Items) {
-                    for (int i = 0; i < EnemyPawns->getSize(); i++) {
-                        auto Pawn = Items[i];
-                        if (Pawn) {
-                            if (!*(bool *) (Pawn + Class_Pawn_m_IsAlive))
-                                continue;
-                            auto m_Mesh = *(Transform **) (Pawn + Class_Pawn_m_Mesh);
-                            if (!m_Mesh)
-                                continue;
-                            auto RootPos = m_Mesh->get_position();
-                            float Distance = Vector3::Distance(MyPos, RootPos);
-                            if (Distance < MaxDist) {
-                                result.ptr = Pawn;
-                                result.vehicle = false;
-                                MaxDist = Distance;
-                            }
-                        }
+            Pawn **pawns = nullptr;
+            int pawnCount = 0;
+            if (GetEnemyPawnList((BaseGame *)get_MatchGame, &pawns, pawnCount)) {
+                for (int i = 0; i < pawnCount; i++) {
+                    Pawn *Pawn = pawns[i];
+                    if (!Tools::IsPtrValid(Pawn))
+                        continue;
+                    if (!*(bool *) ((uintptr_t)Pawn + Class_Pawn_m_IsAlive))
+                        continue;
+                    auto m_Mesh = *(Transform **) ((uintptr_t)Pawn + Class_Pawn_m_Mesh);
+                    if (!Tools::IsPtrValid(m_Mesh))
+                        continue;
+                    const auto RootPos = m_Mesh->get_position();
+                    if (!std::isfinite(RootPos.x) || !std::isfinite(RootPos.y) || !std::isfinite(RootPos.z))
+                        continue;
+                    float Distance = Vector3::Distance(MyPos, RootPos);
+                    if (!std::isfinite(Distance))
+                        continue;
+                    if (Distance < MaxDist) {
+                        result.ptr = (uintptr_t)Pawn;
+                        result.vehicle = false;
+                        MaxDist = Distance;
                     }
                 }
             }
@@ -313,33 +340,37 @@ AimTargetRef GetInsideFOVTarget() {
         if (LocalPawn) {
             Vector3 MyPos{0, 0, 0};
             auto local_m_Mesh = *(Transform **) (LocalPawn + Class_Pawn_m_Mesh);
-            if (local_m_Mesh) {
+            if (Tools::IsPtrValid(local_m_Mesh)) {
                 MyPos = local_m_Mesh->get_position();
             }
-            auto EnemyPawns = *(List<uintptr_t> **) (get_MatchGame + Class_BaseGame_EnemyPawns);
-            if (EnemyPawns) {
-                auto Items = EnemyPawns->getItems();
-                if (Items) {
-                    for (int i = 0; i < EnemyPawns->getSize(); i++) {
-                        auto Pawn = Items[i];
-                        if (Pawn) {
-                            auto isAlive = *(bool*) ((uintptr_t)Pawn + Class_Pawn_m_IsAlive);
-                            if (!isAlive)
-                                continue;
-                            auto m_HeadBone = *(Transform **) (Pawn + Class_Pawn_m_HeadBone);
-                            if (!m_HeadBone)
-                                continue;
-                            auto HeadSc = Camera::get_main()->WorldToScreenPoint(m_HeadBone->get_position());
-                            Vector2 v2Middle = Vector2((float) (get_width() / 2), (float) (get_height() / 2));
-                            Vector2 v2Loc = Vector2(HeadSc.x, HeadSc.y);
-                            if (isInsideFOV((int) HeadSc.x, (int) HeadSc.y)) {
-                                float Distance = Vector2::Distance(v2Middle, v2Loc);
-                                if (Distance < MaxDist) {
-                                    result.ptr = Pawn;
-                                    result.vehicle = false;
-                                    MaxDist = Distance;
-                                }
-                            }
+            Pawn **pawns = nullptr;
+            int pawnCount = 0;
+            Camera *camera = Camera::get_main();
+            if (Tools::IsPtrValid(camera) && GetEnemyPawnList((BaseGame *)get_MatchGame, &pawns, pawnCount)) {
+                for (int i = 0; i < pawnCount; i++) {
+                    Pawn *Pawn = pawns[i];
+                    if (!Tools::IsPtrValid(Pawn))
+                        continue;
+                    auto isAlive = *(bool *) ((uintptr_t)Pawn + Class_Pawn_m_IsAlive);
+                    if (!isAlive)
+                        continue;
+                    auto m_HeadBone = *(Transform **) ((uintptr_t)Pawn + Class_Pawn_m_HeadBone);
+                    if (!Tools::IsPtrValid(m_HeadBone))
+                        continue;
+                    const Vector3 headPos = m_HeadBone->get_position();
+                    if (!std::isfinite(headPos.x) || !std::isfinite(headPos.y) || !std::isfinite(headPos.z))
+                        continue;
+                    auto HeadSc = camera->WorldToScreenPoint(headPos);
+                    if (!std::isfinite(HeadSc.x) || !std::isfinite(HeadSc.y) || HeadSc.z <= 0.0f)
+                        continue;
+                    Vector2 v2Middle = Vector2((float) (get_width() / 2), (float) (get_height() / 2));
+                    Vector2 v2Loc = Vector2(HeadSc.x, HeadSc.y);
+                    if (isInsideFOV((int) HeadSc.x, (int) HeadSc.y)) {
+                        float Distance = Vector2::Distance(v2Middle, v2Loc);
+                        if (Distance < MaxDist) {
+                            result.ptr = (uintptr_t)Pawn;
+                            result.vehicle = false;
+                            MaxDist = Distance;
                         }
                     }
                 }
@@ -378,7 +409,9 @@ void DrawAimLine(ImDrawList* draw, int sWidth, int sHeight) {
     if (Target.ptr) {
         Vector3 targetPos;
         if (!AimPointForTarget(Target.ptr, Target.vehicle, targetPos)) return;
-        auto HeadSc = Camera::get_main()->WorldToScreenPoint(targetPos);
+        Camera *mainCamera = Camera::get_main();
+        if (!Tools::IsPtrValid(mainCamera)) return;
+        auto HeadSc = mainCamera->WorldToScreenPoint(targetPos);
         if (HeadSc.z > 0) {
             ImVec2 center(sWidth / 2, sHeight / 2);
             draw->AddLine(center, ImVec2(HeadSc.x, sHeight - HeadSc.y), ToColor(Config.sColorsESPPLAYER.LinePLAYER), Config.sESPMenuLineScale.lineSize);
@@ -452,87 +485,38 @@ FPSCounter fps;
 ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
 
 void HandleEnemyInfo(ImDrawList *draw) {
-    Vector3 pLocalPawn_rootPos = Vector3::zero();
     Pawn *get_LocalPawn = GamePlay::get_LocalPawn();
-    if (get_LocalPawn != nullptr) {
-        pLocalPawn_rootPos = get_LocalPawn->get_LastPawnPos();
-    }
-    
-    int enemyBots = 0;
-    int enenyEnemies = 0;
-    
+    if (!Tools::IsPtrValid(get_LocalPawn)) return;
+
     BaseGame *get_MatchGame = GamePlay::get_MatchGame();
-    if (get_MatchGame != nullptr) {
-        List<Pawn *> *EnemyPawns = get_MatchGame->EnemyPawns();
-        if (EnemyPawns != nullptr) {
-            Pawn **pawns = (Pawn **) EnemyPawns->getItems();
-            for (int i = 0; i < EnemyPawns->getSize(); i++) {
-                Pawn *pawn = pawns[i];
-                if (pawn != nullptr) {
-                    Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
-                    Vector3 pEnemyPawn_rootPos = pawn->get_LastPawnPos();
-                    
-                    bool isBot = *(bool*)((uintptr_t)pawn + api24);
-                    if (isBot) {
-                        enemyBots++;
-                    } else {
-                        enenyEnemies++;
-                    }
-                    
-                    bool isAlive = *(bool*)((uintptr_t)pawn + api25);
-                    if (isAlive) {
-                        enemyBots++;
-                    } else {
-                        enenyEnemies++;
-                    }
-                    
-                    auto mainCamera = Camera::get_main();
-                    if (mainCamera) {
-                        Vector3 HeadSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_headPos);
-                        Vector3 RootSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_rootPos);
-                        
-                        AttackableTargetInfo *m_AttackableInfo = pawn->m_AttackableInfo();
-                        if (m_AttackableInfo != nullptr) {
-                            bool isBot = false;
-                            try {
-                                isBot = *(bool*)((uintptr_t)pawn + api24);
-                            } catch (...) {
-                                isBot = true;
-                            }
-                            
-                            bool isAlive = false;
-                            try {
-                                isAlive = *(bool*)((uintptr_t)pawn + api25);
-                            } catch (...) {
-                                isAlive = true;
-                            }
-                            
-                            if (Tools::IsPtrValid(pawn) && Tools::IsPtrValid(pawn->get_PlayerName())) {
-                                std::string playerName = pawn->get_PlayerName()->CString();
-                                
-                                auto textSize = ImGui::CalcTextSize(playerName.c_str(), 0, 18.0f);
-                                float namelength = 14.0f;
-                                if (playerName.length() <= 13) {
-                                    namelength = 14.f;
-                                } else if (playerName.length() <= 17) {
-                                    namelength = 12.f;
-                                } else if (playerName.length() <= 20) {
-                                    namelength = 11.f;
-                                } else if (playerName.length() <= 25) {
-                                    namelength = 10.5f;
-                                } else {
-                                    namelength = 10.f;
-                                }
-                                
-                                if (HeadSc.z < 0) continue;
-                                DrawTextWithBorder1(draw, playerName, {HeadSc.x - 43.0f, glHeight - HeadSc.y - 28.0f}, IM_COL32(255, 255, 255, 255), outlinecolor, 18.0f);
-                                
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    Pawn **pawns = nullptr;
+    int pawnCount = 0;
+    if (!GetEnemyPawnList(get_MatchGame, &pawns, pawnCount)) return;
+
+    auto mainCamera = Camera::get_main();
+    if (!Tools::IsPtrValid(mainCamera)) return;
+
+    for (int i = 0; i < pawnCount; i++) {
+        Pawn *pawn = pawns[i];
+        if (!Tools::IsPtrValid(pawn)) continue;
+
+        Vector3 pEnemyPawn_headPos = pawn->get_HeadPosition();
+        if (!std::isfinite(pEnemyPawn_headPos.x) || !std::isfinite(pEnemyPawn_headPos.y) ||
+            !std::isfinite(pEnemyPawn_headPos.z)) continue;
+
+        Vector3 HeadSc = Camera::WorldToScreenPoint(mainCamera, pEnemyPawn_headPos);
+        if (!std::isfinite(HeadSc.x) || !std::isfinite(HeadSc.y) || HeadSc.z <= 0.0f) continue;
+
+        AttackableTargetInfo *m_AttackableInfo = pawn->m_AttackableInfo();
+        if (!Tools::IsPtrValid(m_AttackableInfo)) continue;
+
+        String *playerNameString = pawn->get_PlayerName();
+        if (!Tools::IsPtrValid(playerNameString)) continue;
+        std::string playerName = playerNameString->CString();
+        if (playerName.empty()) continue;
+
+        DrawTextWithBorder1(draw, playerName, {HeadSc.x - 43.0f, glHeight - HeadSc.y - 28.0f},
+            IM_COL32(255, 255, 255, 255), outlinecolor, 18.0f);
     }
 }
 
@@ -683,47 +667,57 @@ static inline void DrawEspSignal(ImDrawList* draw, Vector3 rootPos, int glHeight
 
 static inline void TeleportToEnemy() {
     if (!Config.TeleportEnemy) return;
-    
+
     BaseGame *get_MatchGame = GamePlay::get_MatchGame();
     if (!Tools::IsPtrValid(get_MatchGame)) return;
-    
+
     Pawn *get_LocalPawn = GamePlay::get_LocalPawn();
     if (!Tools::IsPtrValid(get_LocalPawn)) return;
-    
-    Vector3 localPos = get_LocalPawn->get_LastPawnPos();
-    
-    List<Pawn *> *EnemyPawns = get_MatchGame->EnemyPawns();
-    if (!Tools::IsPtrValid(EnemyPawns) || !EnemyPawns->getSize()) return;
-    
+
+    const Vector3 localPos = get_LocalPawn->get_LastPawnPos();
+    if (!std::isfinite(localPos.x) || !std::isfinite(localPos.y) || !std::isfinite(localPos.z)) return;
+
+    Pawn **pawns = nullptr;
+    int pawnCount = 0;
+    if (!GetEnemyPawnList(get_MatchGame, &pawns, pawnCount)) return;
+
     Pawn *closestEnemy = nullptr;
     float minDistance = 100.0f;
-    
-    Pawn **pawns = (Pawn **)EnemyPawns->getItems();
-    for (int i = 0; i < EnemyPawns->getSize(); i++) {
+
+    for (int i = 0; i < pawnCount; i++) {
         Pawn *pawn = pawns[i];
         if (!Tools::IsPtrValid(pawn)) continue;
-        
+
         bool isAlive = *(bool *)((uintptr_t)pawn + Class_Pawn_m_IsAlive);
         if (!isAlive) continue;
-        
-        Vector3 enemyPos = pawn->get_LastPawnPos();
+
+        const Vector3 enemyPos = pawn->get_LastPawnPos();
+        if (!std::isfinite(enemyPos.x) || !std::isfinite(enemyPos.y) || !std::isfinite(enemyPos.z)) continue;
         float distance = Vector3::Distance(localPos, enemyPos) / 70.0f;
-        
+        if (!std::isfinite(distance)) continue;
+
         if (distance < minDistance) {
             minDistance = distance;
             closestEnemy = pawn;
         }
     }
-    
+
     if (closestEnemy) {
-        Vector3 targetPos = closestEnemy->get_LastPawnPos();
-        
+        const Vector3 targetPos = closestEnemy->get_LastPawnPos();
+        if (!std::isfinite(targetPos.x) || !std::isfinite(targetPos.y) || !std::isfinite(targetPos.z)) return;
+
         Vector3 direction = localPos - targetPos;
-        direction.y = 0;
-        direction = direction.Normalize();
-        
-        Vector3 teleportPos = targetPos + (direction * 1.5f);
-        
+        direction.y = 0.0f;
+        const float length = std::sqrt(direction.x * direction.x + direction.z * direction.z);
+        if (!std::isfinite(length)) return;
+        if (length < 0.0001f) {
+            direction = Vector3(0.0f, 0.0f, 1.0f);
+        } else {
+            direction.x /= length;
+            direction.z /= length;
+        }
+
+        const Vector3 teleportPos = targetPos + (direction * 1.5f);
         Transform *localTransform = get_LocalPawn->get_transform();
         if (Tools::IsPtrValid(localTransform)) {
             auto _Transform_set_position = (void (*)(Transform *, Vector3))(Class_Transform_set_position);
@@ -1231,6 +1225,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
 
 
 void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startPos, Vector3 dir, bool isDualFire) {
+    WallShot::ScopedOverride wallOverride(reinterpret_cast<void *>(thiz));
     WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Standard, isDualFire);
     oWeaponFireComponent_Instant_CreateBulletLine(thiz, startPos, dir, isDualFire);
     PhantomTrigger::NotifyNativeShot(thiz);
@@ -1238,6 +1233,7 @@ void WeaponFireComponent_Instant_CreateBulletLine(uintptr_t thiz, Vector3 startP
 }
 
 void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 startPos, Vector3 dir, void* weaponImpact, int itemID, int flySmokeAssetID, bool enableVirtualStartPos, Vector3 virtualStartPos) {
+    WallShot::ScopedOverride wallOverride(thiz);
     WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Standard, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     oWeaponFireComponent_Instant_CreateBulletProjectile(thiz, startPos, dir, weaponImpact, itemID, flySmokeAssetID, enableVirtualStartPos, virtualStartPos);
     PhantomTrigger::NotifyNativeShot(reinterpret_cast<uintptr_t>(thiz));
@@ -1251,6 +1247,7 @@ void WeaponFireComponent_Instant_CreateBulletProjectile(void* thiz, Vector3 star
 // also called for the same shot; per-pellet spread is applied afterwards by
 // the game, so the pellet pattern stays centred on the target.
 bool WeaponFireComponent_InstantSpread_CalcWeaponBulletFire(void* thiz, Vector3 startPos, Vector3 dir, void** impactList, float checkRange, bool resetThroughParams) {
+    WallShot::ScopedOverride wallOverride(thiz);
     WeaponHandlerByAstral(thiz, startPos, dir, AimWeaponCategory::Shotgun, impactList, checkRange, resetThroughParams);
     return oWeaponFireComponent_InstantSpread_CalcWeaponBulletFire(thiz, startPos, dir, impactList, checkRange, resetThroughParams);
 }

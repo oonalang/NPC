@@ -683,7 +683,7 @@ __forceinline static int extend_receive(jpeg *j, int n)
     // predict well. I tried to table accelerate it but failed.
     // maybe it's compiling as a conditional move?
     if (k < m)
-        return (-1 << n) + k + 1;
+        return static_cast<int>(k) - static_cast<int>((1u << n) - 1u);
     else
         return k;
 }
@@ -753,7 +753,7 @@ __forceinline static uint8 clamp(int x)
 }
 
 #define f2f(x)  (int) (((x) * 4096 + 0.5))
-#define fsh(x)  ((x) << 12)
+#define fsh(x)  ((x) * 4096)
 
 // derived from jidctint -- DCT_ISLOW
 #define IDCT_1D(s0,s1,s2,s3,s4,s5,s6,s7)       \
@@ -810,7 +810,7 @@ static void idct_block(uint8 *out, int out_stride, short data[64], uint8 *dequan
             //    (1|2|3|4|5|6|7)==0          0     seconds
             //    all separate               -0.047 seconds
             //    1 && 2|3 && 4|5 && 6|7:    -0.047 seconds
-            int dcterm = d[0] * dq[0] << 2;
+            int dcterm = d[0] * dq[0] * 4;
             v[0] = v[8] = v[16] = v[24] = v[32] = v[40] = v[48] = v[56] = dcterm;
         } else {
             IDCT_1D(d[ 0]*dq[ 0],d[ 8]*dq[ 8],d[16]*dq[16],d[24]*dq[24],
@@ -863,7 +863,7 @@ static void idct_block(uint8 *out, int out_stride, short data[64], unsigned shor
          //    (1|2|3|4|5|6|7)==0          0     seconds
          //    all separate               -0.047 seconds
          //    1 && 2|3 && 4|5 && 6|7:    -0.047 seconds
-         int dcterm = d[0] * dq[0] << 2;
+         int dcterm = d[0] * dq[0] * 4;
          v[0] = v[8] = v[16] = v[24] = v[32] = v[40] = v[48] = v[56] = dcterm;
       } else {
          IDCT_1D(d[ 0]*dq[ 0],d[ 8]*dq[ 8],d[16]*dq[16],d[24]*dq[24],

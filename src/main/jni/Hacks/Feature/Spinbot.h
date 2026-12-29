@@ -8,14 +8,10 @@
 
 namespace Spinbot {
 
-constexpr uintptr_t kGetIsThirdPersonViewRva = 0x538C400;
-constexpr uintptr_t kGetIsFirstPersonViewRva = 0x538C3E8;
+// Pawn.m_ViewType 0x624 (0 = first person, 1 = third person). ApplyView writes
+// it directly; the tiny Pawn view getters (0x538C3E8/0x538C400) are not hooked.
 constexpr int kThirdPersonViewType = 1;
 constexpr float kDegToRad = 0.017453292519943295f;
-
-using BoolGetterFn = bool (*)(void *);
-inline BoolGetterFn OriginalGetIsThirdPersonView = nullptr;
-inline BoolGetterFn OriginalGetIsFirstPersonView = nullptr;
 
 inline Pawn *spinPawn = nullptr;
 inline Quaternion spinBase = Quaternion::Identity();
@@ -27,24 +23,6 @@ inline std::chrono::steady_clock::time_point spinLastTime{};
 
 inline bool SpinEnabled() {
     return license::Allows(license::Capability::Features) && Config.ExtraMenu.Spinbot;
-}
-
-inline bool IsLocalPawn(void *instance) {
-    if (!instance) return false;
-    Pawn *local = GamePlay::get_LocalPawn();
-    return local && reinterpret_cast<void *>(local) == instance;
-}
-
-inline bool GetIsThirdPersonViewHook(void *instance) {
-    if (instance && SpinEnabled() && IsLocalPawn(instance))
-        return true;
-    return OriginalGetIsThirdPersonView ? OriginalGetIsThirdPersonView(instance) : false;
-}
-
-inline bool GetIsFirstPersonViewHook(void *instance) {
-    if (instance && SpinEnabled() && IsLocalPawn(instance))
-        return false;
-    return OriginalGetIsFirstPersonView ? OriginalGetIsFirstPersonView(instance) : true;
 }
 
 inline int *ViewTypeField(Pawn *pawn) {

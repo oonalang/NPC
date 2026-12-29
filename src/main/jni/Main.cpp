@@ -125,6 +125,7 @@ namespace font {
 
 static int g_GlWidth, g_GlHeight;
 static bool g_App = false;
+static bool g_UiInitializationFailed = false;
 
 struct My_Patches
 {
@@ -218,6 +219,7 @@ static void PollLiteTouch(ImGuiIO& io) {
 
 EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (!old_eglSwapBuffers) return EGL_FALSE;
+    if (g_UiInitializationFailed) return old_eglSwapBuffers(dpy, surface);
     if (eglGetCurrentContext() == EGL_NO_CONTEXT || eglGetCurrentDisplay() != dpy ||
         !eglQuerySurface(dpy, surface, EGL_WIDTH, &g_GlWidth) ||
         !eglQuerySurface(dpy, surface, EGL_HEIGHT, &g_GlHeight) || g_GlWidth <= 0 || g_GlHeight <= 0)
@@ -230,15 +232,31 @@ EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
         io.ConfigFlags|=ImGuiConfigFlags_NoMouseCursorChange;
         io.MouseDragThreshold=7.f;
         lite_touch::Input::Configure(io);
-        ImGui_ImplOpenGL3_Init("#version 300 es");
-        const auto fonts=lite_fonts::Load(*io.Fonts,lite_body_start,lite_body_end-lite_body_start,
+        if (!ImGui_ImplOpenGL3_Init("#version 300 es")) {
+            ImGui::DestroyContext();
+            g_UiInitializationFailed = true;
+            LOGE("Menu OpenGL initialization failed");
+            return old_eglSwapBuffers(dpy, surface);
+        }
+        auto fonts=lite_fonts::Load(*io.Fonts,lite_body_start,lite_body_end-lite_body_start,
             lite_title_start,lite_title_end-lite_title_start,lite_icons_start,lite_icons_end-lite_icons_start);
-        font::inter_semibold=fonts.body?fonts.body:io.Fonts->AddFontDefault();
-        font::inter_title=fonts.title?fonts.title:font::inter_semibold;
+        if (!fonts.body) fonts.body = io.Fonts->AddFontDefault();
+        if (!fonts.title) fonts.title = fonts.body;
+        if (!fonts.body || !lite_fonts::Build(*io.Fonts)) {
+            Comic::GetTheme().body_font = Comic::GetTheme().comic_font = nullptr;
+            ImGui_ImplOpenGL3_Shutdown();
+            ImGui::DestroyContext();
+            g_UiInitializationFailed = true;
+            LOGE("Menu font atlas initialization failed");
+            return old_eglSwapBuffers(dpy, surface);
+        }
+        font::inter_semibold=fonts.body;
+        font::inter_title=fonts.title;
+        Comic::GetTheme().body_font=fonts.body;
+        Comic::GetTheme().comic_font=fonts.title;
         font::icomoon_page=font::inter_semibold;
         F50=F107=font::inter_semibold;
         io.FontDefault=font::inter_semibold;
-        lite_fonts::Build(*io.Fonts);
         Config={};
         Config.ExtraMenu.ClearDisplay = true;
         Config.sColorsESPPLAYER.LinePLAYER = CREATE_COLOR(255, 0, 0, 255);
@@ -525,20 +543,14 @@ static void RequestLicensedFeatures() {
             reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_VehicleRPG_CalcInitVelocity,&oWeaponFireComponent_VehicleRPG_CalcInitVelocity>::Invoke),
             reinterpret_cast<void**>(&oWeaponFireComponent_VehicleRPG_CalcInitVelocity));
         // Dump 1.6.59: WeaponFireComponent_Instant wall penetration
-        // (get_MaxThroughWall 0xD529DDC, IsPenetrate 0xD52D448).
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kGetMaxThroughWallRva),
-            reinterpret_cast<void*>(&license::Guard<&WallShot::GetMaxThroughWallHook,&WallShot::OriginalGetMaxThroughWall>::Invoke),
-            reinterpret_cast<void**>(&WallShot::OriginalGetMaxThroughWall));
+        // (IsPenetrate 0xD52D448). Do not hook get_MaxThroughWall (0xD529DDC):
+        // it is a tiny field getter, so an inline hook overwrites the setter
+        // that follows it. The fire hooks raise the wall limits instead.
         DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kIsPenetrateRva),
             reinterpret_cast<void*>(&license::Guard<&WallShot::IsPenetrateHook,&WallShot::OriginalIsPenetrate>::Invoke),
             reinterpret_cast<void**>(&WallShot::OriginalIsPenetrate));
-        // Dump 1.6.59: Spinbot forces third-person view on the local pawn.
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsThirdPersonViewRva),
-            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsThirdPersonViewHook,&Spinbot::OriginalGetIsThirdPersonView>::Invoke),
-            reinterpret_cast<void**>(&Spinbot::OriginalGetIsThirdPersonView));
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsFirstPersonViewRva),
-            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsFirstPersonViewHook,&Spinbot::OriginalGetIsFirstPersonView>::Invoke),
-            reinterpret_cast<void**>(&Spinbot::OriginalGetIsFirstPersonView));
+        // Dump 1.6.59: Spinbot writes Pawn.m_ViewType directly in ApplyView();
+        // it does not inline-hook the tiny view getters (0x538C3E8/0x538C400).
         // Dump 1.6.59: PlayerCamera.LateUpdate 0x66988B0 runs on the game thread
         // after pawn logic and before the camera update. Spinbot and TPB apply
         // there so the game does not overwrite them before the frame renders.
