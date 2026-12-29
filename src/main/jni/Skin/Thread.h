@@ -168,157 +168,106 @@ VehicleItemConfCtor orig_VehicleItemConfCtor = nullptr;
 
 std::mutex g_dataMutex;
 
+inline void RegisterConfigInstance(std::vector<void*>& list, void* instance) {
+    if (!instance) return;
+    std::lock_guard<std::mutex> lock(g_dataMutex);
+    if (list.size() < 8192) list.push_back(instance);
+}
+
 void my_Item2InventoryCtor(void* instance) {
-    orig_Item2InventoryCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        itemInventoryInstance.push_back(instance);
-    }
+    if (orig_Item2InventoryCtor) orig_Item2InventoryCtor(instance);
+    RegisterConfigInstance(itemInventoryInstance, instance);
 }
 
 void my_WeaponConfExtraCtor(void* instance) {
-    orig_WeaponConfExtraCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponExtraInstance.push_back(instance);
-    }
+    if (orig_WeaponConfExtraCtor) orig_WeaponConfExtraCtor(instance);
+    RegisterConfigInstance(weaponExtraInstance, instance);
 }
 
 void my_WeaponFireEffectCtor(void* instance) {
-    orig_WeaponFireEffectCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponFireEffectInstance.push_back(instance);
-    }
+    if (orig_WeaponFireEffectCtor) orig_WeaponFireEffectCtor(instance);
+    RegisterConfigInstance(weaponFireEffectInstance, instance);
 }
 
 void my_WeaponConfCtor(void* instance) {
-    orig_WeaponConfCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponConfInstance.push_back(instance);
-    }
+    if (orig_WeaponConfCtor) orig_WeaponConfCtor(instance);
+    RegisterConfigInstance(weaponConfInstance, instance);
 }
 
 void my_WeaponAssetGroupCtor(void* instance) {
-    orig_WeaponAssetGroupCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponAssetGroupInstance.push_back(instance);
-    }
+    if (orig_WeaponAssetGroupCtor) orig_WeaponAssetGroupCtor(instance);
+    RegisterConfigInstance(weaponAssetGroupInstance, instance);
 }
 
 void my_MythicArmorCtor(void* instance) {
-    orig_MythicArmorCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        mythicArmorInstance.push_back(instance);
-    }
+    if (orig_MythicArmorCtor) orig_MythicArmorCtor(instance);
+    RegisterConfigInstance(mythicArmorInstance, instance);
 }
 
 void my_MythicSightCtor(void* instance) {
-    orig_MythicSightCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        mythicSightInstance.push_back(instance);
-    }
+    if (orig_MythicSightCtor) orig_MythicSightCtor(instance);
+    RegisterConfigInstance(mythicSightInstance, instance);
 }
 
 void my_WeaponSkinCtor(void* instance) {
-    orig_WeaponSkinCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponSkinConfigInstance.push_back(instance);
-        CollectWeaponSkinConfig(instance);  // feed MythicAttachmentSystem
-    }
+    if (orig_WeaponSkinCtor) orig_WeaponSkinCtor(instance);
+    RegisterConfigInstance(weaponSkinConfigInstance, instance);
+    CollectWeaponSkinConfig(instance);  // feed MythicAttachmentSystem
 }
 
 void my_WeaponCamosCtor(void* instance) {
-    orig_WeaponCamosCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        weaponCamosConfigInstance.push_back(instance);
-    }
+    if (orig_WeaponCamosCtor) orig_WeaponCamosCtor(instance);
+    RegisterConfigInstance(weaponCamosConfigInstance, instance);
 }
 
 void my_KillEffectItemCtor(void* instance) {
-    orig_KillEffectItemCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        killEffectItemInstance.push_back(instance);
-    }
+    if (orig_KillEffectItemCtor) orig_KillEffectItemCtor(instance);
+    RegisterConfigInstance(killEffectItemInstance, instance);
 }
 
 void my_ItemResourceCtor(void* instance) {
-    orig_ItemResourceCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        itemResourceConfigInstance.push_back(instance);
-    }
+    if (orig_ItemResourceCtor) orig_ItemResourceCtor(instance);
+    RegisterConfigInstance(itemResourceConfigInstance, instance);
 }
 
 void my_CharacterModelCtor(void* instance) {
-    orig_CharacterModelCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        CharacterModelConfigInstance.push_back(instance);
-    }
+    if (orig_CharacterModelCtor) orig_CharacterModelCtor(instance);
+    RegisterConfigInstance(CharacterModelConfigInstance, instance);
 }
 
 void my_RoleConfCtor(void* instance) {
-    orig_RoleConfCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        RoleConfConfigInstance.push_back(instance);
-    }
+    if (orig_RoleConfCtor) orig_RoleConfCtor(instance);
+    RegisterConfigInstance(RoleConfConfigInstance, instance);
 }
 
 void my_RoleSkinCtor(void* instance) {
-    orig_RoleSkinCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        RoleSkinConfigInstance.push_back(instance);
-    }
+    if (orig_RoleSkinCtor) orig_RoleSkinCtor(instance);
+    RegisterConfigInstance(RoleSkinConfigInstance, instance);
 }
 
 void my_RolePackConfCtor(void* instance) {
-    orig_RolePackConfCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        RolePackConfConfigInstance.push_back(instance);
-    }
+    if (orig_RolePackConfCtor) orig_RolePackConfCtor(instance);
+    RegisterConfigInstance(RolePackConfConfigInstance, instance);
 }
 
 void my_BRDeadboxSkinCtor(void* instance) {
-    orig_BRDeadboxSkinCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        BRDeadboxSkinConfigInstance.push_back(instance);
-    }
+    if (orig_BRDeadboxSkinCtor) orig_BRDeadboxSkinCtor(instance);
+    RegisterConfigInstance(BRDeadboxSkinConfigInstance, instance);
 }
 
 void my_BRDropPlaneSkinCtor(void* instance) {
-    orig_BRDropPlaneSkinCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        BRDropPlaneSkinConfigInstance.push_back(instance);
-    }
+    if (orig_BRDropPlaneSkinCtor) orig_BRDropPlaneSkinCtor(instance);
+    RegisterConfigInstance(BRDropPlaneSkinConfigInstance, instance);
 }
 
 void my_VehicleSkinConfCtor(void* instance) {
-    orig_VehicleSkinConfCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        vehicleSkinConfigInstance.push_back(instance);
-    }
+    if (orig_VehicleSkinConfCtor) orig_VehicleSkinConfCtor(instance);
+    RegisterConfigInstance(vehicleSkinConfigInstance, instance);
 }
 
 void my_VehicleItemConfCtor(void* instance) {
-    orig_VehicleItemConfCtor(instance);
-    if (instance) {
-        std::lock_guard<std::mutex> lock(g_dataMutex);
-        vehicleItemConfigInstance.push_back(instance);
-    }
+    if (orig_VehicleItemConfCtor) orig_VehicleItemConfCtor(instance);
+    RegisterConfigInstance(vehicleItemConfigInstance, instance);
 }
 
 char searchQuery[256] = "";
@@ -946,7 +895,7 @@ void LoadWeaponSkins() {
         if (!Tools::IsPtrValid(mythicsightFields)) continue;
         auto* equipArray = *(Array<int>**)((uintptr_t)sight + 0x38);
         if (equipArray && Tools::IsPtrValid(equipArray) && equipArray->getLength() > 0) {
-            int lastIndex = equipArray->getLength();
+            int lastIndex = equipArray->getLength() - 1;
             int weaponID = equipArray->m_Items[lastIndex];
             int sightID = *(int*)((uintptr_t)sight + 0x14);
             mythicSightByWeapon[weaponID] = sightID;
@@ -959,11 +908,11 @@ void LoadWeaponSkins() {
         if (!Tools::IsPtrValid(killeffectFields)) continue;
         auto* equipArray = *(Array<int>**)((uintptr_t)kill + 0x90);
         if (equipArray && Tools::IsPtrValid(equipArray) && equipArray->getLength() > 0) {
-            int lastIndex = equipArray->getLength();
+            int lastIndex = equipArray->getLength() - 1;
             int weaponID = equipArray->m_Items[lastIndex];
             auto* realAssetIDs = *(Array<int>**)((uintptr_t)kill + 0x10);
             if (realAssetIDs && Tools::IsPtrValid(realAssetIDs) && realAssetIDs->getLength() > 0) {
-                int lastAssetIndex = realAssetIDs->getLength();
+                int lastAssetIndex = realAssetIDs->getLength() - 1;
                 int lastAssetID = realAssetIDs->m_Items[lastAssetIndex];
                 killEffectByWeapon[weaponID] = lastAssetID;
             }
@@ -1379,25 +1328,31 @@ void Skins_Thread()
     // so mythic attachment data is captured before LoadWeaponSkins runs.
     InstallMythicAttachmentCollectorsFresh(m_unity);
 
-    DobbyHook((void*)getRealOffset(Item2InventoryAddress), (void*)my_Item2InventoryCtor, (void**)&orig_Item2InventoryCtor);
-    DobbyHook((void*)getRealOffset(WeaponConfExtraAddress), (void*)my_WeaponConfExtraCtor, (void**)&orig_WeaponConfExtraCtor);
-    DobbyHook((void*)getRealOffset(WeaponFireEffectAddress), (void*)my_WeaponFireEffectCtor, (void**)&orig_WeaponFireEffectCtor);
-    DobbyHook((void*)getRealOffset(WeaponConfAddress), (void*)my_WeaponConfCtor, (void**)&orig_WeaponConfCtor);
-    DobbyHook((void*)getRealOffset(WeaponAssetGroupAddress), (void*)my_WeaponAssetGroupCtor, (void**)&orig_WeaponAssetGroupCtor);
-    DobbyHook((void*)getRealOffset(MythicArmorConfigAddress), (void*)my_MythicArmorCtor, (void**)&orig_MythicArmorCtor);
-    DobbyHook((void*)getRealOffset(MythicSightConfigAddress), (void*)my_MythicSightCtor, (void**)&orig_MythicSightCtor);
-    DobbyHook((void*)getRealOffset(WeaponSkinAddress), (void*)my_WeaponSkinCtor, (void**)&orig_WeaponSkinCtor);
-    DobbyHook((void*)getRealOffset(WeaponCamosAddress), (void*)my_WeaponCamosCtor, (void**)&orig_WeaponCamosCtor);
-    DobbyHook((void*)getRealOffset(KillEffectItemConfConfigAddress), (void*)my_KillEffectItemCtor, (void**)&orig_KillEffectItemCtor);
-    DobbyHook((void*)getRealOffset(ItemResourceAddress), (void*)my_ItemResourceCtor, (void**)&orig_ItemResourceCtor);
-    DobbyHook((void*)getRealOffset(CharacterModelAddress), (void*)my_CharacterModelCtor, (void**)&orig_CharacterModelCtor);
-    DobbyHook((void*)getRealOffset(RoleConfAddress), (void*)my_RoleConfCtor, (void**)&orig_RoleConfCtor);
-    DobbyHook((void*)getRealOffset(RoleSkinAddress), (void*)my_RoleSkinCtor, (void**)&orig_RoleSkinCtor);
-    DobbyHook((void*)getRealOffset(RolePackConfAddress), (void*)my_RolePackConfCtor, (void**)&orig_RolePackConfCtor);
-    DobbyHook((void*)getRealOffset(BRDeadboxSkinAddress), (void*)my_BRDeadboxSkinCtor, (void**)&orig_BRDeadboxSkinCtor);
-    DobbyHook((void*)getRealOffset(BRDropPlaneSkinAddress), (void*)my_BRDropPlaneSkinCtor, (void**)&orig_BRDropPlaneSkinCtor);
-    DobbyHook((void*)getRealOffset(VehicleSkinConfAddress), (void*)my_VehicleSkinConfCtor, (void**)&orig_VehicleSkinConfCtor);
-    DobbyHook((void*)getRealOffset(VehicleItemConfAddress), (void*)my_VehicleItemConfCtor, (void**)&orig_VehicleItemConfCtor);
+    auto hookCtor = [](uintptr_t rva, void* replacement, void** original) {
+        if (!replacement || !original) return;
+        const uintptr_t address = getRealOffset(rva);
+        if (!address || !Tools::IsPtrValid(reinterpret_cast<void*>(address))) return;
+        DobbyHook(reinterpret_cast<void*>(address), replacement, original);
+    };
+    hookCtor(Item2InventoryAddress, (void*)my_Item2InventoryCtor, (void**)&orig_Item2InventoryCtor);
+    hookCtor(WeaponConfExtraAddress, (void*)my_WeaponConfExtraCtor, (void**)&orig_WeaponConfExtraCtor);
+    hookCtor(WeaponFireEffectAddress, (void*)my_WeaponFireEffectCtor, (void**)&orig_WeaponFireEffectCtor);
+    hookCtor(WeaponConfAddress, (void*)my_WeaponConfCtor, (void**)&orig_WeaponConfCtor);
+    hookCtor(WeaponAssetGroupAddress, (void*)my_WeaponAssetGroupCtor, (void**)&orig_WeaponAssetGroupCtor);
+    hookCtor(MythicArmorConfigAddress, (void*)my_MythicArmorCtor, (void**)&orig_MythicArmorCtor);
+    hookCtor(MythicSightConfigAddress, (void*)my_MythicSightCtor, (void**)&orig_MythicSightCtor);
+    hookCtor(WeaponSkinAddress, (void*)my_WeaponSkinCtor, (void**)&orig_WeaponSkinCtor);
+    hookCtor(WeaponCamosAddress, (void*)my_WeaponCamosCtor, (void**)&orig_WeaponCamosCtor);
+    hookCtor(KillEffectItemConfConfigAddress, (void*)my_KillEffectItemCtor, (void**)&orig_KillEffectItemCtor);
+    hookCtor(ItemResourceAddress, (void*)my_ItemResourceCtor, (void**)&orig_ItemResourceCtor);
+    hookCtor(CharacterModelAddress, (void*)my_CharacterModelCtor, (void**)&orig_CharacterModelCtor);
+    hookCtor(RoleConfAddress, (void*)my_RoleConfCtor, (void**)&orig_RoleConfCtor);
+    hookCtor(RoleSkinAddress, (void*)my_RoleSkinCtor, (void**)&orig_RoleSkinCtor);
+    hookCtor(RolePackConfAddress, (void*)my_RolePackConfCtor, (void**)&orig_RolePackConfCtor);
+    hookCtor(BRDeadboxSkinAddress, (void*)my_BRDeadboxSkinCtor, (void**)&orig_BRDeadboxSkinCtor);
+    hookCtor(BRDropPlaneSkinAddress, (void*)my_BRDropPlaneSkinCtor, (void**)&orig_BRDropPlaneSkinCtor);
+    hookCtor(VehicleSkinConfAddress, (void*)my_VehicleSkinConfCtor, (void**)&orig_VehicleSkinConfCtor);
+    hookCtor(VehicleItemConfAddress, (void*)my_VehicleItemConfCtor, (void**)&orig_VehicleItemConfCtor);
 
     while (!Tools::GetBaseAddress("libRoosterNN.so"))
     {

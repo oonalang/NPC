@@ -518,20 +518,14 @@ static void RequestLicensedFeatures() {
             reinterpret_cast<void*>(&license::Guard<WeaponFireComponent_VehicleRPG_CalcInitVelocity,&oWeaponFireComponent_VehicleRPG_CalcInitVelocity>::Invoke),
             reinterpret_cast<void**>(&oWeaponFireComponent_VehicleRPG_CalcInitVelocity));
         // Dump 1.6.59: WeaponFireComponent_Instant wall penetration
-        // (get_MaxThroughWall 0xD529DDC, IsPenetrate 0xD52D448).
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kGetMaxThroughWallRva),
-            reinterpret_cast<void*>(&license::Guard<&WallShot::GetMaxThroughWallHook,&WallShot::OriginalGetMaxThroughWall>::Invoke),
-            reinterpret_cast<void**>(&WallShot::OriginalGetMaxThroughWall));
+        // (IsPenetrate 0xD52D448). Do not hook get_MaxThroughWall (0xD529DDC):
+        // it is a tiny field getter, so an inline hook overwrites the setter
+        // that follows it. The fire hooks raise the wall limits instead.
         DobbyHook((void*)getAbsoluteAddress("libunity.so",WallShot::kIsPenetrateRva),
             reinterpret_cast<void*>(&license::Guard<&WallShot::IsPenetrateHook,&WallShot::OriginalIsPenetrate>::Invoke),
             reinterpret_cast<void**>(&WallShot::OriginalIsPenetrate));
-        // Dump 1.6.59: Spinbot forces third-person view on the local pawn.
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsThirdPersonViewRva),
-            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsThirdPersonViewHook,&Spinbot::OriginalGetIsThirdPersonView>::Invoke),
-            reinterpret_cast<void**>(&Spinbot::OriginalGetIsThirdPersonView));
-        DobbyHook((void*)getAbsoluteAddress("libunity.so",Spinbot::kGetIsFirstPersonViewRva),
-            reinterpret_cast<void*>(&license::Guard<&Spinbot::GetIsFirstPersonViewHook,&Spinbot::OriginalGetIsFirstPersonView>::Invoke),
-            reinterpret_cast<void**>(&Spinbot::OriginalGetIsFirstPersonView));
+        // Dump 1.6.59: Spinbot writes Pawn.m_ViewType directly in Apply();
+        // it does not inline-hook the tiny view getters (0x538C3E8/0x538C400).
         g_LiteSetupProgress.store(2,std::memory_order_release);
         InstallBRClassEspConfigHook();InitializeAllHooks();BlueprintEquipment::Install();
         Init_Thread2();RequestTriggerInitialization();

@@ -122,6 +122,8 @@ inline bool SelectBlueprint(void* controller, uint32_t& blueprintId, int& diyInd
 
 inline bool QueueSelected(void* controller) {
     if (!Enabled()) return false;
+    std::unique_lock<std::mutex> catalogLock(cosmeticCatalogMutex, std::try_to_lock);
+    if (!catalogLock.owns_lock()) return false;
     uint32_t id = 0;
     int diy = -1;
     if (!SelectBlueprint(controller, id, diy) || !CatalogContains(id) || !loadskinhack) return false;
@@ -212,6 +214,8 @@ inline void ApplyPending() {
     if (!Enabled()) return;
     RefreshTierCatalog();
     if (!loadskinhack) return;
+    std::unique_lock<std::mutex> catalogLock(cosmeticCatalogMutex, std::try_to_lock);
+    if (!catalogLock.owns_lock()) return;
     const uint32_t blueprintId = pendingId.exchange(0, std::memory_order_acq_rel);
     if (blueprintId == 0) return;
     const int diyIndex = pendingDiy.exchange(-1, std::memory_order_acq_rel);

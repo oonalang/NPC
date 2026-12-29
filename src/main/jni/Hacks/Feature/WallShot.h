@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "Init_Hacks.h"
+#include "../../Runtime/ManagedRead.h"
 
 // Wall Shot: raises the wall-penetration limits of WeaponFireComponent_Instant.
 // Dump 1.6.59:
@@ -11,23 +12,24 @@
 //   WeaponFireComponent_Instant.IsPenetrate (slot 105) -> 0xD52D448
 //   m_MaxThroughWall 0x3EC, m_PVEMaxThroughWall 0x3F0,
 //   m_MaxPenetrationDist 0x3F4.
+// get_MaxThroughWall is a tiny field getter; inline-hooking it overwrites the
+// setter that follows it. Only IsPenetrate is hooked, and the fire hooks use
+// ScopedOverride so the getter returns the raised limits during a shot.
 namespace WallShot {
 
 constexpr uintptr_t kMaxThroughWallOffset = 0x3EC;
 constexpr uintptr_t kPveMaxThroughWallOffset = 0x3F0;
 constexpr uintptr_t kMaxPenetrationDistanceOffset = 0x3F4;
 
-constexpr uintptr_t kGetMaxThroughWallRva = 0xD529DDC;
 constexpr uintptr_t kIsPenetrateRva = 0xD52D448;
 
-using GetMaxThroughWallFn = int (*)(void *);
 using IsPenetrateFn = bool (*)(void *, void *);
 
-inline GetMaxThroughWallFn OriginalGetMaxThroughWall = nullptr;
 inline IsPenetrateFn OriginalIsPenetrate = nullptr;
 
-// Temporarily maxes the wall limits of one component. Not installed on any
-// call site; kept for callers that want a scoped override around a fire.
+// Temporarily maxes the wall limits of one component for the duration of a
+// fire call. The field values are validated with a fault-safe read before
+// any write.
 class ScopedOverride {
 public:
     explicit ScopedOverride(void *component)
@@ -37,17 +39,14 @@ public:
         if (!component_ || !Config.ExtraMenu.WallShot) return;
 
         const uintptr_t base = reinterpret_cast<uintptr_t>(component_);
-        auto *maxThroughWall = reinterpret_cast<int *>(base + kMaxThroughWallOffset);
-        auto *pveMaxThroughWall = reinterpret_cast<int *>(base + kPveMaxThroughWallOffset);
-        auto *maxPenetrationDistance = reinterpret_cast<float *>(base + kMaxPenetrationDistanceOffset);
+        if (!managed_read::Read(base, kMaxThroughWallOffset, originalMaxThroughWall_) ||
+            !managed_read::Read(base, kPveMaxThroughWallOffset, originalPveMaxThroughWall_) ||
+            !managed_read::Read(base, kMaxPenetrationDistanceOffset, originalMaxPenetrationDistance_))
+            return;
 
-        originalMaxThroughWall_ = *maxThroughWall;
-        originalPveMaxThroughWall_ = *pveMaxThroughWall;
-        originalMaxPenetrationDistance_ = *maxPenetrationDistance;
-
-        *maxThroughWall = std::numeric_limits<int>::max();
-        *pveMaxThroughWall = std::numeric_limits<int>::max();
-        *maxPenetrationDistance = std::numeric_limits<float>::max();
+        *reinterpret_cast<int *>(base + kMaxThroughWallOffset) = std::numeric_limits<int>::max();
+        *reinterpret_cast<int *>(base + kPveMaxThroughWallOffset) = std::numeric_limits<int>::max();
+        *reinterpret_cast<float *>(base + kMaxPenetrationDistanceOffset) = std::numeric_limits<float>::max();
         active_ = true;
     }
 
@@ -70,15 +69,6 @@ private:
     int originalPveMaxThroughWall_;
     float originalMaxPenetrationDistance_;
 };
-
-inline int GetMaxThroughWallHook(void *instance) {
-    if (instance && Config.ExtraMenu.WallShot)
-        return std::numeric_limits<int>::max();
-    if (OriginalGetMaxThroughWall)
-        return OriginalGetMaxThroughWall(instance);
-    if (!instance) return 0;
-    return *reinterpret_cast<int *>(reinterpret_cast<uintptr_t>(instance) + kMaxThroughWallOffset);
-}
 
 inline bool IsPenetrateHook(void *instance, void *target) {
     if (instance && target && Config.ExtraMenu.WallShot)

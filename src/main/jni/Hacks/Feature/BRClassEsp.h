@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -26,6 +27,12 @@ inline std::vector<void*>& BRClassConfigInstances()
     return instances;
 }
 
+inline std::mutex& BRClassConfigMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
 inline void (*orig_BRProfessionChipConfig_ctor)(void* instance);
 
 inline void hook_BRProfessionChipConfig_ctor(void* instance)
@@ -36,7 +43,10 @@ inline void hook_BRProfessionChipConfig_ctor(void* instance)
     if (!Tools::IsPtrValid(instance))
         return;
 
+    std::lock_guard<std::mutex> lock(BRClassConfigMutex());
     std::vector<void*>& instances = BRClassConfigInstances();
+    if (instances.size() >= 4096)
+        return;
     for (void* existing : instances) {
         if (existing == instance)
             return;
@@ -94,7 +104,12 @@ inline BRClassDisplayData GetBRClassDisplayData(Pawn* pawn)
         if (cached != dataCache.end())
             return cached->second;
 
-        for (void* conf : BRClassConfigInstances()) {
+        std::vector<void*> instances;
+        {
+            std::lock_guard<std::mutex> lock(BRClassConfigMutex());
+            instances = BRClassConfigInstances();
+        }
+        for (void* conf : instances) {
             if (!Tools::IsPtrValid(conf))
                 continue;
 
@@ -104,7 +119,7 @@ inline BRClassDisplayData GetBRClassDisplayData(Pawn* pawn)
 
             static auto getName = reinterpret_cast<String* (*)(void*)>(
                 getAbsoluteAddress("libunity.so", BRClassEspCfg::GetNameRva));
-            if (getName == nullptr)
+            if (getName == nullptr || !Tools::IsPtrValid(reinterpret_cast<void*>(getName)))
                 break;
 
             String* name = getName(conf);

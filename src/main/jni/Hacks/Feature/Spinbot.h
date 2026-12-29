@@ -13,34 +13,12 @@
 //   Pawn.get_IsThirdPersonView 0x538C400 (ViewType == 1)
 //   Pawn.SetCurrentMeshRotation 0x538B544 rotates m_Mesh (0x630) when
 //   ViewType == 1.
+// Apply writes m_ViewType directly every frame. The view getters are tiny
+// leaf functions, so they are not inline-hooked.
 namespace Spinbot {
 
-constexpr uintptr_t kGetIsThirdPersonViewRva = 0x538C400;
-constexpr uintptr_t kGetIsFirstPersonViewRva = 0x538C3E8;
 constexpr int kThirdPersonViewType = 1;
 constexpr float kDegToRad = 0.017453292519943295f;
-
-using BoolGetterFn = bool (*)(void *);
-inline BoolGetterFn OriginalGetIsThirdPersonView = nullptr;
-inline BoolGetterFn OriginalGetIsFirstPersonView = nullptr;
-
-inline bool IsLocalPawn(void *instance) {
-    if (!instance) return false;
-    Pawn *local = GamePlay::get_LocalPawn();
-    return local && reinterpret_cast<void *>(local) == instance;
-}
-
-inline bool GetIsThirdPersonViewHook(void *instance) {
-    if (instance && Config.ExtraMenu.Spinbot && IsLocalPawn(instance))
-        return true;
-    return OriginalGetIsThirdPersonView ? OriginalGetIsThirdPersonView(instance) : false;
-}
-
-inline bool GetIsFirstPersonViewHook(void *instance) {
-    if (instance && Config.ExtraMenu.Spinbot && IsLocalPawn(instance))
-        return false;
-    return OriginalGetIsFirstPersonView ? OriginalGetIsFirstPersonView(instance) : true;
-}
 
 inline int *ViewTypeField(Pawn *pawn) {
     return reinterpret_cast<int *>(reinterpret_cast<uintptr_t>(pawn) + Class_Pawn_m_ViewType);

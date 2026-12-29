@@ -10,6 +10,7 @@
 namespace Tools { bool IsPtrValid(void* p) { return p!=nullptr; } }
 bool loadskinhack=false;
 std::mutex g_dataMutex;
+std::mutex cosmeticCatalogMutex;
 std::vector<void*> weaponConfInstance;
 struct itemInfo { std::string itemName; std::array<int,5> WeaponConf; };
 std::vector<itemInfo> itemData;

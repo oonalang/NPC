@@ -1,8 +1,10 @@
 #pragma once
 
 #include "../Security/Access.h"
+#include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 struct CamoConfigSnapshot {
     uint8_t CamoType;
@@ -61,7 +63,14 @@ static void RestoreCamo()
         return;
     }
 
-    for (void *camo : weaponCamosConfigInstance) {
+    std::vector<void *> camos, skins;
+    {
+        std::lock_guard<std::mutex> lock(g_dataMutex);
+        camos = weaponCamosConfigInstance;
+        skins = weaponSkinConfigInstance;
+    }
+
+    for (void *camo : camos) {
         if (!camo || !Tools::IsPtrValid(camo)) continue;
         auto *fields = reinterpret_cast<WeaponCamosFields *>((uintptr_t)camo + 0x10);
         if (!Tools::IsPtrValid(fields)) continue;
@@ -75,7 +84,7 @@ static void RestoreCamo()
         fields->TextureSpecialAssetID = original->second.TextureSpecialAssetID;
     }
 
-    for (void *skin : weaponSkinConfigInstance) {
+    for (void *skin : skins) {
         if (!skin || !Tools::IsPtrValid(skin)) continue;
         auto *fields = reinterpret_cast<WeaponSkinFields *>((uintptr_t)skin + 0x10);
         if (!Tools::IsPtrValid(fields)) continue;
@@ -105,7 +114,13 @@ static void ApplyCamo()
         RestoreCamo();
     }
 
-    if (g_CamoApplied || weaponCamosConfigInstance.empty()) {
+    std::vector<void *> camos, skins;
+    {
+        std::lock_guard<std::mutex> lock(g_dataMutex);
+        camos = weaponCamosConfigInstance;
+        skins = weaponSkinConfigInstance;
+    }
+    if (g_CamoApplied || camos.empty()) {
         return;
     }
 
@@ -118,7 +133,7 @@ static void ApplyCamo()
     WeaponCamosFields source{};
     bool foundSource = false;
 
-    for (void *camo : weaponCamosConfigInstance) {
+    for (void *camo : camos) {
         if (!camo || !Tools::IsPtrValid(camo)) continue;
         auto *fields = reinterpret_cast<WeaponCamosFields *>((uintptr_t)camo + 0x10);
         if (!Tools::IsPtrValid(fields)) continue;
@@ -135,7 +150,7 @@ static void ApplyCamo()
         return;
     }
 
-    for (void *camo : weaponCamosConfigInstance) {
+    for (void *camo : camos) {
         if (!camo || !Tools::IsPtrValid(camo)) continue;
         auto *fields = reinterpret_cast<WeaponCamosFields *>((uintptr_t)camo + 0x10);
         if (!Tools::IsPtrValid(fields) || fields->CamoItemID == source.CamoItemID) continue;
@@ -161,7 +176,7 @@ static void ApplyCamo()
         fields->TextureSpecialAssetID = source.TextureSpecialAssetID;
     }
 
-    for (void *skin : weaponSkinConfigInstance) {
+    for (void *skin : skins) {
         if (!skin || !Tools::IsPtrValid(skin)) continue;
         auto *fields = reinterpret_cast<WeaponSkinFields *>((uintptr_t)skin + 0x10);
         if (!Tools::IsPtrValid(fields) || fields->ID == source.CamoItemID) continue;
