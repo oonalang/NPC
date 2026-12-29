@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <type_traits>
@@ -41,6 +42,8 @@ inline nlohmann::json Save() {
     state["ESPMenu"]["Health"] = Config.ESPMenu.Health;
     state["ESPMenu"]["Distance"] = Config.ESPMenu.Distance;
     state["ESPMenu"]["Skeleton"] = Config.ESPMenu.Skeleton;
+    state["ESPMenu"]["Prediction"] = Config.ESPMenu.Prediction;
+    state["ESPMenu"]["PredictionTime"] = Config.ESPMenu.PredictionTime;
     state["ESPMenu"]["ShowFov"] = Config.ESPMenu.ShowFov;
     state["ESPMenu"]["Crosshair"] = Config.ESPMenu.Crosshair;
     state["ESPMenu"]["Aimline"] = Config.ESPMenu.Aimline;
@@ -260,6 +263,14 @@ inline void Load(const nlohmann::json& state) {
     }
     if(state.contains("ESPMenu") && state["ESPMenu"].contains("Skeleton")) {
         next.ESPMenu.Skeleton=state["ESPMenu"]["Skeleton"].get<bool>();
+    }
+    if(state.contains("ESPMenu") && state["ESPMenu"].contains("Prediction")) {
+        next.ESPMenu.Prediction=state["ESPMenu"]["Prediction"].get<bool>();
+    }
+    if(state.contains("ESPMenu") && state["ESPMenu"].contains("PredictionTime")) {
+        const auto value=state["ESPMenu"]["PredictionTime"].get<double>();
+        if(!std::isfinite(value) || value < -2147483648.0 || value > 2147483647.0) throw std::runtime_error("Invalid numeric setting");
+        next.ESPMenu.PredictionTime=static_cast<float>(value);
     }
     if(state.contains("ESPMenu") && state["ESPMenu"].contains("ShowFov")) {
         next.ESPMenu.ShowFov=state["ESPMenu"]["ShowFov"].get<bool>();

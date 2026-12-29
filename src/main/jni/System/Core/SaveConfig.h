@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include <iomanip>
@@ -67,6 +68,9 @@ bool SaveConfiguration(const std::string& filename) {
     config["ESPMenu"]["EspStyle"] = static_cast<int>(Config.ESPMenu.EspStyle);
     config["ESPMenu"]["WeaponItem"] = Config.ESPMenu.WeaponItem;
     config["ESPMenu"]["WeaponItemDistance"] = Config.ESPMenu.WeaponItemDistance;
+    config["ESPMenu"]["Prediction"] = Config.ESPMenu.Prediction;
+    config["ESPMenu"]["PredictionTime"] = std::isfinite(Config.ESPMenu.PredictionTime)
+        ? std::clamp(Config.ESPMenu.PredictionTime, 0.05f, 0.8f) : 0.25f;
     config["ESPMenu"]["Airdrop"] = Config.ESPMenu.Airdrop;
     config["ESPMenu"]["Arsenal"] = Config.ESPMenu.Arsenal;
     config["ESPMenu"]["Chest"] = Config.ESPMenu.Chest;
@@ -235,6 +239,12 @@ bool LoadConfiguration(const std::string& filename) {
             if (config["ESPMenu"].contains("EspStyle")) Config.ESPMenu.EspStyle = static_cast<EspStyleTarget>(config["ESPMenu"]["EspStyle"].get<int>());
             Config.ESPMenu.WeaponItem = config["ESPMenu"].value("WeaponItem", false);
             Config.ESPMenu.WeaponItemDistance = std::clamp(config["ESPMenu"].value("WeaponItemDistance", 150.0f), 0.0f, 500.0f);
+            Config.ESPMenu.Prediction = config["ESPMenu"].value("Prediction", false);
+            {
+                const float predictionTime = config["ESPMenu"].value("PredictionTime", 0.25f);
+                Config.ESPMenu.PredictionTime = std::isfinite(predictionTime)
+                    ? std::clamp(predictionTime, 0.05f, 0.8f) : 0.25f;
+            }
             Config.ESPMenu.Airdrop = config["ESPMenu"].value("Airdrop", false);
             Config.ESPMenu.Arsenal = config["ESPMenu"].value("Arsenal", false);
             Config.ESPMenu.Chest = config["ESPMenu"].value("Chest", false);

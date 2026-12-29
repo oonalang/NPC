@@ -8,6 +8,7 @@
 #include "ToString.h"
 #include "Icon.h"
 #include "../XPremium/Skeleton.h"
+#include "PredictionESP.h"
 #include "../../Lite/Colors.h"
 
 #include <malloc.h>
@@ -928,7 +929,7 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
     ApplyNoGravityRuntime();
 
     const bool pawnDetails = Config.ESPMenu.isPlayerLine || Config.ESPMenu.Box || Config.ESPMenu.Skeleton ||
-        Config.ESPMenu.Health || Config.ESPMenu.Name || Config.ESPMenu.Distance || Config.ESPMenu.Alert ||
+        Config.ESPMenu.Prediction || Config.ESPMenu.Health || Config.ESPMenu.Name || Config.ESPMenu.Distance || Config.ESPMenu.Alert ||
         Config.ESPMenu.BRClass || Config.ESPMenu.Armor || Config.ESPMenu.EspStyle != EspStyleTarget::EspStyleNone;
     const bool pawnOverlay = pawnDetails || Config.ESPMenu.Count;
     if (!pawnOverlay && !Config.ESPMenu.GrenadeWarn && !Config.ESPMenu.ShowFov &&
@@ -1213,6 +1214,11 @@ void DrawESP(ImDrawList *draw, int sWidth, int sHeight, float density) {
                     DrawEspCylinder(draw, pEnemyPawn_rootPos, sHeight, boxColor);
                 } else if (Config.ESPMenu.EspStyle == EspStyleTarget::EspStylePlayerSignal) {
                     DrawEspSignal(draw, pEnemyPawn_rootPos, sHeight, boxColor);
+                }
+
+                if (Config.ESPMenu.Prediction) {
+                    DrawPredictionESP(draw, pawn, mainCamera, pEnemyPawn_headPos, pEnemyPawn_rootPos,
+                        isBot, boxThickness, sHeight);
                 }
             }
         }

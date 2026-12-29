@@ -227,6 +227,9 @@ inline void RenderEspTab(float childWidth, float childHeight) {
         custom::Checkbox("ESP Line", &Config.ESPMenu.isPlayerLine);
         custom::Checkbox("ESP Box", &Config.ESPMenu.Box);
         custom::Checkbox("ESP Skeleton", &Config.ESPMenu.Skeleton);
+        custom::Checkbox("ESP Prediction", &Config.ESPMenu.Prediction);
+        if (Config.ESPMenu.Prediction)
+            custom::SliderFloat("Prediction Time", &Config.ESPMenu.PredictionTime, 0.05f, 0.8f, "%.2f");
         custom::Checkbox("ESP Health", &Config.ESPMenu.Health);
         custom::Checkbox("ESP Name", &Config.ESPMenu.Name);
         custom::Checkbox("ESP Distance", &Config.ESPMenu.Distance);

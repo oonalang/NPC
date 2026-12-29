@@ -100,7 +100,7 @@ static inline void DrawSkeletonLine(ImDrawList* draw, Vector3 from, Vector3 to, 
     }
 }
 
-static bool DrawBoneMapSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 color, float thickness, int sHeight) {
+static bool DrawBoneMapSkeletonAt(ImDrawList *draw, Pawn *pawn, const Vector3 &offset, ImU32 color, float thickness, int sHeight) {
     uintptr_t pawnAddr = reinterpret_cast<uintptr_t>(pawn);
     uintptr_t boneMap = SafeReadU64(pawnAddr + BoneMapOffsets::m_BoneMappings);
     if (!Tools::IsPtrValid(reinterpret_cast<void *>(boneMap))) {
@@ -127,6 +127,10 @@ static bool DrawBoneMapSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 color, float
 
     if (IsZeroVec3(bones[0]) && IsZeroVec3(bones[1]) && IsZeroVec3(bones[2]) && IsZeroVec3(bones[3])) {
         return false;
+    }
+
+    for (int i = 0; i < 16; ++i) {
+        bones[i] = bones[i] + offset;
     }
 
     auto mainCamera = Camera::get_main();
@@ -176,6 +180,10 @@ static bool DrawBoneMapSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 color, float
     DrawSeg(14, 15);
 
     return true;
+}
+
+static bool DrawBoneMapSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 color, float thickness, int sHeight) {
+    return DrawBoneMapSkeletonAt(draw, pawn, Vector3::zero(), color, thickness, sHeight);
 }
 
 static inline void DrawCompleteSkeleton(ImDrawList *draw, Pawn *pawn, ImU32 color, float thickness, int sHeight) {

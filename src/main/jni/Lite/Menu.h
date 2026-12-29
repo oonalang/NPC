@@ -773,6 +773,9 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
                         lite_widgets::Checkbox("ESP Line",&Config.ESPMenu.isPlayerLine);
                         lite_widgets::Checkbox("ESP Box",&Config.ESPMenu.Box);
                         lite_widgets::Checkbox("ESP Skeleton",&Config.ESPMenu.Skeleton);
+                        lite_widgets::Checkbox("ESP Prediction",&Config.ESPMenu.Prediction);
+                        if (Config.ESPMenu.Prediction)
+                            lite_widgets::SliderFloat("Prediction time",&Config.ESPMenu.PredictionTime,0.05f,0.8f,"%.2f");
                         lite_widgets::Checkbox("ESP Health",&Config.ESPMenu.Health);
                         lite_widgets::Checkbox("ESP Name",&Config.ESPMenu.Name);
                         lite_widgets::Checkbox("ESP Distance",&Config.ESPMenu.Distance);
@@ -1026,7 +1029,7 @@ inline Actions Draw(State& state, const View& view, char* key, std::size_t capac
 
 inline bool EspEnabled() {
     const auto& value=Config.ESPMenu;
-    return value.isPlayerLine||value.Box||value.Skeleton||value.Health||value.Name||value.Distance||value.Count||
+    return value.isPlayerLine||value.Box||value.Skeleton||value.Prediction||value.Health||value.Name||value.Distance||value.Count||
         value.Alert||value.BRClass||value.Aimline||value.ShowFov||value.Armor||value.GrenadeWarn||value.Vehicle||value.Crosshair||
         value.WeaponItem||value.Airdrop||value.Arsenal||value.Chest||value.Lootbox||
         value.EspStyle!=EspStyleTarget::EspStyleNone;

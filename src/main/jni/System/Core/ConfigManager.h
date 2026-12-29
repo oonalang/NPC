@@ -63,6 +63,8 @@ void LoadConfig() {
         else if (key == "ESPMenu.EspStyle") Config.ESPMenu.EspStyle = static_cast<EspStyleTarget>(std::stoi(valueStr));
         else if (key == "ESPMenu.WeaponItem") Config.ESPMenu.WeaponItem = (valueStr == "1");
         else if (key == "ESPMenu.WeaponItemDistance") Config.ESPMenu.WeaponItemDistance = std::stof(valueStr);
+        else if (key == "ESPMenu.Prediction") Config.ESPMenu.Prediction = (valueStr == "1");
+        else if (key == "ESPMenu.PredictionTime") Config.ESPMenu.PredictionTime = std::stof(valueStr);
         else if (key == "ESPMenu.Airdrop") Config.ESPMenu.Airdrop = (valueStr == "1");
         else if (key == "ESPMenu.Arsenal") Config.ESPMenu.Arsenal = (valueStr == "1");
         else if (key == "ESPMenu.Chest") Config.ESPMenu.Chest = (valueStr == "1");
@@ -173,6 +175,8 @@ void LoadConfig() {
     Config.Aim.size = Config.Aim.Cross;
     if (!(Config.ESPMenu.WeaponItemDistance >= 0.0f)) Config.ESPMenu.WeaponItemDistance = 0.0f;
     if (Config.ESPMenu.WeaponItemDistance > 500.0f) Config.ESPMenu.WeaponItemDistance = 500.0f;
+    if (!(Config.ESPMenu.PredictionTime >= 0.05f)) Config.ESPMenu.PredictionTime = 0.25f;
+    if (Config.ESPMenu.PredictionTime > 0.8f) Config.ESPMenu.PredictionTime = 0.8f;
     if (!(Config.ExtraMenu.GhostSpeed >= 0.0f)) Config.ExtraMenu.GhostSpeed = 0.0f;
     if (Config.ExtraMenu.GhostSpeed > 50.0f) Config.ExtraMenu.GhostSpeed = 50.0f;
     if (!(Config.ExtraMenu.SpinbotSpeed >= 0.0f)) Config.ExtraMenu.SpinbotSpeed = 0.0f;
@@ -203,6 +207,8 @@ void SaveConfig() {
     file << "ESPMenu.EspStyle " << Config.ESPMenu.EspStyle << "\n";
     file << "ESPMenu.WeaponItem " << Config.ESPMenu.WeaponItem << "\n";
     file << "ESPMenu.WeaponItemDistance " << Config.ESPMenu.WeaponItemDistance << "\n";
+    file << "ESPMenu.Prediction " << Config.ESPMenu.Prediction << "\n";
+    file << "ESPMenu.PredictionTime " << Config.ESPMenu.PredictionTime << "\n";
     file << "ESPMenu.Airdrop " << Config.ESPMenu.Airdrop << "\n";
     file << "ESPMenu.Arsenal " << Config.ESPMenu.Arsenal << "\n";
     file << "ESPMenu.Chest " << Config.ESPMenu.Chest << "\n";

@@ -154,6 +154,8 @@ struct sWeaponAim {
         bool Health;
         bool Distance;
         bool Skeleton;
+        bool Prediction;
+        float PredictionTime = 0.25f;
         bool ShowFov;
         bool Crosshair;
         bool Aimline;

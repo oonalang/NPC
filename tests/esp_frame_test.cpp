@@ -101,6 +101,7 @@ ImU32 ToColor(float*) { return IM_COL32_WHITE; }
 void VectorAnglesRadar(Vector3&, Vector3&) {}
 void RotateTriangle(std::array<Vector3, 3>&, float) {}
 template<class... T> void AddSkeletonToDrawESP(T...) {}
+template<class... T> void DrawPredictionESP(T...) {}
 template<class... T> void DrawBRClassEsp(T...) {}
 template<class... T> void DrawArmorEsp(T...) {}
 template<class... T> void DrawEspVerticalHealthBar(T...) {}
@@ -184,6 +185,11 @@ int main() {
     pawnList.count = 100;
     Frame();
     assert(calls.boxes == 100 && calls.projections == 200 && calls.cameras == 1);
+    Config = {};
+    Config.ESPMenu.Prediction = true;
+    Frame();
+    assert(calls.boxes == 0 && calls.projections == 200 && calls.heads == 100 && calls.cameras == 1);
+    Config.ESPMenu.Box = true;
     invalidPosition = true;
     Frame();
     assert(calls.boxes == 0 && calls.projections == 0);
